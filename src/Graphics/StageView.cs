@@ -1,3 +1,5 @@
+using SkiaSharp;
+
 namespace Karaokous;
 
 // The stage can show a still frame before the singer commits to a part.
@@ -9,6 +11,7 @@ internal sealed class StageView : IDisposable
     readonly Song song;
     readonly bool preview;
     readonly string? background;
+    readonly SKImage? progress;
     readonly double contrast;
     Video? video;
     nint blur;
@@ -21,7 +24,11 @@ internal sealed class StageView : IDisposable
         this.preview = preview;
         background = song.Background ?? (preview ? "songs_bg_default.svg" : Assets.RandomBackground(settings.Theme));
         if (!preview && Assets.Find(settings.Theme, "sing_progressfg.svg") is string file)
+        {
+            using var bitmap = MenuArt.Load(file, canvas.Text.Fonts);
+            if (bitmap != null) progress = SKImage.FromBitmap(bitmap);
             contrast = (double?)System.Xml.Linq.XElement.Load(file).Attribute("data-contrast") ?? 0;
+        }
     }
 
     public bool HasVideo => video != null;
@@ -84,11 +91,10 @@ internal sealed class StageView : IDisposable
     {
         const double width = Canvas.Width * .4;
         var track = canvas.Image("sing_progressbg.svg");
-        var fill = canvas.Image("sing_progressfg.svg");
         double height = width / (track?.Aspect ?? 12.5);
         double fraction = duration > 0 ? Math.Clamp(time / duration, 0, 1) : 0;
         canvas.Draw(track, 0, 0, width, height);
-        if (fill != null && fraction > 0) DrawProgress(fill, width, height, fraction);
+        if (progress != null && fraction > 0) DrawProgress(progress, width, height, fraction);
 
         int seconds = (int)Math.Max(0, time);
         string prompt = "";
@@ -102,30 +108,20 @@ internal sealed class StageView : IDisposable
         canvas.Text.Label("sing_timetxt", label, width, height / 2, 790);
     }
 
-    void DrawProgress(Texture fill, double width, double height, double fraction)
+    void DrawProgress(SKImage fill, double width, double height, double fraction)
     {
-        // The rounded ends each occupy one percent of the track.
+        // Slide the foreground across the track, leaving its rounded
+        // left cap exposed. Keep the offset fractional in physical pixels.
         const double endCap = .01;
-        const double travel = 1 - 2 * endCap;
-        double x = width * (travel * fraction - (1 - endCap));
+        double pixels = width * canvas.Scale;
+        double x = pixels * (endCap + (1 - 2 * endCap) * fraction - 1);
+        var bounds = SKRect.Create((float)x, 0, (float)pixels, (float)(height * canvas.Scale));
 
-        // Slide the theme mask across the track. For contrast masks, brighten
-        // the gradient beneath it instead of painting a flat white bar.
-        var bounds = new SDL_Rect
-        {
-            x = (int)(endCap * width * canvas.Scale),
-            w = (int)(width * canvas.Scale),
-            h = (int)Math.Ceiling(height * canvas.Scale)
-        };
-        SDL_RenderSetClipRect(canvas.Renderer, ref bounds);
-        if (contrast is > 1 and <= 4)
-        {
-            SDL_SetTextureBlendMode(fill.Handle, SDL_BlendMode.SDL_BLENDMODE_ADD);
-            const double opacityPerContrastStep = .19;
-            canvas.Draw(fill, x, 0, width, height, opacityPerContrastStep * (contrast - 1));
-        }
-        else canvas.Draw(fill, x, 0, width, height);
-        SDL_RenderSetClipRect(canvas.Renderer, IntPtr.Zero);
+        // Contrast masks brighten the underlying gradient.
+        bool brighten = contrast is > 1 and <= 4;
+        double alpha = brighten ? .19 * (contrast - 1) : 1;
+        var blend = brighten ? SKBlendMode.Plus : SKBlendMode.SrcOver;
+        canvas.Frame.AddOverlay(fill, bounds, alpha, blend, (float)(endCap * pixels));
     }
 
     void DrawVideo(Texture frame)
@@ -155,6 +151,7 @@ internal sealed class StageView : IDisposable
 
     public void Dispose()
     {
+        progress?.Dispose();
         if (blur != 0) SDL_DestroyTexture(blur);
         video?.Dispose();
     }

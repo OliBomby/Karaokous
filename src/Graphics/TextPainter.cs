@@ -76,7 +76,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
             double ratio = canvas.Scale;
             var bounds = SKRect.Create((float)((x - w / 2) * ratio), (float)((y - h / 2) * ratio),
                 (float)(w * ratio), (float)(h * ratio));
-            canvas.Frame.AddLyric(lyric, bounds, alpha);
+            canvas.Frame.AddOverlay(lyric, bounds, alpha);
         }
     }
 

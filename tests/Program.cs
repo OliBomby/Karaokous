@@ -333,6 +333,27 @@ void CheckGraphics()
         Check(frames.Count == 12, "fractional lyric growth produces distinct frames");
         canvas.Resize(Canvas.Width, 768);
 
+        // At 60 Hz a four-minute song moves just over two pixels per
+        // second on this bar. The clock text stays fixed during the test.
+        using (var stage = new StageView(canvas, new Settings(), new Song("", "Test", "Progress", "")))
+        using (var buffer = new SkiaSharp.SKBitmap(Canvas.Width, 768))
+        {
+            string Progress(double time)
+            {
+                canvas.Begin();
+                stage.DrawClock(time, 240);
+                canvas.Frame.CopyTo(buffer.GetPixels(), buffer.RowBytes);
+                canvas.End();
+                var bar = buffer.GetPixelSpan()[..(buffer.RowBytes * 44)];
+                return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bar));
+            }
+
+            var steps = Enumerable.Range(0, 30).Select(i => Progress(80.25 + i / 60d)).ToArray();
+            int distinct = steps.Distinct().Count();
+            Check(distinct == steps.Length, $"fractional song progress ({distinct}/30 distinct frames)");
+            Check(Progress(80.25) == steps[0] && Progress(80.25) == steps[0], "seeking back and pausing keep the bar still");
+        }
+
         // A counter (the hole in a letter) must reveal the background.
         canvas.Begin();
         SDL_SetRenderDrawColor(canvas.Renderer, 21, 64, 106, 255);

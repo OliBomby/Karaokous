@@ -98,7 +98,7 @@ internal sealed class Stage : IDisposable
     // SDL takes audio in blocks of about 21 ms. Interpolate within the
     // current block so a fast display can draw each step of the animation.
     // Never run ahead of audio, even if the decoder stalls.
-    double LyricPosition(double time)
+    double DisplayPosition(double time)
     {
         long now = Stopwatch.GetTimestamp();
         if (lastFrame == 0 || Audio.Paused) displayedTime = time;
@@ -117,8 +117,9 @@ internal sealed class Stage : IDisposable
         view.DrawBackground(time);
         if (chart == null) return;
 
+        time = DisplayPosition(time);
         double lyricTime = time - Gap * .001;
-        if (showLyrics) lyrics!.Draw(LyricPosition(time) - Gap * .001);
+        if (showLyrics) lyrics!.Draw(lyricTime);
         view.DrawClock(time, Audio.Duration, NextLine(lyricTime) - lyricTime);
     }
 

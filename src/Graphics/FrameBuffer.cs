@@ -7,7 +7,8 @@ namespace Karaokous;
 // valid even if the user moves the window between screens during a song.
 internal sealed class FrameBuffer : IDisposable
 {
-    readonly List<(SKImage Image, SKRect Bounds, byte Alpha)> lyrics = [];
+    readonly record struct Overlay(SKImage Image, SKRect Bounds, byte Alpha, SKBlendMode Blend, float ClipLeft);
+    readonly List<Overlay> overlays = [];
     readonly nint surface;
     nint target;
 
@@ -51,10 +52,11 @@ internal sealed class FrameBuffer : IDisposable
         Height = height;
     }
 
-    public void ClearLyrics() => lyrics.Clear();
+    public void ClearOverlays() => overlays.Clear();
 
-    public void AddLyric(SKImage image, SKRect bounds, double alpha) =>
-        lyrics.Add((image, bounds, (byte)(255 * Math.Clamp(alpha, 0, 1))));
+    public void AddOverlay(SKImage image, SKRect bounds, double alpha,
+        SKBlendMode blend = SKBlendMode.SrcOver, float clipLeft = 0) =>
+        overlays.Add(new(image, bounds, (byte)(255 * Math.Clamp(alpha, 0, 1)), blend, clipLeft));
 
     public void CopyTo(nint pixels, int stride)
     {
@@ -63,17 +65,24 @@ internal sealed class FrameBuffer : IDisposable
             throw new IOException(SDL_GetError());
 
         // SDL's software renderer rounds destination rectangles to whole
-        // pixels. Composite syllables at fractional positions directly into
-        // the display buffer, without another full-frame copy.
-        if (lyrics.Count == 0) return;
+        // pixels. Draw moving text and progress artwork at fractional
+        // positions directly into the display buffer.
+        if (overlays.Count == 0) return;
         var info = new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using var output = SKSurface.Create(info, pixels, stride);
         using var paint = new SKPaint();
         var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
-        foreach (var (image, bounds, alpha) in lyrics)
+        foreach (var overlay in overlays)
         {
-            paint.Color = SKColors.White.WithAlpha(alpha);
-            output.Canvas.DrawImage(image, bounds, sampling, paint);
+            paint.Color = SKColors.White.WithAlpha(overlay.Alpha);
+            paint.BlendMode = overlay.Blend;
+            if (overlay.ClipLeft > 0)
+            {
+                output.Canvas.Save();
+                output.Canvas.ClipRect(new SKRect(overlay.ClipLeft, 0, Width, Height));
+            }
+            output.Canvas.DrawImage(overlay.Image, overlay.Bounds, sampling, paint);
+            if (overlay.ClipLeft > 0) output.Canvas.Restore();
         }
     }
 
