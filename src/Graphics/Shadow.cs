@@ -1,45 +1,78 @@
 namespace Karaoke;
 
-// Sample the union of the two soft rectangles on a small alpha map. Using
-// their intersection prevents a dark seam between the two lyric rows.
+// Both lyric lines share one black texture. Only its alpha channel changes.
+// The small texture is stretched to the actual panel size when drawing.
 internal sealed class Shadow(Canvas canvas) : IDisposable
 {
-    const int Width = 400, Height = 68;
+    const int Width = 400;
+    const int Height = 68;
+
+    // Vertical coordinates are fractions of the reference canvas width,
+    // measured down from the current row. The next row sits at .04.
+    const double TopInset = .058;
+    const double Span = .156;
+    const double SoftEdge = .027;
+
     readonly Texture texture = new(canvas.Renderer, Width, Height);
     readonly byte[] pixels = new byte[Width * Height * 4];
-    (double, double, int) last;
-
-    static double Smooth(double v)
-    {
-        var t = Math.Clamp((v + 1) / 2, 0, 1);
-        return t * t * (3 - 2 * t);
-    }
+    (double Current, double Next, int FadeStep) last;
 
     public void Draw(double x, double y, double scale, double current, double next, double alpha, double fade)
     {
+        double halfWidth = Math.Max(current, next) + .06 * Canvas.Width;
+
+        // Quantize only the cache key. The mask uses the actual preview opacity.
         var key = (current, next, (int)(fade * 32));
-        double w = Math.Max(current, next) + .06 * Canvas.Width;
         if (last != key)
         {
             last = key;
-            for (int j = 0; j < Height; j++)
-            {
-                var dy = (j + .5) * .156 / Height - .058;
-                double a = Smooth((.031 - dy) / .027), b = Smooth((dy - .009) / .027);
-                double first = a - Smooth((-.031 - dy) / .027);
-                double second = b - Smooth((dy - .071) / .027);
-                for (int i = 0; i < Width; i++)
-                {
-                    double dx = Math.Abs((2 * i + 1d) / Width - 1) * w;
-                    double u = Smooth((current - dx + 24.59) / 57.37);
-                    double v = Smooth((next - dx + 24.59) / 57.37);
-                    double coverage = u * first + fade * (v * second - Math.Min(u, v) * Math.Max(0, a + b - 1));
-                    pixels[(j * Width + i) * 4 + 3] = (byte)(255 * (1 - Math.Sqrt(1 - .86 * Math.Clamp(coverage, 0, 1))));
-                }
-            }
-            texture.Update(pixels);
+            UpdateMask(halfWidth, current, next, fade);
         }
-        canvas.Draw(texture, x - w * scale, y - .058 * Canvas.Width * scale, 2 * w * scale, .156 * Canvas.Width * scale, alpha);
+
+        double left = x - halfWidth * scale;
+        double top = y - TopInset * Canvas.Width * scale;
+        canvas.Draw(texture, left, top, 2 * halfWidth * scale, Span * Canvas.Width * scale, alpha);
+    }
+
+    void UpdateMask(double halfWidth, double current, double next, double fade)
+    {
+        for (int row = 0; row < Height; row++)
+        {
+            double y = (row + .5) * Span / Height - TopInset;
+            double currentBottom = Smooth((.031 - y) / SoftEdge);
+            double nextTop = Smooth((y - .009) / SoftEdge);
+            double currentBand = currentBottom - Smooth((-.031 - y) / SoftEdge);
+            double nextBand = nextTop - Smooth((y - .071) / SoftEdge);
+            double overlap = Math.Max(0, currentBottom + nextTop - 1);
+
+            for (int column = 0; column < Width; column++)
+            {
+                double distance = Math.Abs((2 * column + 1d) / Width - 1) * halfWidth;
+                double first = HorizontalMask(current, distance);
+                double second = HorizontalMask(next, distance);
+
+                // Subtract the intersection once to avoid a dark seam.
+                double shared = Math.Min(first, second) * overlap;
+                double coverage = first * currentBand + fade * (second * nextBand - shared);
+                double opacity = .86 * Math.Clamp(coverage, 0, 1);
+                pixels[(row * Width + column) * 4 + 3] = (byte)(255 * (1 - Math.Sqrt(1 - opacity)));
+            }
+        }
+
+        texture.Update(pixels);
+    }
+
+    static double HorizontalMask(double textHalfWidth, double distance)
+    {
+        const double padding = 24.59;
+        const double feather = 57.37;
+        return Smooth((textHalfWidth - distance + padding) / feather);
+    }
+
+    static double Smooth(double value)
+    {
+        double t = Math.Clamp((value + 1) / 2, 0, 1);
+        return t * t * (3 - 2 * t);
     }
 
     public void Dispose() => texture.Dispose();

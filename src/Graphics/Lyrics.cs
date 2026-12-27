@@ -1,194 +1,197 @@
 namespace Karaoke;
 
-// A phrase can span several display rows. Choose all breaks together so
-// the last word doesn't end up alone on screen for a fraction of a second.
-internal static class Wrap
-{
-    public static IEnumerable<Syllable[]> Rows(Syllable[] notes, double[] widths, double available)
-    {
-        if (widths.Sum() <= available)
-        {
-            yield return notes;
-            yield break;
-        }
-
-        var points = new List<int> { 0 };
-        bool space = false;
-        for (int i = 0; i < notes.Length; i++)
-        {
-            var word = notes[i].Text;
-            if (!string.IsNullOrWhiteSpace(word))
-            {
-                if (i > 0 && (space || char.IsWhiteSpace(word[0]))) points.Add(i);
-                space = false;
-            }
-            space |= word.Length > 0 && char.IsWhiteSpace(word[^1]);
-        }
-        points.Add(notes.Length);
-
-        var sum = new double[notes.Length + 1];
-        for (int i = 0; i < notes.Length; i++) sum[i + 1] = sum[i] + widths[i];
-        var cost = new (double Shrink, int Count, double Slack)[points.Count];
-        var next = new int[points.Count];
-        for (int i = points.Count - 2; i >= 0; i--)
-        {
-            int start = points[i];
-            cost[i] = (double.PositiveInfinity, 0, 0);
-            next[i] = points.Count - 1;
-            for (int j = i + 1; j < points.Count; j++)
-            {
-                int end = points[j];
-                var tail = notes[end - 1];
-                if (tail.End - notes[start].Start < .5) continue;
-                double used = (sum[end] - sum[start]) / available;
-                double overflow = Math.Pow(Math.Max(0, used - 1), 2);
-                if (overflow > cost[i].Shrink) break;
-                double reward = end == notes.Length ? 0 :
-                    .6 * Math.Clamp(notes[end].Start - tail.End, 0, .5) + .2 * Math.Clamp(tail.End - tail.Start, 0, 1);
-                var score = (cost[j].Shrink + overflow, cost[j].Count + 1, cost[j].Slack + Math.Pow(1 - used, 2) - reward);
-                if (score.CompareTo(cost[i]) >= 0) continue;
-                cost[i] = score;
-                next[i] = j;
-            }
-        }
-        for (int i = 0; i < points.Count - 1; i = next[i])
-            yield return notes[points[i]..points[next[i]]];
-    }
-}
-
 internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : IDisposable
 {
+    const double LookAheadSeconds = 4;
+    const double PauseBeforeLift = 3;
+    const double RowSpacing = .04 * Canvas.Width;
+    const double UsableWidth = .96;
+
+    // A row can use different fonts as it moves from preview to current.
+    // Measure both once, then animate their positions from the audio clock.
     record Shape(double[] Centers, double Scale, double HalfWidth);
-    record Row(Syllable[] Notes, Shape Now, Shape Next, double PreviousEnd);
+    record Row(Syllable[] Notes, Shape Current, Shape Preview, double PreviousEnd)
+    {
+        public double Start => Notes[0].Start;
+        public double End => Notes[^1].End;
+    }
+
     readonly Style current = canvas.Text.StyleFor("sing_lyricscurrent");
     readonly Style preview = canvas.Text.StyleFor("sing_lyricsnext");
     readonly Style highlight = canvas.Text.StyleFor("sing_lyricshighlight");
-    Style? active;
     readonly Shadow shadow = new(canvas);
+    Style? active;
     Row[][] rows = [];
     double width;
 
-    Shape Measure(Syllable[] notes, Style style)
-    {
-        var metrics = canvas.Text.Measure(notes, style);
-        double mid = metrics.Max(m => m.X + m.Width) / 2;
-        var centers = metrics.Select(m => m.X + m.Width / 2 - mid).ToArray();
-        double edge = metrics.Select((m, i) => Math.Abs(centers[i]) + .55 * m.Width).Max();
-        double scale = Math.Min(1, .48 * width / Math.Max(1, edge));
-        return new(centers, scale, edge * scale);
-    }
-
-    Row[] Arrange(Part part)
-    {
-        var result = new List<Row>();
-        double end = 0;
-        foreach (var phrase in part.Lines)
-        {
-            var notes = phrase.Notes;
-            IEnumerable<Syllable[]> lines = [notes];
-            if (settings.Wrap)
-            {
-                var a = canvas.Text.Measure(notes, current);
-                var b = canvas.Text.Measure(notes, preview);
-                var widths = a.Zip(b, (x, y) => Math.Max(x.Width, y.Width)).ToArray();
-                lines = Wrap.Rows(notes, widths, width * .96);
-            }
-            foreach (var line in lines)
-            {
-                result.Add(new(line, Measure(line, current), Measure(line, preview), end));
-                end = line[^1].End;
-            }
-        }
-        return result.ToArray();
-    }
-
-    static double Lift(double seconds)
-    {
-        if (seconds is < 0 or >= 1.5) return 0;
-        if (seconds < .28) return 4 * (1 - Math.Pow(1 - seconds / .28, 2.25));
-        var t = Math.Min(1, (1.5 - seconds) / 1.13);
-        return 4 * t * t * (3 - 2 * t);
-    }
-
-    internal static double Zoom(Syllable n, double t, bool progressive)
-    {
-        if (t < n.Start || n.End <= n.Start) return 1;
-        double fraction = (t - n.Start) / (n.End - n.Start);
-        return progressive ? Math.Min(1.1, 1 + .15 * fraction) : Math.Max(1, 1.1 - .1 * fraction);
-    }
-
     public void Draw(double time)
     {
-        const double unit = Canvas.Width;
-        var height = canvas.Height;
-        int count = parts.Length;
-        // Duets and trios always stack vertically. For larger groups choose
-        // the grid that keeps each pair of lines at the largest readable size.
-        var columns = count < 4 ? [1] : Enumerable.Range(2, count - 1);
-        var grid = columns.Select(c =>
-        {
-            double rows = Math.Ceiling((double)count / c);
-            double cell = Math.Max(.01 * unit, height - .08 * unit) / rows;
-            return (Columns: c, Rows: rows, Cell: cell, Scale: Math.Min(1, Math.Min(1 / (.56 * c), cell / (.175 * unit))));
-        }).MaxBy(g => g.Scale);
-        double scale = count == 1 ? 1 : Math.Max(.05, grid.Scale);
-        double available = unit * (grid.Columns == 1 ? 1 : .94) / grid.Columns / scale;
+        var grid = ChooseGrid(parts.Length, canvas.Height);
+        double scale = parts.Length == 1 ? 1 : Math.Max(.05, grid.Scale);
+        double available = Canvas.Width * (grid.Columns == 1 ? 1 : .94) / grid.Columns / scale;
+
         if (width != available)
         {
             width = available;
             rows = parts.Select(Arrange).ToArray();
         }
 
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < parts.Length; i++)
         {
-            int row = i / grid.Columns;
-            int occupied = Math.Min(grid.Columns, count - row * grid.Columns);
-            double x = unit / 2 + (i % grid.Columns + .5 - occupied / 2d) * unit / grid.Columns;
-            double y = settings.Centered ? height / 2 : height - .094 * unit;
-            if (count > 1) y = height / 2 + (row + .5 - grid.Rows / 2) * grid.Cell - .02 * unit * scale;
+            var (x, y) = PanelCenter(grid, i, scale);
             DrawPair(rows[i], time, x, y, scale);
         }
     }
 
-    void DrawPair(Row[] lines, double time, double x, double y, double scale)
-    {
-        int i = 0;
-        while (i < lines.Length && time > lines[i].Notes[^1].End) i++;
-        if (i == lines.Length || lines[i].Notes[0].Start >= time + 4) return;
+    readonly record struct Grid(int Columns, double Rows, double CellHeight, double Scale);
 
-        var row = lines[i];
-        var next = i + 1 < lines.Length && lines[i + 1].Notes[0].Start < time + 4 ? lines[i + 1] : null;
-        var spacing = .04 * Canvas.Width * scale;
-        var first = row.Notes[0].Start;
-        var previous = row.PreviousEnd;
-        if (i > 0 && first - previous < 4)
+    static Grid ChooseGrid(int count, double height)
+    {
+        // Stack duets and trios vertically. Larger groups use the grid
+        // with the largest scale that still fits two lyric rows per singer.
+        Grid Layout(int columns)
         {
-            var seconds = Math.Clamp(row.Notes[^1].End - previous, .001, .5);
-            y += spacing * Math.Clamp(1 - (time - previous) / seconds, 0, 1);
+            double rows = Math.Ceiling((double)count / columns);
+            double panelHeight = Math.Max(.01 * Canvas.Width, height - .08 * Canvas.Width) / rows;
+            double fitWidth = 1 / (.56 * columns);
+            double fitHeight = panelHeight / (.175 * Canvas.Width);
+            return new Grid(columns, rows, panelHeight, Math.Min(1, Math.Min(fitWidth, fitHeight)));
         }
 
-        double alpha = Math.Clamp((time - first + 4) * .6, 0, 1);
-        double fade = next == null ? 0 : Math.Clamp((time - next.Notes[0].Start + 4) * .6, 0, 1);
-        if (settings.Shadow)
-            shadow.Draw(x, y, scale, row.Now.HalfWidth, next?.Next.HalfWidth ?? 0, alpha, fade);
-        DrawLine(row.Notes, row.Now, current, x, y, scale, time, alpha, first - previous >= 3);
-        if (next != null) DrawLine(next.Notes, next.Next, preview, x, y + spacing, scale, time, fade, false);
+        if (count < 4) return Layout(1);
+        return Enumerable.Range(2, count - 1).Select(Layout).MaxBy(grid => grid.Scale);
     }
 
-    void DrawLine(Syllable[] notes, Shape shape, Style style, double x, double y, double scale, double time, double alpha, bool bounce)
+    (double X, double Y) PanelCenter(Grid grid, int index, double scale)
+    {
+        double middle = canvas.Height / 2;
+        if (parts.Length == 1)
+        {
+            double baseline = settings.Centered ? middle : canvas.Height - .094 * Canvas.Width;
+            return (Canvas.Width / 2d, baseline);
+        }
+
+        // Center the last row even if it has fewer singers than the others.
+        int row = index / grid.Columns;
+        int column = index % grid.Columns;
+        int occupied = Math.Min(grid.Columns, parts.Length - row * grid.Columns);
+        double x = Canvas.Width / 2d + (column + .5 - occupied / 2d) * Canvas.Width / grid.Columns;
+        double y = middle + (row + .5 - grid.Rows / 2) * grid.CellHeight - .02 * Canvas.Width * scale;
+        return (x, y);
+    }
+
+    Row[] Arrange(Part part)
+    {
+        var result = new List<Row>();
+        double previousEnd = 0;
+        foreach (var phrase in part.Lines)
+        {
+            foreach (var line in SplitPhrase(phrase.Notes))
+            {
+                var row = new Row(line, Measure(line, current), Measure(line, preview), previousEnd);
+                result.Add(row);
+                previousEnd = row.End;
+            }
+        }
+
+        return result.ToArray();
+    }
+
+    IEnumerable<Syllable[]> SplitPhrase(Syllable[] notes)
+    {
+        if (!settings.Wrap) return [notes];
+
+        var currentSize = canvas.Text.Measure(notes, current);
+        var previewSize = canvas.Text.Measure(notes, preview);
+        var widths = currentSize.Zip(previewSize, (a, b) => Math.Max(a.Width, b.Width)).ToArray();
+        return Wrap.Rows(notes, widths, width * UsableWidth);
+    }
+
+    Shape Measure(Syllable[] notes, Style style)
+    {
+        var metrics = canvas.Text.Measure(notes, style);
+        double middle = metrics.Max(note => note.X + note.Width) / 2;
+        var centers = metrics.Select(note => note.X + note.Width / 2 - middle).ToArray();
+
+        // Leave room for the 10% highlight zoom on either edge of the row.
+        double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + .55 * note.Width).Max();
+        double scale = Math.Min(1, UsableWidth / 2 * width / Math.Max(1, edge));
+        return new Shape(centers, scale, edge * scale);
+    }
+
+    void DrawPair(Row[] lines, double time, double x, double y, double scale)
+    {
+        int index = 0;
+        while (index < lines.Length && time > lines[index].End) index++;
+        if (index == lines.Length || lines[index].Start >= time + LookAheadSeconds) return;
+
+        var row = lines[index];
+        Row? next = null;
+        if (index + 1 < lines.Length && lines[index + 1].Start < time + LookAheadSeconds)
+            next = lines[index + 1];
+
+        double spacing = RowSpacing * scale;
+        double gap = row.Start - row.PreviousEnd;
+        if (index > 0 && gap < LookAheadSeconds)
+        {
+            // The former preview slides up, finishing before this row ends.
+            double duration = Math.Clamp(row.End - row.PreviousEnd, .001, .5);
+            double remaining = Math.Clamp(1 - (time - row.PreviousEnd) / duration, 0, 1);
+            y += spacing * remaining;
+        }
+
+        double opacity = FadeIn(row, time);
+        double previewOpacity = next == null ? 0 : FadeIn(next, time);
+        if (settings.Shadow)
+            shadow.Draw(x, y, scale, row.Current.HalfWidth, next?.Preview.HalfWidth ?? 0, opacity, previewOpacity);
+
+        DrawLine(row.Notes, row.Current, current, x, y, scale, time, opacity, liftFirst: gap >= PauseBeforeLift);
+        if (next != null)
+            DrawLine(next.Notes, next.Preview, preview, x, y + spacing, scale, time, previewOpacity, liftFirst: false);
+    }
+
+    static double FadeIn(Row row, double time) =>
+        Math.Clamp((time - row.Start + LookAheadSeconds) * .6, 0, 1);
+
+    void DrawLine(Syllable[] notes, Shape shape, Style style, double x, double y,
+        double scale, double time, double opacity, bool liftFirst)
     {
         scale *= shape.Scale;
         for (int i = 0; i < notes.Length; i++)
         {
             var note = notes[i];
             if (string.IsNullOrWhiteSpace(note.Text)) continue;
-            var zoom = Zoom(note, time, settings.Progressive);
+
+            double zoom = Zoom(note, time, settings.Progressive);
             active ??= current with { Fill = highlight.Fill, Stroke = highlight.Stroke };
-            var paint = zoom > 1 ? active : style;
-            var glyph = canvas.Text.Raster(note.Text, paint, true);
-            var lift = i == 0 && bounce ? Lift(note.Start - time) / canvas.Scale : 0;
-            canvas.Text.Draw(glyph, x + shape.Centers[i] * scale, y - lift, scale * zoom, alpha);
+            var glyph = canvas.Text.Raster(note.Text, zoom > 1 ? active : style, lyric: true);
+            double lift = i == 0 && liftFirst ? Lift(note.Start - time) / canvas.Scale : 0;
+            double center = x + shape.Centers[i] * scale;
+            canvas.Text.Draw(glyph, center, y - lift, scale * zoom, opacity);
         }
+    }
+
+    // After a long gap the first syllable rises four screen pixels and
+    // settles back on the baseline as the singer comes in.
+    static double Lift(double secondsUntilStart)
+    {
+        if (secondsUntilStart is < 0 or >= 1.5) return 0;
+        if (secondsUntilStart < .28)
+            return 4 * (1 - Math.Pow(1 - secondsUntilStart / .28, 2.25));
+
+        double progress = Math.Min(1, (1.5 - secondsUntilStart) / 1.13);
+        return 4 * progress * progress * (3 - 2 * progress);
+    }
+
+    internal static double Zoom(Syllable note, double time, bool progressive)
+    {
+        if (time < note.Start || note.End <= note.Start) return 1;
+
+        // Asian highlighting stays on after the syllable. Western
+        // highlighting starts at full size and contracts as the note ends.
+        double fraction = (time - note.Start) / (note.End - note.Start);
+        if (progressive) return Math.Min(1.1, 1 + .15 * fraction);
+        return Math.Max(1, 1.1 - .1 * fraction);
     }
 
     public void Dispose() => shadow.Dispose();

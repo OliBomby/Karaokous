@@ -1,40 +1,10 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Xml.Linq;
 using SkiaSharp;
 using Topten.RichTextKit;
 using FontStyle = Topten.RichTextKit.Style;
 
 namespace Karaoke;
-
-internal record Style(string Family, int Size, int Weight, int Slant, double Border, Color Fill, Color Stroke, string Anchor)
-{
-    internal static Style Load(string path)
-    {
-        var node = XDocument.Load(path).Descendants().First(n => n.Name.LocalName == "text" && n.Attribute("style") != null);
-        var css = new Dictionary<string, string>();
-        foreach (var item in node.Attribute("style")!.Value.Split(';'))
-        {
-            var pair = item.Split(':', 2);
-            if (pair.Length == 2) css[pair[0].Trim()] = pair[1].Trim();
-        }
-
-        double Number(string key, string fallback) => Charts.Number(css.GetValueOrDefault(key, fallback).TrimEnd('p', 'x'));
-        Color Paint(string key)
-        {
-            var value = css.GetValueOrDefault(key, "none");
-            if (value == "none") return Color.Transparent;
-            var color = value.StartsWith('#') ? ColorTranslator.FromHtml(value) : Color.FromName(value);
-            return Color.FromArgb((int)(255 * Math.Clamp(Number(key + "-opacity", "1"), 0, 1)), color);
-        }
-
-        return new Style(css.GetValueOrDefault("font-family", "FreeSans"),
-            Math.Clamp((int)Number("font-size", "16"), 1, 200),
-            css.GetValueOrDefault("font-weight") switch { "bold" => 700, "bolder" => 800, _ => 400 },
-            css.GetValueOrDefault("font-style") switch { "italic" => 2, "oblique" => 1, _ => 0 },
-            Number("stroke-width", "0"), Paint("fill"), Paint("stroke"), css.GetValueOrDefault("text-anchor", "start"));
-    }
-}
 
 internal sealed record Glyph(Texture Image, double Advance, double Height, double Padding)
 {
@@ -46,17 +16,26 @@ internal sealed record Glyph(Texture Image, double Advance, double Height, doubl
 // move its neighbors. All native objects stay on the display thread.
 internal sealed class TextPainter(Canvas canvas) : IDisposable
 {
+    // Supersample text so the outlines stay smooth while syllables zoom.
+    // Divide by Quality when returning dimensions in canvas units.
     const int Quality = 3;
+    const int CachePixelBudget = 12_000_000;
+    const int MaxGlyphPixels = 16_000_000;
+    const int MaxTextureWidth = 16_384;
+
     internal ThemeFonts Fonts { get; } = new(canvas.Theme);
     readonly Dictionary<string, Style> styles = [];
     readonly Dictionary<(string, Style, bool), Glyph> cache = [];
     readonly Queue<(string, Style, bool)> order = [];
-    long pixels;
+    long cachedPixels;
 
     public Style StyleFor(string name)
     {
-        if (!styles.TryGetValue(name, out var style))
-            styles[name] = style = Style.Load(Assets.Find(canvas.Theme, name + ".svg")!);
+        if (styles.TryGetValue(name, out var style)) return style;
+
+        string path = Assets.Find(canvas.Theme, name + ".svg")!;
+        style = Style.Load(path);
+        styles[name] = style;
         return style;
     }
 
@@ -93,18 +72,22 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     {
         var joined = Layout(string.Concat(notes.Select(n => n.Text)), style, true);
         var result = new (double, double)[notes.Length];
+        // RichTextKit indexes Unicode code points. A UTF-16 string index
+        // would shift every syllable after a character with a surrogate pair.
         int offset = 0;
         for (int i = 0; i < notes.Length; i++)
         {
             var word = notes[i].Text;
             var piece = Layout(word, style, true);
             double width = Math.Round(piece.MeasuredWidth) / Quality;
+
             int index = joined.FindFontRunForCodePointIndex(offset);
             double x = 0;
             if (index >= 0)
             {
                 var run = joined.FontRuns[index];
                 x = run.GetXCoordOfCodePointIndex(offset) / Quality;
+                // RTL runs return the start of the syllable at its right edge.
                 if (run.Direction == TextDirection.RTL) x -= width;
             }
             result[i] = (x, width + style.Border);
@@ -143,7 +126,29 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         var key = (text, style, lyric);
         if (cache.TryGetValue(key, out var glyph)) return glyph;
 
-        var layout = Layout(text, style, lyric);
+        glyph = RenderGlyph(Layout(text, style, lyric), style);
+        cache.Add(key, glyph);
+        order.Enqueue(key);
+        cachedPixels += glyph.Image.Width * glyph.Image.Height;
+        TrimCache();
+        return glyph;
+    }
+
+    void TrimCache()
+    {
+        // Keep the newest texture alive even if it alone exceeds the budget.
+        while (cachedPixels > CachePixelBudget && cache.Count > 1)
+        {
+            var oldest = order.Dequeue();
+            var texture = cache[oldest].Image;
+            cachedPixels -= texture.Width * texture.Height;
+            cache.Remove(oldest);
+            texture.Dispose();
+        }
+    }
+
+    Glyph RenderGlyph(TextBlock layout, Style style)
+    {
         using var outlinePath = Outline(layout, out int height);
 
         // Bold outlines can overlap. Simplify the finished path so its even-odd
@@ -152,25 +157,39 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         var path = merged ?? outlinePath;
         double width = Math.Round(layout.MeasuredWidth);
         float stroke = (float)style.Border * Quality;
+
+        // The text advance excludes overhanging ink (for example an italic
+        // capital). Pad both sides equally to keep the visual center fixed.
         var ink = path.Bounds;
         double overhang = Math.Max(0, Math.Max(-ink.Left, ink.Right - width));
-        int pad = 2 + (int)Math.Ceiling(stroke * 1.5) + (int)Math.Ceiling(overhang);
-        int w = (int)Math.Ceiling(width + stroke) + 2 * pad;
-        int h = (int)Math.Ceiling(height + stroke) + 2 * pad;
-        if (w <= 0 || h <= 0 || w > 16384 || (long)w * h > 16_000_000) throw new InvalidDataException("Text too large");
+        int padding = 2 + (int)Math.Ceiling(stroke * 1.5) + (int)Math.Ceiling(overhang);
+        int bitmapWidth = (int)Math.Ceiling(width + stroke) + 2 * padding;
+        int bitmapHeight = (int)Math.Ceiling(height + stroke) + 2 * padding;
 
-        using var bitmap = new SKBitmap(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
-        using var dc = new SKCanvas(bitmap);
+        if (bitmapWidth <= 0 || bitmapHeight <= 0 || bitmapWidth > MaxTextureWidth ||
+            (long)bitmapWidth * bitmapHeight > MaxGlyphPixels)
+            throw new InvalidDataException("Text too large");
+
+        using var bitmap = new SKBitmap(bitmapWidth, bitmapHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var surface = new SKCanvas(bitmap);
+        PaintOutline(surface, path, layout, style, stroke, padding);
+
+        var texture = Texture.FromBitmap(canvas.Renderer, bitmap);
+        return new Glyph(texture, (width + stroke) / Quality, (height + stroke) / Quality, (double)padding / Quality);
+    }
+
+    static void PaintOutline(SKCanvas surface, SKPath path, TextBlock layout, Style style, float stroke, int padding)
+    {
         using var paint = new SKPaint { IsAntialias = true };
-        dc.Clear(SKColors.Transparent);
-        dc.Translate(pad + stroke / 2, pad + stroke / 2);
+        surface.Clear(SKColors.Transparent);
+        surface.Translate(padding + stroke / 2, padding + stroke / 2);
 
         void DrawPath(Color color, float line = 0)
         {
             paint.Color = new SKColor(color.R, color.G, color.B, color.A);
             paint.Style = line == 0 ? SKPaintStyle.Fill : SKPaintStyle.Stroke;
             paint.StrokeWidth = line;
-            dc.DrawPath(path, paint);
+            surface.DrawPath(path, paint);
         }
 
         bool outline = stroke > 0 && style.Stroke.A != 0;
@@ -179,27 +198,20 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         if (outline)
         {
             paint.StrokeJoin = SKStrokeJoin.Round;
-            // Skia synthesizes a slightly lighter bold than the theme expects.
-            // Keep the fill visible, especially inside dense CJK characters.
-            float inner = Math.Min(stroke, style.Size * Quality * Math.Clamp(.075f * style.Size / 40, .03125f, .075f));
-            if (style.Weight >= 700 && layout.FontRuns.Any(r => r.Style.LetterSpacing == 0 && !r.Typeface.IsBold)) inner *= .89f;
-            DrawPath(style.Stroke, inner);
+            DrawPath(style.Stroke, InnerStrokeWidth(layout, style, stroke));
         }
+    }
 
-        var texture = Texture.FromBitmap(canvas.Renderer, bitmap);
-        glyph = new(texture, (width + stroke) / Quality, (height + stroke) / Quality, (double)pad / Quality);
-        cache.Add(key, glyph);
-        order.Enqueue(key);
-        pixels += w * h;
-        while (pixels > 12_000_000 && cache.Count > 1)
-        {
-            var old = order.Dequeue();
-            var item = cache[old].Image;
-            pixels -= item.Width * item.Height;
-            cache.Remove(old);
-            item.Dispose();
-        }
-        return glyph;
+    static float InnerStrokeWidth(TextBlock layout, Style style, float stroke)
+    {
+        // Cap the inner stroke to leave the fill visible in dense CJK glyphs.
+        // Skia's synthetic bold also needs a slightly thinner inner line.
+        float fraction = Math.Clamp(.075f * style.Size / 40, .03125f, .075f);
+        float width = Math.Min(stroke, style.Size * Quality * fraction);
+        bool syntheticBold = style.Weight >= 700 &&
+            layout.FontRuns.Any(run => run.Style.LetterSpacing == 0 && !run.Typeface.IsBold);
+
+        return syntheticBold ? width * .89f : width;
     }
 
     public double Label(string name, string text, double x, double y, double maxWidth = 1280,
