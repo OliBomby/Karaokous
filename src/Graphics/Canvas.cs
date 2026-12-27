@@ -56,6 +56,7 @@ internal sealed class Canvas : IDisposable
     readonly Dictionary<string, Texture?> images = [];
     readonly Queue<string> imageOrder = [];
     readonly nint window;
+    MenuBackground? menu;
     public nint Renderer { get; }
     public double Scale { get; private set; }
     public double Height { get; private set; }
@@ -101,6 +102,8 @@ internal sealed class Canvas : IDisposable
 
     public void ClearImages()
     {
+        menu?.Dispose();
+        menu = null;
         foreach (var image in images.Values) image?.Dispose();
         images.Clear();
         imageOrder.Clear();
@@ -157,6 +160,14 @@ internal sealed class Canvas : IDisposable
         double width = crop ? Math.Max(Width, Height * image.Aspect) : Math.Min(Width, Height * image.Aspect);
         double height = width / image.Aspect;
         Draw(image, (Width - width) / 2, (Height - height) / 2, width, height, opacity);
+    }
+
+    public void DrawMenuBackground(long ticks)
+    {
+        if (menu == null && Assets.Find(Theme, "intro_bg.svg") is string path &&
+            MenuArt.Load(path, Text.Fonts) is { } bitmap)
+            menu = new MenuBackground(bitmap);
+        menu?.Draw(this, ticks);
     }
 
     public Texture? Image(string? name)

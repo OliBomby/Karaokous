@@ -124,7 +124,7 @@ internal static class Frames
         Sample("rtl", 5.3, new Part("RTL", [Line(4, "مرحبا", " يا", " عالم"), Line(6, "שלום", " עולם")]));
 
         Background();
-        canvas.Background(canvas.Image("intro_bg.svg"));
+        canvas.DrawMenuBackground(0);
         canvas.Background(canvas.Image("intro_sing.svg"));
         var logo = canvas.Image("logo.svg") ?? throw new Exception("Missing logo");
         canvas.Draw(logo, 68, 14, logo.Aspect * 136.6, 136.6);

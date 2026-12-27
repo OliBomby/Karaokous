@@ -54,7 +54,7 @@ internal sealed partial class Desktop
 
     void MainMenu()
     {
-        canvas.Background(canvas.Image("intro_bg.svg"));
+        canvas.DrawMenuBackground((long)SDL_GetTicks64());
         string picture = home switch { 2 => "intro_configure", 3 => "intro_quit", _ => "intro_sing" };
         canvas.Background(canvas.Image(picture + ".svg"));
         var labels = new[] { "Start performing!", "View playlist", "Configure", "Quit" };
@@ -88,7 +88,7 @@ internal sealed partial class Desktop
 
     void List(string title, string[] items, int selection, string footer)
     {
-        canvas.Background(canvas.Image("intro_bg.svg"));
+        canvas.DrawMenuBackground((long)SDL_GetTicks64());
         canvas.Box(92, 161, 1182, canvas.Height - 246, 165);
         canvas.Text.Label("mainmenu_option_selected", title, 137, 200, 1050);
         int count = Math.Max(1, (int)((canvas.Height - 326) / 53));

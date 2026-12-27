@@ -109,6 +109,26 @@ void CheckGraphics()
         Check(frame.GetPixel(256, 228) == background, "P counter is transparent");
         Check(frame.GetPixel(337, 235) == background, "e counter is transparent");
         Check(frame.GetPixel(542, 246) == background, "o counter is transparent");
+
+        string theme = Path.Combine(Storage.Home, "themes", "default");
+        Directory.CreateDirectory(theme);
+        File.WriteAllText(Path.Combine(theme, "logo.svg"), """
+            <svg xmlns="http://www.w3.org/2000/svg" width="72" height="36">
+              <rect width="72" height="36" fill="red"/>
+            </svg>
+            """);
+        canvas.ClearImages();
+        Check(canvas.Image("logo.svg") is { Width: 108, Height: 54 }, "user SVG overrides bundled menu art");
+
+        // One third of a revolution moves red towards blue. Neutral gray stays put.
+        using var colors = new SkiaSharp.SKBitmap(2, 1);
+        colors.SetPixel(0, 0, SkiaSharp.SKColors.Red);
+        colors.SetPixel(1, 0, SkiaSharp.SKColors.Gray);
+        using var rotated = MenuBackground.Shade(colors, 6667);
+        using var repeated = MenuBackground.Shade(colors, 26667);
+        Check(rotated.GetPixel(0, 0).Blue > 250 && rotated.GetPixel(0, 0).Red < 5, "RGB rotation direction");
+        Check(rotated.GetPixel(1, 0) == SkiaSharp.SKColors.Gray, "tint preserves gray");
+        Check(rotated.GetPixel(0, 0) == repeated.GetPixel(0, 0), "20-second tint loop");
     }
     finally { SDL_Quit(); }
 }

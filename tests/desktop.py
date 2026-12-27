@@ -75,6 +75,10 @@ def create_fixture(folder):
 def exercise(home, folder):
     wait(lambda: len(songs()) == 2, "server did not start")
     wait(lambda: max(ImageGrab.grab().getpixel((430, 290))) > 20, "home screen")
+    home_screen = ImageGrab.grab()
+    background = home_screen.getpixel((430, 290))
+    wait(lambda: abs(ImageGrab.grab().getpixel((430, 290))[0] - background[0]) > 10, "cycling menu tint")
+    assert ImageGrab.grab().getpixel((1000, 355)) == home_screen.getpixel((1000, 355)), "singer keeps its color"
     key("Return", "End", "ctrl+f", "Return")
     sleep(2)
     first = pixels()
