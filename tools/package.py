@@ -58,7 +58,7 @@ def package(rid, output, worker):
         # Native graphics packages also ship large Windows debugger symbols.
         for symbols in app.glob("*.pdb"):
             symbols.unlink()
-        for name in ("Authors.txt", "LICENSE.md", "NOTICE.md", "README.md", "DEVELOPMENT.md", "COMPARISON.md"):
+        for name in ("Authors.txt", "LICENSE.md", "NOTICE.md", "README.md", "CONTRIBUTING.md", "COMPARISON.md"):
             shutil.copy(ROOT / name, app)
         for name in ("docs", "license"):
             shutil.copytree(ROOT / name, app / name)
