@@ -308,7 +308,7 @@ void CheckVideoBlur(Canvas canvas, TestSurface surface)
         blur.Update(frame, 128, 72);
         surface.Resize(320, 180);
         surface.Begin();
-        canvas.Video(blur.Image!, aspect, crop: true);
+        canvas.Background(blur.Image, displayAspect: aspect);
         canvas.End();
         return surface.Bitmap.GetPixel(0, 0);
     }

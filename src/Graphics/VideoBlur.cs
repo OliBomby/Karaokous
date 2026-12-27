@@ -1,5 +1,3 @@
-using SkiaSharp;
-
 namespace Karaokous;
 
 // Performous uses the same small sample grid at every movie resolution.
@@ -11,14 +9,12 @@ internal sealed class VideoBlur : IDisposable
 
     static readonly byte[] Shading = Enumerable.Range(0, 256).Select(Dim).ToArray();
     readonly byte[] pixels = new byte[Stride * Height];
-    public SKImage? Image { get; private set; }
+    public StageImage Image { get; } = new(Width, Height, opaque: true);
 
     public void Update(ReadOnlySpan<byte> frame, int width, int height)
     {
         Thumbnail(frame, width, height, pixels);
-        Image?.Dispose();
-        var info = new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
-        Image = SKImage.FromPixelCopy(info, pixels);
+        Image.Update(pixels);
     }
 
     internal static void Thumbnail(ReadOnlySpan<byte> frame, int width, int height, Span<byte> output)
@@ -97,5 +93,5 @@ internal sealed class VideoBlur : IDisposable
         return (byte)Math.Round(shaded * 255);
     }
 
-    public void Dispose() => Image?.Dispose();
+    public void Dispose() => Image.Dispose();
 }

@@ -140,7 +140,7 @@ internal static class Frames
             using var first = new SkiaSharp.SKBitmap();
             if (strip == null || !strip.ExtractSubset(first, SkiaSharp.SKRectI.Create(strip.Width / 8, strip.Height)))
                 throw new InvalidDataException("Missing instrument icon");
-            using var icon = new ThemeSprite(first);
+            using var icon = new StageImage(first);
             foreach (int left in new[] { 1175, 1138 })
                 canvas.Draw(icon, left, 27, 123, 123);
         }

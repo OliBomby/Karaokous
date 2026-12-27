@@ -59,8 +59,8 @@ internal sealed class StageView : IDisposable
         video?.Update(canvas, time + song.VideoGap, mode == VideoBars.Blurred);
         if (video?.Frame is { } frame)
         {
-            DrawBars(still, video.Backdrop, video.Aspect, mode);
-            canvas.Video(frame, video.Aspect, crop: false);
+            DrawBars(still, video.Backdrop, frame.Aspect, mode);
+            canvas.Background(frame, crop: false);
         }
         else canvas.Background(still);
 
@@ -127,14 +127,14 @@ internal sealed class StageView : IDisposable
         canvas.DrawProgress(fill, bounds, alpha, blend, (float)(endCap * pixels));
     }
 
-    void DrawBars(ThemeSprite? still, SKImage? backdrop, double aspect, VideoBars mode)
+    void DrawBars(StageImage? still, StageImage? backdrop, double aspect, VideoBars mode)
     {
         // The canvas is already black. Skip the still if an opaque backdrop
         // will completely cover it.
         if (mode == VideoBars.Black) return;
         if (mode == VideoBars.Blurred && backdrop != null)
         {
-            canvas.Video(backdrop, aspect, crop: true);
+            canvas.Background(backdrop, displayAspect: aspect);
             return;
         }
 

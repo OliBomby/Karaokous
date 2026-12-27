@@ -2,9 +2,9 @@ using SkiaSharp;
 
 namespace Karaokous;
 
-// Static artwork was authored for straight-alpha, whole-pixel sampling.
-// Resize it once at the display resolution, then reuse the Skia image.
-internal sealed class ThemeSprite : IDisposable
+// Sample each picture once at the display resolution. A video frame
+// can be reused across several lyric updates, just like a static mask.
+internal sealed class StageImage : IDisposable
 {
     readonly SKBitmap source;
     SKImage? cached;
@@ -14,9 +14,23 @@ internal sealed class ThemeSprite : IDisposable
     public int Height => source.Height;
     public double Aspect => (double)Width / Height;
 
-    public ThemeSprite(int width, int height) => source = new SKBitmap(width, height);
+    public StageImage(int width, int height, bool opaque = false)
+    {
+        var alpha = opaque ? SKAlphaType.Opaque : SKAlphaType.Premul;
+        source = new SKBitmap(width, height, SKColorType.Bgra8888, alpha);
+    }
 
-    public ThemeSprite(SKBitmap bitmap, bool mask = false)
+    // Adopt a pinned decoder buffer. Its release callback returns it to
+    // the pool after the sprite and any queued Skia draws have finished.
+    public StageImage(SKImageInfo info, nint address, SKBitmapReleaseDelegate release)
+    {
+        source = new SKBitmap();
+        if (!source.InstallPixels(info, address, info.RowBytes, release))
+            throw new InvalidDataException("Invalid video frame");
+        source.SetImmutable();
+    }
+
+    public StageImage(SKBitmap bitmap, bool mask = false)
     {
         source = bitmap.Copy();
         if (bitmap.AlphaType != SKAlphaType.Premul) return;
@@ -47,9 +61,14 @@ internal sealed class ThemeSprite : IDisposable
         cached?.Dispose();
         cached = null;
         opacity = alpha;
-        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        bool opaque = source.AlphaType == SKAlphaType.Opaque && alpha == 255;
+        if (opaque && source.IsImmutable && width == Width && height == Height)
+            return cached = SKImage.FromBitmap(source);
+
+        var type = opaque ? SKAlphaType.Opaque : SKAlphaType.Premul;
+        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, type);
         Resize(source, bitmap);
-        Premultiply(bitmap.GetPixelSpan(), alpha);
+        if (!opaque) Premultiply(bitmap.GetPixelSpan(), alpha);
         bitmap.SetImmutable();
         return cached = SKImage.FromBitmap(bitmap);
     }

@@ -6,7 +6,7 @@ namespace Karaokous;
 // Vertical margins follow the actual window aspect just like the SVG themes.
 internal sealed class Canvas : IDisposable
 {
-    readonly Dictionary<string, ThemeSprite?> images = [];
+    readonly Dictionary<string, StageImage?> images = [];
     readonly Queue<string> imageOrder = [];
 
     SKPaint? fadingShadow;
@@ -81,23 +81,24 @@ internal sealed class Canvas : IDisposable
         target.DrawColor(SKColors.Black.WithAlpha(alpha));
     }
 
-    public void Draw(ThemeSprite? image, double x, double y, double w, double h, double opacity = 1)
+    public void Draw(StageImage? image, double x, double y, double w, double h, double opacity = 1)
     {
         int width = Pixel(w), height = Pixel(h);
         if (image == null || opacity <= 0 || width <= 0 || height <= 0) return;
         byte alpha = (byte)(255 * Math.Min(opacity, 1));
+        var blend = alpha == 255 ? null : fadingShadow ??= ThemeBlend.FadingShadow();
+
         // A panoramic image may extend far beyond the viewport. In that
         // case let Skia clip the original instead of caching an enormous crop.
         if (width > 2 * PixelWidth || height > 2 * PixelHeight)
         {
             var original = image.AtSize(image.Width, image.Height, alpha);
             var bounds = SKRect.Create(Pixel(x), Pixel(y), width, height);
-            target.DrawImage(original, bounds, new SKSamplingOptions(SKFilterMode.Linear));
+            target.DrawImage(original, bounds, new SKSamplingOptions(SKFilterMode.Linear), blend);
             return;
         }
 
         var sprite = image.AtSize(width, height, alpha);
-        var blend = alpha == 255 ? null : fadingShadow ??= ThemeBlend.FadingShadow();
         target.DrawImage(sprite, Pixel(x), Pixel(y), SKSamplingOptions.Default, blend);
     }
 
@@ -117,34 +118,23 @@ internal sealed class Canvas : IDisposable
         target.Restore();
     }
 
-    public void Background(ThemeSprite? image)
+    public void Background(StageImage? image, bool crop = true, double? displayAspect = null)
     {
         if (image == null) return;
-        var (x, y, w, h) = Fit(image.Aspect, crop: true);
-        Draw(image, x, y, w, h);
-    }
 
-    public void Video(SKImage image, double aspect, bool crop)
-    {
-        // The blurred thumbnail has the same display aspect as the movie.
-        var (x, y, w, h) = Fit(aspect, crop);
-        var bounds = SKRect.Create(Pixel(x), Pixel(y), Pixel(w), Pixel(h));
-        target.DrawImage(image, bounds, new SKSamplingOptions(SKFilterMode.Linear));
-    }
-
-    (double X, double Y, double Width, double Height) Fit(double aspect, bool crop)
-    {
+        // A blurred thumbnail fills the window using the original video's aspect.
+        double aspect = displayAspect ?? image.Aspect;
         double width = crop ? Math.Max(Width, Height * aspect) : Math.Min(Width, Height * aspect);
         double height = width / aspect;
-        return ((Width - width) / 2, (Height - height) / 2, width, height);
+        Draw(image, (Width - width) / 2, (Height - height) / 2, width, height);
     }
 
-    public ThemeSprite? Image(string? name)
+    public StageImage? Image(string? name)
     {
         if (name == null) return null;
         if (images.TryGetValue(name, out var cached)) return cached;
         string? path = Path.IsPathRooted(name) ? name : Assets.Find(Theme, name);
-        ThemeSprite? image = null;
+        StageImage? image = null;
         if (path != null)
             image = path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? Svg(path) : Bitmap(path);
 
@@ -153,18 +143,18 @@ internal sealed class Canvas : IDisposable
         return image;
     }
 
-    ThemeSprite? Svg(string path)
+    StageImage? Svg(string path)
     {
         using var bitmap = MenuArt.Load(path, Text.Fonts);
         if (bitmap == null) return null;
         bool overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg" or "instrumentmenu_bg.svg";
-        return new ThemeSprite(bitmap, overlay);
+        return new StageImage(bitmap, overlay);
     }
 
-    ThemeSprite? Bitmap(string path)
+    StageImage? Bitmap(string path)
     {
         using var bitmap = CoverArt.Load(path);
-        return bitmap == null ? null : new ThemeSprite(bitmap);
+        return bitmap == null ? null : new StageImage(bitmap);
     }
 
     public void Dispose()

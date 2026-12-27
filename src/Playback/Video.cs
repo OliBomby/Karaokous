@@ -20,9 +20,8 @@ internal sealed class Video : IDisposable
 
     public int Width { get; }
     public int Height { get; }
-    public double Aspect => (double)Width / Height;
-    public SKImage? Frame { get; private set; }
-    public SKImage? Backdrop => blur?.Image;
+    public StageImage? Frame { get; private set; }
+    public StageImage? Backdrop => blur?.Image;
 
     public Video(string path, double position)
     {
@@ -89,7 +88,7 @@ internal sealed class Video : IDisposable
     // The three arrays are pinned for their whole lifetime. Skia may keep a
     // reference after DrawImage returns, so only its release callback can
     // hand a displayed buffer back to FFmpeg.
-    unsafe SKImage BorrowFrame(byte[] pixels, ChannelWriter<byte[]> pool)
+    unsafe StageImage BorrowFrame(byte[] pixels, ChannelWriter<byte[]> pool)
     {
         // FFmpeg emits BGRA. Most videos have no transparency, so Skia can
         // skip alpha conversion and blending for the entire frame.
@@ -98,10 +97,7 @@ internal sealed class Video : IDisposable
         var alpha = transparent ? SKAlphaType.Unpremul : SKAlphaType.Opaque;
         var info = new SKImageInfo(Width, Height, SKColorType.Bgra8888, alpha);
         fixed (byte* address = pixels)
-        {
-            using var map = new SKPixmap(info, (nint)address, info.RowBytes);
-            return SKImage.FromPixels(map, (_, _) => pool.TryWrite(pixels));
-        }
+            return new StageImage(info, (nint)address, (_, _) => pool.TryWrite(pixels));
     }
 
     public void Dispose()

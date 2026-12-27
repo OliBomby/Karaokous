@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Karaokous;
 
-internal union GlyphImage(ThemeSprite, SKImage);
+internal union GlyphImage(StageImage, SKImage);
 
 internal sealed record Glyph(GlyphImage Image, double Advance, double Height, double Padding, int Pixels) : IDisposable
 {
@@ -11,7 +11,7 @@ internal sealed record Glyph(GlyphImage Image, double Advance, double Height, do
     public void Dispose()
     {
         if (Image is SKImage lyric) lyric.Dispose();
-        if (Image is ThemeSprite label) label.Dispose();
+        if (Image is StageImage label) label.Dispose();
     }
 }
 
@@ -35,7 +35,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
 
         var pixels = type.Render(text, style, lyric);
         using var bitmap = pixels.Bitmap;
-        GlyphImage image = lyric ? SKImage.FromBitmap(bitmap) : new ThemeSprite(bitmap);
+        GlyphImage image = lyric ? SKImage.FromBitmap(bitmap) : new StageImage(bitmap);
         glyph = new Glyph(image, pixels.Advance, pixels.Height, pixels.Padding, bitmap.Width * bitmap.Height);
         cache.Add(key, glyph);
         order.Enqueue(key);
@@ -69,7 +69,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     public void Draw(Glyph glyph, double x, double y, double scale = 1, double alpha = 1)
     {
         double w = glyph.Width * scale, h = (glyph.Height + glyph.Padding * 2) * scale;
-        if (glyph.Image is ThemeSprite label)
+        if (glyph.Image is StageImage label)
             canvas.Draw(label, x - w / 2, y - h / 2, w, h, alpha);
         else if (glyph.Image is SKImage lyric)
         {
