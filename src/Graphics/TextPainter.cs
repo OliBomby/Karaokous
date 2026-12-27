@@ -1,11 +1,21 @@
+using SkiaSharp;
+
 namespace Karaokous;
 
-internal sealed record Glyph(Texture Image, double Advance, double Height, double Padding)
+internal union GlyphImage(Texture, SKImage);
+
+internal sealed record Glyph(GlyphImage Image, double Advance, double Height, double Padding, int Pixels) : IDisposable
 {
     public double Width => Advance + 2 * Padding;
+
+    public void Dispose()
+    {
+        if (Image is SKImage lyric) lyric.Dispose();
+        if (Image is Texture label) label.Dispose();
+    }
 }
 
-// The playback renderer holds a bounded cache of SDL textures.
+// One pixel budget covers both animated lyrics and static stage labels.
 internal sealed class TextPainter(Canvas canvas) : IDisposable
 {
     const int CachePixelBudget = 12_000_000;
@@ -25,25 +35,24 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
 
         var pixels = type.Render(text, style, lyric);
         using var bitmap = pixels.Bitmap;
-        var texture = Texture.FromBitmap(canvas.Renderer, bitmap);
-        glyph = new Glyph(texture, pixels.Advance, pixels.Height, pixels.Padding);
+        GlyphImage image = lyric ? SKImage.FromBitmap(bitmap) : Texture.FromBitmap(canvas.Renderer, bitmap);
+        glyph = new Glyph(image, pixels.Advance, pixels.Height, pixels.Padding, bitmap.Width * bitmap.Height);
         cache.Add(key, glyph);
         order.Enqueue(key);
-        cachedPixels += glyph.Image.Width * glyph.Image.Height;
-        TrimCache();
+        cachedPixels += glyph.Pixels;
         return glyph;
     }
 
-    void TrimCache()
+    // The previous frame may still reference its glyphs until the next Begin.
+    public void TrimCache()
     {
-        // Keep the newest texture alive even if it alone exceeds the budget.
         while (cachedPixels > CachePixelBudget && cache.Count > 1)
         {
             var oldest = order.Dequeue();
-            var texture = cache[oldest].Image;
-            cachedPixels -= texture.Width * texture.Height;
+            var glyph = cache[oldest];
+            cachedPixels -= glyph.Pixels;
             cache.Remove(oldest);
-            texture.Dispose();
+            glyph.Dispose();
         }
     }
 
@@ -60,12 +69,20 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     public void Draw(Glyph glyph, double x, double y, double scale = 1, double alpha = 1)
     {
         double w = glyph.Width * scale, h = (glyph.Height + glyph.Padding * 2) * scale;
-        canvas.Draw(glyph.Image, x - w / 2, y - h / 2, w, h, alpha);
+        if (glyph.Image is Texture label)
+            canvas.Draw(label, x - w / 2, y - h / 2, w, h, alpha);
+        else if (glyph.Image is SKImage lyric)
+        {
+            double ratio = canvas.Scale;
+            var bounds = SKRect.Create((float)((x - w / 2) * ratio), (float)((y - h / 2) * ratio),
+                (float)(w * ratio), (float)(h * ratio));
+            canvas.Frame.AddLyric(lyric, bounds, alpha);
+        }
     }
 
     public void Dispose()
     {
-        foreach (var item in cache.Values) item.Image.Dispose();
+        foreach (var item in cache.Values) item.Dispose();
         type.Dispose();
     }
 }

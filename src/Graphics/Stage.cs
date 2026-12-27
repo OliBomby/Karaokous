@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Karaokous;
 
 // A performance and a browser preview share the same playback clock. Only
@@ -12,6 +14,7 @@ internal sealed class Stage : IDisposable
 
     public Song Song { get; }
     public AudioPlayer Audio { get; }
+    public bool HasVideo => view.HasVideo;
     public int Gap => settings.Gaps.GetValueOrDefault(Song.File);
     // The global video delay shifts the entire stage. The per-song gap
     // then adjusts only lyrics relative to that stage clock.
@@ -50,6 +53,7 @@ internal sealed class Stage : IDisposable
     public void Seek(double t)
     {
         Audio.Seek(Math.Max(0, t));
+        lastFrame = 0;
         view.OpenVideo(Position);
     }
 
@@ -88,6 +92,25 @@ internal sealed class Stage : IDisposable
         return true;
     }
 
+    long lastFrame;
+    double displayedTime;
+
+    // SDL takes audio in blocks of about 21 ms. Interpolate within the
+    // current block so a fast display can draw each step of the animation.
+    // Never run ahead of audio, even if the decoder stalls.
+    double LyricPosition(double time)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (lastFrame == 0 || Audio.Paused) displayedTime = time;
+        else
+        {
+            double elapsed = Stopwatch.GetElapsedTime(lastFrame, now).TotalSeconds;
+            displayedTime = Math.Clamp(displayedTime + elapsed, time - AudioPlayer.DeviceBlockSeconds, time);
+        }
+        lastFrame = now;
+        return displayedTime;
+    }
+
     public void Draw(bool showLyrics = true)
     {
         double time = Position;
@@ -95,7 +118,7 @@ internal sealed class Stage : IDisposable
         if (chart == null) return;
 
         double lyricTime = time - Gap * .001;
-        if (showLyrics) lyrics!.Draw(lyricTime);
+        if (showLyrics) lyrics!.Draw(LyricPosition(time) - Gap * .001);
         view.DrawClock(time, Audio.Duration, NextLine(lyricTime) - lyricTime);
     }
 

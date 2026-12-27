@@ -9,6 +9,8 @@ internal enum AudioMode { Performance, Preview, Menu }
 // volume change takes at most one short queue of already mixed samples.
 internal sealed class AudioPlayer : IDisposable
 {
+    const int DeviceFrames = 1024;
+    internal const double DeviceBlockSeconds = DeviceFrames / (double)Rate;
     const int BytesPerSecond = Rate * BytesPerFrame;
     const int QueueLimitBytes = BytesPerSecond / 8; // 125 ms of stereo PCM.
 
@@ -75,7 +77,7 @@ internal sealed class AudioPlayer : IDisposable
     static uint OpenDevice(string output)
     {
         uint device = 0;
-        var wanted = new SDL_AudioSpec { freq = Rate, channels = 2, format = AUDIO_F32SYS, samples = 1024 };
+        var wanted = new SDL_AudioSpec { freq = Rate, channels = 2, format = AUDIO_F32SYS, samples = DeviceFrames };
         if (output != "")
         {
             var name = Marshal.StringToCoTaskMemUTF8(output);

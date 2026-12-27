@@ -1,3 +1,5 @@
+using SkiaSharp;
+
 namespace Karaokous;
 
 // A windowless SDL renderer keeps the theme's blending and sampling rules.
@@ -5,6 +7,7 @@ namespace Karaokous;
 // valid even if the user moves the window between screens during a song.
 internal sealed class FrameBuffer : IDisposable
 {
+    readonly List<(SKImage Image, SKRect Bounds, byte Alpha)> lyrics = [];
     readonly nint surface;
     nint target;
 
@@ -48,11 +51,30 @@ internal sealed class FrameBuffer : IDisposable
         Height = height;
     }
 
+    public void ClearLyrics() => lyrics.Clear();
+
+    public void AddLyric(SKImage image, SKRect bounds, double alpha) =>
+        lyrics.Add((image, bounds, (byte)(255 * Math.Clamp(alpha, 0, 1))));
+
     public void CopyTo(nint pixels, int stride)
     {
         var rect = new SDL_Rect { w = Width, h = Height };
         if (SDL_RenderReadPixels(Renderer, ref rect, SDL_PIXELFORMAT_ARGB8888, pixels, stride) != 0)
             throw new IOException(SDL_GetError());
+
+        // SDL's software renderer rounds destination rectangles to whole
+        // pixels. Composite syllables at fractional positions directly into
+        // the display buffer, without another full-frame copy.
+        if (lyrics.Count == 0) return;
+        var info = new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        using var output = SKSurface.Create(info, pixels, stride);
+        using var paint = new SKPaint();
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+        foreach (var (image, bounds, alpha) in lyrics)
+        {
+            paint.Color = SKColors.White.WithAlpha(alpha);
+            output.Canvas.DrawImage(image, bounds, sampling, paint);
+        }
     }
 
     public void Dispose()

@@ -33,6 +33,8 @@ internal sealed class Canvas : IDisposable
     public void Begin()
     {
         if (Frame.Width == 0) Resize(Width, 768);
+        Frame.ClearLyrics();
+        Text.TrimCache();
         SDL_SetRenderDrawColor(Renderer, 0, 0, 0, 255);
         SDL_RenderClear(Renderer);
     }

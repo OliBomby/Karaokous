@@ -24,6 +24,7 @@ internal static class UltraStar
         var voices = new SortedDictionary<int, List<Phrase>>();
         var active = new[] { 1 };
         var line = new List<Syllable>();
+
         string? Singer(int n) => tags.GetValueOrDefault($"P{n}") ?? tags.GetValueOrDefault($"DUETSINGERP{n}");
 
         void FinishLine()
@@ -38,9 +39,13 @@ internal static class UltraStar
             line.Clear();
         }
 
-        // A singer can restart the chart at tick zero with independent changes.
-        int start = 0;
-        for (int i = 0; i <= rows.Length; i++)
+        // Editors can put shared B lines ahead of the first player marker.
+        // Changes inside a singer's own section stay local to that part.
+        int firstRow = Array.FindIndex(rows, row => !string.IsNullOrWhiteSpace(row) && row[0] is not ('#' or 'B'));
+        if (firstRow < 0) throw new InvalidDataException("No vocal lines");
+        int headerLength = rows[firstRow].StartsWith('P') ? firstRow : 0;
+        int start = headerLength;
+        for (int i = start; i <= rows.Length; i++)
         {
             if (i < rows.Length && !rows[i].StartsWith('P') && !rows[i].StartsWith('E')) continue;
             ReadPart(rows.AsSpan(start, i - start));
@@ -56,7 +61,7 @@ internal static class UltraStar
         void ReadPart(ReadOnlySpan<string> part)
         {
             if (part.IsEmpty) return;
-            var tempo = new TempoMap(initial, gap, part);
+            var tempo = new TempoMap(initial, gap, part, rows.AsSpan(0, headerLength));
             double shift = 0;
             bool first = true;
             foreach (string row in part)

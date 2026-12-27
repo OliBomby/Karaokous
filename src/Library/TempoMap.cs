@@ -11,17 +11,23 @@ internal sealed class TempoMap
 
     readonly List<Segment> segments = [];
 
-    public TempoMap(double bpm, double gap, ReadOnlySpan<string> rows)
+    public TempoMap(double bpm, double gap, ReadOnlySpan<string> rows, ReadOnlySpan<string> shared = default)
     {
         // Some editors group tempo changes before the first note. Others
         // place them between notes, possibly in the middle of a held note.
         var changes = new SortedDictionary<double, double> { [0] = bpm };
-        foreach (string row in rows)
+        ReadChanges(shared);
+        ReadChanges(rows);
+
+        void ReadChanges(ReadOnlySpan<string> lines)
         {
-            if (!row.StartsWith('B')) continue;
-            var fields = row[1..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (fields.Length < 2) throw new InvalidDataException("Invalid BPM change");
-            changes[Charts.Number(fields[0])] = Charts.Number(fields[1]);
+            foreach (string row in lines)
+            {
+                if (!row.StartsWith('B')) continue;
+                var fields = row[1..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length < 2) throw new InvalidDataException("Invalid BPM change");
+                changes[Charts.Number(fields[0])] = Charts.Number(fields[1]);
+            }
         }
 
         foreach (var (tick, tempo) in changes)

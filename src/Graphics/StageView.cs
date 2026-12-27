@@ -24,6 +24,8 @@ internal sealed class StageView : IDisposable
             contrast = (double?)System.Xml.Linq.XElement.Load(file).Attribute("data-contrast") ?? 0;
     }
 
+    public bool HasVideo => video != null;
+
     public void OpenVideo(double time)
     {
         video?.Dispose();
