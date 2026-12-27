@@ -4,11 +4,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Karaokous;
 
-internal abstract class MenuPage : ObservableObject
-{
-    public Bitmap? Background { get; protected init; }
-}
-
 internal sealed class MenuPresenter : ObservableObject, IDisposable
 {
     readonly Desktop desktop;
@@ -18,15 +13,14 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     readonly GuestServer guests;
     readonly Notifications notifications;
     readonly BrowserPlayback previews;
-    readonly OptionAnimation animation = new();
+    readonly SettingsAnimation settingsAnimation = new();
     readonly BrowserAnimation carousel = new();
     MenuBackground? backdrop;
     MenuActions? actions;
 
     public MenuTheme Theme { get; private set; }
-    public MenuPage? Page { get; private set => SetProperty(ref field, value); }
-    public PopupModel? Popup { get; private set => SetProperty(ref field, value); }
-    public NoticeModel? Notice { get; private set => SetProperty(ref field, value); }
+    public ScreenViewModel? Page { get; private set => SetProperty(ref field, value); }
+    public PopupViewModel? PlaylistActions { get; private set => SetProperty(ref field, value); }
     public Bitmap? Logo { get; private set => SetProperty(ref field, value); }
     public string? Message { get; private set => SetProperty(ref field, value); }
     public double Height { get; private set => SetProperty(ref field, value); }
@@ -57,7 +51,7 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
         // A phone can update the queue on a server thread while holding its lock.
         Dispatcher.UIThread.Post(() =>
         {
-            if (screens.Current is PlaylistMenu or BrowserScreen) Invalidate();
+            if (screens.Current is PlaylistViewModel or BrowserViewModel) Invalidate();
         });
     }
 
@@ -85,10 +79,10 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
 
         Message = notifications.ActiveMessage;
         double now = screens.Now;
-        if (Page is HomePage or OptionsPage && backdrop != null)
+        if (Page is HomeViewModel or SettingsViewModel && backdrop != null)
             (Background, Tint, Blend) = backdrop.Update((long)(now * 1000));
-        if (Page is OptionsPage options) animation.Tick(options, now);
-        if (Page is BrowserPage browser) carousel.Tick(browser, Height, now, screens.IdleSeconds);
+        if (Page is SettingsViewModel options) settingsAnimation.Tick(options, now);
+        if (Page is BrowserViewModel browser) carousel.Tick(browser, Height, now, screens.IdleSeconds);
     }
 
     void Show(Screen screen, MenuActions buttons)
@@ -99,51 +93,41 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
             Theme = new MenuTheme(display.Theme);
         }
 
+        // Refresh the existing view model. Settings may return one of its
+        // pickers, and jukebox playback uses the stage without a menu.
         Page = screen switch
         {
-            HomeMenu home => new HomePage(home, buttons, Theme, Height, desktop.Loaded),
-            SettingsScreen settings => SettingsPageFor(settings, buttons),
-            BrowserScreen { Jukebox: true } => null,
-            BrowserScreen browser => new BrowserPage(browser, buttons, Theme, Height, queue, screens.ChooseSong),
-            PlaylistMenu playlist => new QueuePage(playlist, buttons, Theme, Height),
-            PerformanceScreen or VocalMenu => null
+            HomeViewModel home => home.RefreshView(Theme, buttons, Height, desktop.Loaded, guests.Address),
+            SettingsViewModel settings => settings.RefreshView(Theme, buttons, Height),
+            BrowserViewModel { Jukebox: true } => null,
+            BrowserViewModel browser => browser.RefreshView(Theme, buttons, Height, screens.ChooseSong),
+            PlaylistViewModel playlist => playlist.RefreshView(Theme, buttons, Height),
+            PerformanceViewModel live => live.RefreshView(Theme, buttons, Height, screens.ChoosePauseAction),
+            VocalSelectionViewModel vocals => vocals.RefreshView(Theme, buttons, Height, screens.ChooseVocalPart)
         };
 
-        Popup = screen switch
+        // Playlist actions are shared by the browser and the queue. They
+        // appear above the logo, whichever screen opened them.
+        PlaylistActions = Page switch
         {
-            BrowserScreen { Popup: { } popup } => PopupModel.Playlist(Theme, Height, popup,
-                buttons.Choose(screens.ChooseBrowserAction), false),
-            PlaylistMenu { Popup: { } popup } => PopupModel.Playlist(Theme, Height, popup,
-                buttons.Choose(screens.ChoosePlaylistAction), Page is QueuePage { Full: true }),
-            PerformanceScreen { Pause: { } pause } => PopupModel.Pause(Theme, Height, pause,
-                buttons.Choose(screens.ChoosePauseAction)),
-            VocalMenu vocals => PopupModel.Vocals(Theme, Height, vocals, buttons.Choose(screens.ChooseVocalPart)),
+            BrowserViewModel { Popup: { } popup } => popup.CreateView(Theme, Height,
+                buttons.Choose(screens.ChooseBrowserAction), full: false),
+            PlaylistViewModel { Popup: { } popup } playlist => popup.CreateView(Theme, Height,
+                buttons.Choose(screens.ChoosePlaylistAction), playlist.Full),
             _ => null
         };
 
-        Logo = Page == null ? null : Theme.Picture("logo.svg");
-        if (Page is not OptionsPage) animation.Reset();
-        if (Page is not BrowserPage) carousel.Reset();
-        if (Page is HomePage or OptionsPage)
+        Logo = Page is null or PerformanceViewModel or VocalSelectionViewModel ? null : Theme.Picture("logo.svg");
+
+        if (Page is not SettingsViewModel) settingsAnimation.Reset();
+        if (Page is not BrowserViewModel) carousel.Reset();
+        if (Page is HomeViewModel or SettingsViewModel)
         {
             if (backdrop == null && Theme.Load("intro_bg.svg") is { } art)
                 backdrop = new MenuBackground(art);
-            Notice = Page is HomePage && guests.Address is { } address
-                ? NoticeModel.Create(Theme, Height, address) : null;
         }
-        else
-        {
-            Background = Tint = null;
-            Notice = null;
-        }
+        else Background = Tint = null;
     }
-
-    MenuPage SettingsPageFor(SettingsScreen settings, MenuActions buttons) => settings.Current switch
-    {
-        ConfigurationMenu options => new OptionsPage(options, buttons, Theme, Height),
-        FolderPicker folders => new FolderPage(folders, buttons, Theme, Height),
-        AudioDevices devices => new DevicePage(devices, buttons, Theme, Height, settings.UseDevice)
-    };
 
     void DisposeTheme()
     {

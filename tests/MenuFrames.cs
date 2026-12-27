@@ -59,20 +59,29 @@ internal static class MenuFrames
     static void CheckMenuChanges(IServiceProvider services, MainWindow window, Desktop desktop)
     {
         var menus = services.GetRequiredService<MenuPresenter>();
-        var home = (HomePage)menus.Page!;
+        var home = (HomeViewModel)menus.Page!;
+        var originalRows = home.Rows;
         window.RenderFrame();
-        if (menus.Page != home) throw new InvalidOperationException("Idle frame replaced the home page");
+        if (menus.Page != home || home.Rows != originalRows)
+            throw new InvalidOperationException("Idle frame rebuilt the home menu");
 
         desktop.Scroll(1, menus.Height);
         window.RenderFrame();
-        if (menus.Page is not HomePage selected || !selected.Rows[1].Selected)
-            throw new InvalidOperationException("Wheel did not select Playlist");
+        if (menus.Page != home || !home.Rows[1].Selected)
+            throw new InvalidOperationException("Scrolling should update the existing home view model");
 
-        // A late pointer release on Perform must not undo the navigation.
-        selected.Rows[1].Command.Execute(null);
-        home.Rows[0].Command.Execute(null);
+        // Commands expire even when the same view model stays on screen.
+        originalRows[0].Command.Execute(null);
+        if (desktop.Current is not HomeViewModel)
+            throw new InvalidOperationException("An old button survived a change of selection");
+
+        // A pointer release can also arrive before the next frame is drawn.
+        var currentRows = home.Rows;
+        currentRows[1].Command.Execute(null);
+        currentRows[0].Command.Execute(null);
         window.RenderFrame();
-        if (menus.Page is not QueuePage) throw new InvalidOperationException("Retired button accepted a click");
+        if (menus.Page is not PlaylistViewModel playlist)
+            throw new InvalidOperationException("Retired button accepted a click");
 
         // A phone can change the visible queue without any desktop input.
         var queue = services.GetRequiredService<Playlist>();
@@ -80,9 +89,33 @@ internal static class MenuFrames
         Task.Run(() => queue.Add(song, 200, "Guest")).GetAwaiter().GetResult();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         window.RenderFrame();
-        if (menus.Page is not QueuePage page || !page.Rows[0].Title.Contains("Guest"))
+        if (menus.Page != playlist || !playlist.Rows[0].Title.Contains("Guest"))
             throw new InvalidOperationException("Guest request did not reach the open playlist");
         queue.Clear();
+    }
+
+    static void CheckBrowserChanges(IServiceProvider services, MainWindow window, Desktop desktop)
+    {
+        var menus = services.GetRequiredService<MenuPresenter>();
+        var browser = (BrowserViewModel)menus.Page!;
+        var motion = new BrowserAnimation();
+        motion.Tick(browser, 768, 0, 0);
+        var initial = browser.Artwork!.DestinationRect;
+        motion.Tick(browser, 768, 1, .5);
+        if (browser.Songs[0].Pulse <= 0 || browser.Artwork.DestinationRect == initial)
+            throw new InvalidOperationException("Cover pulse or background motion stopped");
+
+        // A persistent view model must drop the previous song's artwork
+        // and restore it when the search is cleared.
+        desktop.Type("nothing matches this title");
+        window.RenderFrame();
+        if (menus.Page != browser || browser.Songs.Length != 0 || browser.Artwork != null || browser.Icon != null)
+            throw new InvalidOperationException("Empty search retained the previous song");
+
+        desktop.Back();
+        window.RenderFrame();
+        if (menus.Page != browser || browser.Songs.Length != 1 || browser.Artwork == null || browser.Background != null)
+            throw new InvalidOperationException("Clearing search failed to restore the song");
     }
 
     static void CaptureTheme(string folder, string library, string theme)
@@ -118,16 +151,7 @@ internal static class MenuFrames
                     ?? throw new InvalidDataException($"No frame for {name}");
                 captured.Save(Path.Combine(folder, $"{prefix}-{name}.png"), PngBitmapEncoderOptions.Default);
                 if (name == "home") CheckMenuChanges(host.Services, window, desktop);
-                if (name == "browser")
-                {
-                    var browser = (BrowserPage)host.Services.GetRequiredService<MenuPresenter>().Page!;
-                    var motion = new BrowserAnimation();
-                    motion.Tick(browser, 768, 0, 0);
-                    var initial = browser.Artwork!.DestinationRect;
-                    motion.Tick(browser, 768, 1, .5);
-                    if (browser.Songs[0].Pulse <= 0 || browser.Artwork.DestinationRect == initial)
-                        throw new InvalidOperationException("Cover pulse or background motion stopped");
-                }
+                if (name == "browser") CheckBrowserChanges(host.Services, window, desktop);
                 if (name is "options" or "game" or "graphic" or "devices" or "audio" or "paths")
                 {
                     window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
@@ -259,7 +283,7 @@ internal static class MenuFrames
         {
             var surface = new StageSurface();
             surface.Present(canvas.Frame);
-            var popup = new PopupView { DataContext = PopupModel.Pause(palette, 768, menu, null) };
+            var popup = new PopupView { DataContext = menu.CreateView(palette, 768, null) };
             CaptureOverlay(Path.Combine(folder, $"{prefix}-pause-{name}.png"), palette, surface, popup);
             menu.Move(1);
         }
@@ -279,7 +303,7 @@ internal static class MenuFrames
 
         void Draw(string name, GuestAddress address, bool home)
         {
-            var notice = new NoticeView { DataContext = home ? NoticeModel.Create(palette, 768, address) : null };
+            var notice = new NoticeView { DataContext = home ? NoticeViewModel.Create(palette, 768, address) : null };
             CaptureOverlay(Path.Combine(folder, $"{prefix}-{name}.png"), palette,
                 Art("intro_bg.svg"), Art(home ? "intro_sing.svg" : "intro_configure.svg"), notice);
         }

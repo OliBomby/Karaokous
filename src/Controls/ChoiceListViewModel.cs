@@ -15,12 +15,12 @@ internal sealed record Footer(Bitmap? Background, string Text)
 }
 
 // Home and Configure share the same button stack and highlight artwork.
-internal abstract class ChoicePage(MenuTheme theme) : MenuPage
+internal abstract class ChoiceListViewModel : ScreenViewModel
 {
-    public Bitmap? Highlight { get; } = theme.Picture("mainmenu_back_highlight.svg");
-    public MenuRow[] Rows { get; protected init; } = [];
-    public double Step { get; protected init; }
-    public double BarHeight { get; protected init; }
-    public double BarWidth { get; protected init; }
+    public Bitmap? Highlight { get; protected set => SetProperty(ref field, value); }
+    public MenuRow[] Rows { get; protected set => SetProperty(ref field, value); } = [];
+    public double Step { get; protected set => SetProperty(ref field, value); }
+    public double BarHeight { get; protected set => SetProperty(ref field, value); }
+    public double BarWidth { get; protected set => SetProperty(ref field, value); }
     public double SelectionY { get; set => SetProperty(ref field, value); }
 }

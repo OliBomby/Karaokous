@@ -1,11 +1,19 @@
 namespace Karaokous;
 
-internal sealed class PerformanceScreen(PlaybackSession playback, Settings settings, Playlist queue,
-    BackgroundJobs jobs, Notifications notifications)
+internal sealed class PerformanceViewModel(PlaybackSession playback, Settings settings, Playlist queue,
+    BackgroundJobs jobs, Notifications notifications) : ScreenViewModel
 {
     public enum Result { Stay, Next, Browse }
 
     PauseMenu? pause;
+
+    public PopupViewModel? PauseOptions { get; private set => SetProperty(ref field, value); }
+
+    public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action<int> choose)
+    {
+        PauseOptions = pause?.CreateView(theme, height, actions.Choose(choose));
+        return this;
+    }
 
     public void DrawReady() => playback.DrawReady();
 

@@ -29,12 +29,12 @@ internal static class DesktopHost
         // screens own the much shorter lifetimes of previews and songs.
         services.AddSingleton<Display>();
         services.AddSingleton<MenuMusic>();
-        services.AddSingleton<SettingsScreen>();
+        services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<SongBrowser>();
         services.AddSingleton<BrowserPlayback>();
-        services.AddSingleton<BrowserScreen>();
+        services.AddSingleton<BrowserViewModel>();
         services.AddSingleton<PlaybackSession>();
-        services.AddSingleton<PerformanceScreen>();
+        services.AddSingleton<PerformanceViewModel>();
         services.AddSingleton<Navigation>();
         services.AddSingleton<Desktop>();
         services.AddSingleton<MenuPresenter>();

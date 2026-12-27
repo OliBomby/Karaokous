@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="using:Karaokous"
              x:Class="Karaokous.PopupView" x:ClassModifier="internal"
-             x:DataType="app:PopupModel" x:CompileBindings="True">
+             x:DataType="app:PopupViewModel" x:CompileBindings="True">
     <Grid Background="Transparent" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
         <Panel Width="{Binding PanelWidth}" Height="{Binding PanelHeight}">
             <Image Source="{Binding Background}" Stretch="Fill" />
@@ -31,7 +31,7 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="x:String">
                     <app:ThemeText Text="{Binding}" Face="instrumentmenu_comment"
-                                   Height="{Binding $parent[ItemsControl].((app:PopupModel)DataContext).LineHeight}" />
+                                   Height="{Binding $parent[ItemsControl].((app:PopupViewModel)DataContext).LineHeight}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

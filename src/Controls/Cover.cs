@@ -36,7 +36,7 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
 
     public double ReflectionShade => 1 - (1 - Shade) * Math.Sqrt(.4);
 
-    static Bitmap? Artwork(MenuTheme theme, Song song) =>
+    public static Bitmap? Artwork(MenuTheme theme, Song song) =>
         theme.Picture(song.Cover ?? song.Background ?? "no_cover.svg");
 
     public static Cover[] Requests(MenuTheme theme, double height, Upcoming[] rows,
@@ -66,24 +66,6 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
             {
                 Offset = new Thickness(center - w / 2, bottom - h, 0, 0)
             });
-        }
-        return covers.ToArray();
-    }
-
-    public static Cover[] Carousel(MenuTheme theme, double height, SongBrowser picker, Func<int, ICommand> choose)
-    {
-        List<Cover> covers = [];
-        int first = Math.Max(0, picker.Index - 2);
-        int last = Math.Min(picker.Count - 1, picker.Index + 5);
-        for (int i = first; i <= last; i++)
-        {
-            var song = picker.Visible[i];
-            if (Artwork(theme, song) is not { } image) continue;
-            double aspect = image.Size.Width / image.Size.Height;
-            double w = .17 * Width * Math.Min(1, aspect);
-            var cover = new Cover(image, song.Caption, choose(i), w, w / aspect, i, reflect: true);
-            cover.Place(picker.Index, height, picker.Focus == SongBrowser.Row.Songs && i == picker.Index);
-            covers.Add(cover);
         }
         return covers.ToArray();
     }

@@ -4,28 +4,30 @@ namespace Karaokous;
 
 // Only these six destinations can own the desktop. A vocal picker carries
 // its song selection with it, so there is no separate "current song" slot.
-internal union Screen(HomeMenu, SettingsScreen, BrowserScreen, PlaylistMenu, VocalMenu, PerformanceScreen);
+internal union Screen(
+    HomeViewModel, SettingsViewModel, BrowserViewModel,
+    PlaylistViewModel, VocalSelectionViewModel, PerformanceViewModel);
 
 // Screens own their selection and actions. Only this class decides which
 // screen comes next, including transitions triggered by idle timeouts.
-internal sealed class Navigation(Settings settings, Playlist queue, BrowserScreen browser,
-    PerformanceScreen performance, SettingsScreen configuration,
+internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewModel browser,
+    PerformanceViewModel performance, SettingsViewModel configuration,
     MenuMusic music, Notifications notifications)
 {
-    readonly PlaylistMenu playlist = new(queue);
+    readonly PlaylistViewModel playlist = new(queue);
     readonly Stopwatch clock = Stopwatch.StartNew();
-    HomeMenu? home;
+    HomeViewModel? home;
     Screen? current;
     double lastInput;
 
-    HomeMenu Home => home ??= new HomeMenu(Browse, OpenQueue, Configure, () => Quit = true);
+    HomeViewModel Home => home ??= new HomeViewModel(Browse, OpenQueue, Configure, () => Quit = true);
 
     public Screen Current
     {
         get => current ?? Home;
         private set
         {
-            if (value is not (HomeMenu or SettingsScreen)) music.Stop();
+            if (value is not (HomeViewModel or SettingsViewModel)) music.Stop();
             current = value;
             ScreenChanged?.Invoke();
         }
@@ -36,11 +38,11 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
     public double IdleSeconds => Now - lastInput;
 
     public bool Quit { get; private set; }
-    public bool InQueue => Current is PlaylistMenu;
+    public bool InQueue => Current is PlaylistViewModel;
 
     void LeaveStage()
     {
-        if (Current is PerformanceScreen or VocalMenu) performance.Finish();
+        if (Current is PerformanceViewModel or VocalSelectionViewModel) performance.Finish();
     }
 
     public void Browse()
@@ -81,7 +83,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         else
         {
             performance.Prepare(choice.Song);
-            Current = new VocalMenu(choice, performance.DrawReady);
+            Current = new VocalSelectionViewModel(choice, performance.DrawReady);
             ResetIdleTime();
         }
     }
@@ -119,7 +121,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
             // A chart can disappear after scanning. An unattended start
             // must leave the host free to pick another song.
             notifications.Report(error);
-            if (Current is not BrowserScreen || browser.HasPreview || browser.Jukebox) Browse();
+            if (Current is not BrowserViewModel || browser.HasPreview || browser.Jukebox) Browse();
         }
     }
 
@@ -128,19 +130,19 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         const double partSelectionSeconds = 5;
         switch (Current)
         {
-            case HomeMenu or SettingsScreen:
+            case HomeViewModel or SettingsViewModel:
                 music.Update();
                 break;
-            case PlaylistMenu when !playlist.HasPopup && settings.Timeout > 0 && IdleSeconds >= settings.Timeout:
+            case PlaylistViewModel when !playlist.HasPopup && settings.Timeout > 0 && IdleSeconds >= settings.Timeout:
                 PlayNext();
                 break;
-            case VocalMenu { CanAutoStart: true } vocals when IdleSeconds >= partSelectionSeconds:
+            case VocalSelectionViewModel { CanAutoStart: true } vocals when IdleSeconds >= partSelectionSeconds:
                 BeginSong(vocals.Selection);
                 break;
-            case PerformanceScreen:
+            case PerformanceViewModel:
                 HandlePerformance(performance.Update());
                 break;
-            case BrowserScreen:
+            case BrowserViewModel:
                 browser.Update();
                 break;
         }
@@ -150,28 +152,28 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
 
     public void Type(string? text)
     {
-        if (Current is BrowserScreen) browser.Type(text);
+        if (Current is BrowserViewModel) browser.Type(text);
     }
 
     public void TogglePause()
     {
-        if (Current is PerformanceScreen) performance.TogglePause();
-        else if (Current is BrowserScreen) browser.TogglePause();
-        else if (Current is HomeMenu or SettingsScreen) music.TogglePause();
+        if (Current is PerformanceViewModel) performance.TogglePause();
+        else if (Current is BrowserViewModel) browser.TogglePause();
+        else if (Current is HomeViewModel or SettingsViewModel) music.TogglePause();
     }
 
     public void Back()
     {
         switch (Current)
         {
-            case HomeMenu: Quit = true; break;
-            case SettingsScreen:
+            case HomeViewModel: Quit = true; break;
+            case SettingsViewModel:
                 if (!configuration.TryGoBack()) Current = Home;
                 break;
-            case BrowserScreen: HandleBrowser(browser.Back()); break;
-            case PlaylistMenu: HandlePlaylist(playlist.Back()); break;
-            case VocalMenu vocals: HandleVocals(vocals, VocalMenu.Result.Cancel); break;
-            case PerformanceScreen: HandlePerformance(performance.Back()); break;
+            case BrowserViewModel: HandleBrowser(browser.Back()); break;
+            case PlaylistViewModel: HandlePlaylist(playlist.Back()); break;
+            case VocalSelectionViewModel vocals: HandleVocals(vocals, VocalSelectionViewModel.Result.Cancel); break;
+            case PerformanceViewModel: HandlePerformance(performance.Back()); break;
         }
     }
 
@@ -179,12 +181,12 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
     {
         switch (Current)
         {
-            case HomeMenu: Home.Move(direction); break;
-            case SettingsScreen: configuration.Move(direction); break;
-            case BrowserScreen: browser.Scroll(direction); break;
-            case PlaylistMenu: playlist.Move(direction); break;
-            case VocalMenu vocals: vocals.MoveRow(direction, height); break;
-            case PerformanceScreen: performance.Pause?.Move(direction); break;
+            case HomeViewModel: Home.Move(direction); break;
+            case SettingsViewModel: configuration.Move(direction); break;
+            case BrowserViewModel: browser.Scroll(direction); break;
+            case PlaylistViewModel: playlist.Move(direction); break;
+            case VocalSelectionViewModel vocals: vocals.MoveRow(direction, height); break;
+            case PerformanceViewModel: performance.Pause?.Move(direction); break;
         }
     }
 
@@ -198,12 +200,12 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
 
         switch (Current)
         {
-            case HomeMenu: Home.HandleKey(key); break;
-            case SettingsScreen: configuration.HandleKey(key, ctrl); break;
-            case BrowserScreen: HandleBrowser(browser.HandleKey(key, ctrl, shift)); break;
-            case PlaylistMenu: HandlePlaylist(playlist.HandleKey(key, ctrl)); break;
-            case VocalMenu vocals: HandleVocals(vocals, vocals.HandleKey(key, height)); break;
-            case PerformanceScreen: HandlePerformance(performance.HandleKey(key, ctrl, shift)); break;
+            case HomeViewModel: Home.HandleKey(key); break;
+            case SettingsViewModel: configuration.HandleKey(key, ctrl); break;
+            case BrowserViewModel: HandleBrowser(browser.HandleKey(key, ctrl, shift)); break;
+            case PlaylistViewModel: HandlePlaylist(playlist.HandleKey(key, ctrl)); break;
+            case VocalSelectionViewModel vocals: HandleVocals(vocals, vocals.HandleKey(key, height)); break;
+            case PerformanceViewModel: HandlePerformance(performance.HandleKey(key, ctrl, shift)); break;
         }
     }
 
@@ -219,49 +221,49 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
 
     public void ChooseVocalPart(int row)
     {
-        if (Current is VocalMenu vocals) HandleVocals(vocals, vocals.Choose(row));
+        if (Current is VocalSelectionViewModel vocals) HandleVocals(vocals, vocals.Choose(row));
     }
 
-    void HandlePlaylist(PlaylistMenu.Result result)
+    void HandlePlaylist(PlaylistViewModel.Result result)
     {
         if (result.Browse) Browse();
         else if (result.Continue) PlayNext();
         else if (result.Play is Request entry) Choose(entry.Song.File, entry);
     }
 
-    void HandleBrowser(BrowserScreen.Result result)
+    void HandleBrowser(BrowserViewModel.Result result)
     {
         switch (result)
         {
-            case BrowserScreen.Result.Home: Current = Home; break;
-            case BrowserScreen.Result.Queue: OpenQueue(); break;
-            case BrowserScreen.Result.PlayQueue:
+            case BrowserViewModel.Result.Home: Current = Home; break;
+            case BrowserViewModel.Result.Queue: OpenQueue(); break;
+            case BrowserViewModel.Result.PlayQueue:
                 // The queue may have emptied while the popup was open.
                 if (queue.Snapshot(limit: 1).FirstOrDefault()?.Entry is Request request)
                     Choose(request.Song.File, request);
                 break;
-            case BrowserScreen.Result.Perform when browser.Selected is Song song: Choose(song.File); break;
+            case BrowserViewModel.Result.Perform when browser.Selected is Song song: Choose(song.File); break;
         }
     }
 
-    void HandlePerformance(PerformanceScreen.Result result)
+    void HandlePerformance(PerformanceViewModel.Result result)
     {
         switch (result)
         {
-            case PerformanceScreen.Result.Next: Advance(); break;
-            case PerformanceScreen.Result.Browse: Browse(); break;
+            case PerformanceViewModel.Result.Next: Advance(); break;
+            case PerformanceViewModel.Result.Browse: Browse(); break;
         }
     }
 
-    void HandleVocals(VocalMenu menu, VocalMenu.Result result)
+    void HandleVocals(VocalSelectionViewModel menu, VocalSelectionViewModel.Result result)
     {
         switch (result)
         {
-            case VocalMenu.Result.Cancel:
+            case VocalSelectionViewModel.Result.Cancel:
                 if (menu.Selection.Request == null) Browse();
                 else OpenQueue();
                 break;
-            case VocalMenu.Result.Start: BeginSong(menu.Selection); break;
+            case VocalSelectionViewModel.Result.Start: BeginSong(menu.Selection); break;
         }
     }
 }

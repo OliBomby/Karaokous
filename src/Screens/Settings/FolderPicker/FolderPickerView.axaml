@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="using:Karaokous"
-             x:Class="Karaokous.FolderView" x:ClassModifier="internal"
-             x:DataType="app:FolderPage" x:CompileBindings="True">
+             x:Class="Karaokous.FolderPickerView" x:ClassModifier="internal"
+             x:DataType="app:FolderPickerViewModel" x:CompileBindings="True">
     <Grid>
         <ItemsControl ItemsSource="{Binding Rows}" Margin="{Binding Offset}" VerticalAlignment="Top">
             <ItemsControl.ItemTemplate>
@@ -13,6 +13,6 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <app:FooterView DataContext="{Binding Hint}" />
+        <app:FooterView DataContext="{Binding Footer}" />
     </Grid>
 </UserControl>

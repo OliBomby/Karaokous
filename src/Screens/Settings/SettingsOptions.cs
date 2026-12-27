@@ -2,111 +2,21 @@ using static Karaokous.ConfigurationMenu;
 
 namespace Karaokous;
 
-internal union SettingsPage(ConfigurationMenu, AudioDevices, FolderPicker);
-
-internal sealed class SettingsScreen(Settings settings, Display display, Playlist queue,
-    GuestServer guests, BackgroundJobs jobs, Notifications notifications)
+// The order here is the order shown in Configure. The view model handles
+// navigation and saving. Each option knows how to read, change and reset itself.
+internal sealed class SettingsOptions(Settings settings, Display display, GuestServer guests)
 {
-    SettingsPage? page;
-    string[] scannedFolders = [];
-    readonly AudioDevices devices = new();
-    readonly FolderPicker folders = new(settings);
-    ConfigurationMenu? menu;
-    ConfigurationMenu Menu => menu ??= CreateConfiguration();
-
-    public SettingsPage Current => page ?? Menu;
-
-    public void Open()
-    {
-        Menu.Open();
-        page = Menu;
-    }
-
-    public void UseDevice(int index)
-    {
-        devices.Select(index);
-        settings.Output = devices.Output;
-        settings.Save();
-        page = Menu;
-    }
-
-    // Return false at the top level so Navigation can take us home.
-    public bool TryGoBack()
-    {
-        if (Current is ConfigurationMenu options)
-        {
-            bool handled = options.Back();
-            SaveOptions();
-            return handled;
-        }
-
-        bool rescan = Current is FolderPicker;
-        page = Menu;
-        if (rescan) SaveFolders(announceScan: true);
-        return true;
-    }
-
-    void SaveFolders(bool announceScan)
-    {
-        settings.Save();
-        if (settings.Folders.SequenceEqual(scannedFolders)) return;
-        scannedFolders = settings.Folders;
-        jobs.Scan(announceScan);
-    }
-
-    public void Move(int direction)
-    {
-        switch (Current)
-        {
-            case ConfigurationMenu options: options.Move(direction); break;
-            case AudioDevices audio: audio.Move(direction); break;
-            case FolderPicker picker: picker.Move(direction); break;
-        }
-    }
-
-    void SaveOptions()
-    {
-        settings.Save();
-        queue.Reconsider();
-        jobs.Analyze();
-    }
-
-    public void HandleKey(Key key, bool ctrl)
-    {
-        if (ctrl && key == Key.S)
-        {
-            switch (Current)
-            {
-                case AudioDevices: UseDevice(devices.Selected); break;
-                case FolderPicker: SaveFolders(announceScan: false); break;
-                case ConfigurationMenu: SaveOptions(); break;
-            }
-            notifications.Flash("Settings saved");
-            return;
-        }
-
-        switch (Current)
-        {
-            case AudioDevices:
-                if (key == Key.Enter) UseDevice(devices.Selected);
-                else devices.HandleKey(key, ctrl);
-                break;
-            case FolderPicker: folders.HandleKey(key); break;
-            case ConfigurationMenu: Menu.HandleKey(key, ctrl); break;
-        }
-    }
-
     static readonly Settings Defaults = new();
     static readonly string[] BarLabels = ["Black", "Background", "Darkened background", "Blurred video"];
     static readonly string[] PhoneModes = ["Off", "This computer", "Local network"];
 
-    ConfigurationMenu CreateConfiguration() => new(
+    public ConfigurationMenu CreateMenu(Action openDevices, Action openFolders) => new(
     [
         new("Game", "Gameplay related options.", GameOptions()),
         new("Graphic", "Configure rendering and video settings.", GraphicOptions()),
-        new("Audio Devices", "Choose the playback device.", [], OpenDevices),
+        new("Audio Devices", "Choose the playback device.", [], openDevices),
         new("Audio", "Configure general audio settings.", AudioOptions()),
-        new("Paths", "Choose where Karaokous looks for songs.", [], OpenFolders)
+        new("Paths", "Choose where Karaokous looks for songs.", [], openFolders)
     ]);
 
     // Read the current value on demand. Shortcuts can change it outside the menu.
@@ -190,19 +100,6 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
         Toggle("Write ReplayGain tags to files", "Save measured loudness to supported audio files.",
             s => s.WriteTags, value => settings.WriteTags = value)
     ];
-
-    void OpenDevices()
-    {
-        devices.Open(settings.Output);
-        page = devices;
-    }
-
-    void OpenFolders()
-    {
-        scannedFolders = settings.Folders;
-        folders.Open();
-        page = folders;
-    }
 
     void CycleDisplay(int direction)
     {

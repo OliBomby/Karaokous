@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="using:Karaokous"
-             x:Class="Karaokous.DeviceView" x:ClassModifier="internal"
-             x:DataType="app:DevicePage" x:CompileBindings="True">
+             x:Class="Karaokous.AudioDevicesView" x:ClassModifier="internal"
+             x:DataType="app:AudioDevicesViewModel" x:CompileBindings="True">
     <Grid>
         <ItemsControl ItemsSource="{Binding Rows}" Margin="{Binding Offset}" VerticalAlignment="Top">
             <ItemsControl.ItemTemplate>

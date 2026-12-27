@@ -6,12 +6,12 @@ using static Karaokous.Canvas;
 
 namespace Karaokous;
 
-internal sealed record NoticeModel(Thickness Offset, double TextWidth, double LineHeight, string Link, DrawingImage? Code)
+internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, double LineHeight, string Link, DrawingImage? Code)
 {
     public const string Heading = "Webserver active!";
     public const string Prompt = " connect to this computer";
 
-    public static NoticeModel Create(MenuTheme theme, double height, GuestAddress address)
+    public static NoticeViewModel Create(MenuTheme theme, double height, GuestAddress address)
     {
         var code = address.CanScan ? Encode(address.Url) : null;
         string label = address.Text.Length > 150 ? address.Text[..149] + "…" : address.Text;
@@ -32,7 +32,7 @@ internal sealed record NoticeModel(Thickness Offset, double TextWidth, double Li
         double x = Math.Clamp(Width / 2 + origin.X * Width, margin + half, right - half);
         double y = Math.Min(height / 2 + origin.Y * Width,
             height - .055 * Width - (code == null ? textHeight : .1 * Width) / 2);
-        return new NoticeModel(new Thickness(x - half, y - .05 * Width, 0, 0),
+        return new NoticeViewModel(new Thickness(x - half, y - .05 * Width, 0, 0),
             2 * half, heading.Height * scale, link, code);
     }
 

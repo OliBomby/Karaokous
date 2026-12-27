@@ -1,18 +1,59 @@
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using System.Windows.Input;
+
 namespace Karaokous;
 
 // Route browser input to the picker, playlist popup or jukebox. Navigation
 // handles requests to leave this screen or start a performance.
-internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playback, Settings settings,
-    Playlist queue, BackgroundJobs jobs, Notifications notifications)
+internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback playback, Settings settings,
+    Playlist queue, BackgroundJobs jobs, Notifications notifications) : ScreenViewModel
 {
     public enum Result { Stay, Home, Queue, PlayQueue, Perform }
 
     PlaylistPopup? popup;
 
+    public SongBrowser Picker => browser;
+    public PlaylistPopup? Popup => popup;
+    public bool ShowVideo => playback.ShowVideo;
     public bool HasPreview => playback.Active;
     public bool Jukebox => playback.Jukebox;
     public Song? Selected => browser.Selected;
     public Song? PickForAutoplay() => browser.PickForAutoplay();
+
+    public ImageBrush? Artwork { get; private set => SetProperty(ref field, value); }
+    public Bitmap? Ground { get; private set => SetProperty(ref field, value); }
+    public Bitmap? Mask { get; private set => SetProperty(ref field, value); }
+    public CroppedBitmap? Icon { get; private set => SetProperty(ref field, value); }
+    public bool Multiple { get; private set => SetProperty(ref field, value); }
+    public string Title { get; private set => SetProperty(ref field, value); } = "";
+    public string Caption { get; private set => SetProperty(ref field, value); } = "";
+    public Cover[] Songs { get; private set => SetProperty(ref field, value); } = [];
+    public Cover[] Requests { get; private set => SetProperty(ref field, value); } = [];
+    public ICommand? CaptionCommand { get; private set => SetProperty(ref field, value); }
+
+    public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action chooseSong)
+    {
+        var song = Selected;
+        Artwork = ShowVideo ? null : BrowserArtwork.Background(theme, song);
+        Background = ShowVideo || Artwork != null ? null : theme.Picture("songs_bg_default.svg");
+        Ground = theme.Picture("songs_bg_ground.svg");
+        Mask = theme.Picture("songs_bg.svg");
+        Title = browser.Title(song);
+        Caption = browser.Caption(song, queue.Count);
+
+        Icon = BrowserArtwork.VocalIcon(theme, song);
+        Multiple = song?.Voices > 1;
+
+        var playlist = actions.Run(OpenPlaylist);
+        CaptionCommand = browser.Focus == SongBrowser.Row.Playlist ? playlist : actions.Run(AdvanceCaption);
+
+        Songs = BrowserArtwork.Carousel(theme, height, browser, i => i == browser.Index
+            ? actions.Run(chooseSong)
+            : actions.Run(() => Select(i)));
+        Requests = Cover.Requests(theme, height, queue.Snapshot(9), stacked: true, _ => playlist);
+        return this;
+    }
 
     public void Open()
     {
@@ -29,21 +70,18 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
     {
         if (Jukebox || popup != null) return;
         browser.Type(text);
-        Refresh();
+        RefreshSongs();
     }
 
-    public void Refresh()
+    public void RefreshSongs()
     {
         browser.Refresh();
         playback.SchedulePreview();
     }
 
-    public SongBrowser Picker => browser;
-    public PlaylistPopup? Popup => popup;
-    public bool ShowVideo => playback.ShowVideo;
     public void DrawVideo(Canvas canvas, double idleSeconds) => playback.Draw(canvas, idleSeconds);
 
-    public void Select(int index)
+    void Select(int index)
     {
         browser.FocusSongs();
         playback.Select(index);
@@ -73,7 +111,7 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
     {
         if (popup != null) ClosePopup();
         else if (Jukebox) Open();
-        else if (browser.ClearSearchOrFilter()) Refresh();
+        else if (browser.ClearSearchOrFilter()) RefreshSongs();
         else
         {
             ClosePreview();
@@ -125,7 +163,7 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         settings.Save();
 
         notifications.Flash(added ? "Added to favorites" : "Removed from favorites");
-        Refresh();
+        RefreshSongs();
     }
 
     void ToggleJukebox()
@@ -150,7 +188,7 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         switch (key)
         {
             case Key.Back:
-                if (browser.Backspace()) Refresh();
+                if (browser.Backspace()) RefreshSongs();
                 break;
             case Key.Tab: ChangeOrder(1); break;
             case Key.F5: ChangeFilter(1); break;
@@ -172,7 +210,7 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         return Result.Stay;
     }
 
-    public void OpenPlaylist()
+    void OpenPlaylist()
     {
         browser.FocusPlaylist();
         notifications.Clear();
@@ -184,7 +222,7 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         }
     }
 
-    public void AdvanceCaption()
+    void AdvanceCaption()
     {
         if (browser.Focus is SongBrowser.Row.Sort or SongBrowser.Row.Filter) MoveAcross(1);
         else browser.MoveFocus(1);
@@ -217,12 +255,12 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
     void ChangeOrder(int direction)
     {
         browser.ChangeSort(direction);
-        Refresh();
+        RefreshSongs();
     }
 
     void ChangeFilter(int direction)
     {
         browser.ChangeFilter(direction);
-        Refresh();
+        RefreshSongs();
     }
 }

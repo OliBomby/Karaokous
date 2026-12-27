@@ -1,6 +1,8 @@
+using Avalonia;
+
 namespace Karaokous;
 
-internal sealed class FolderPicker(Settings settings, string initialFolder, Func<string[]>? listDrives)
+internal sealed class FolderPickerViewModel(Settings settings, string initialFolder, Func<string[]>? listDrives) : ScreenViewModel
 {
     const int Hidden = 0;
     const int Toggle = 1;
@@ -12,11 +14,29 @@ internal sealed class FolderPicker(Settings settings, string initialFolder, Func
     string[]? drives;
     int selected;
 
-    public FolderPicker(Settings settings) : this(settings, Storage.UserProfile,
+    public FolderPickerViewModel(Settings settings) : this(settings, Storage.UserProfile,
         OperatingSystem.IsWindows() ? Directory.GetLogicalDrives : null)
     { }
 
     bool AtDriveRoot => listDrives != null && Path.GetDirectoryName(directory) == null;
+
+    public Thickness Offset { get; private set => SetProperty(ref field, value); }
+    public MenuRow[] Rows { get; private set => SetProperty(ref field, value); } = [];
+    public Footer? Footer { get; private set => SetProperty(ref field, value); }
+
+    public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height)
+    {
+        Background = theme.Picture("audiodevices_bg.svg");
+        Footer = new Footer(theme, Hint);
+        double top = Math.Max(170, height / 2 - 205);
+        Offset = new Thickness(68, top - 20.5, 68, 0);
+        int capacity = Math.Clamp((int)((height - top - 83) / 41) + 1, 1, 13);
+        int first = Math.Clamp(Selected - 1, 0, Math.Max(0, Count - capacity));
+        Rows = Enumerable.Range(first, Math.Min(Count, capacity))
+            .Select(i => new MenuRow(Label(i), Selected == i, 41,
+                actions.Run(() => Activate(i)))).ToArray();
+        return this;
+    }
 
     public void Open()
     {

@@ -27,19 +27,20 @@
                 <ContentPresenter x:Name="PageHost" Content="{Binding $parent[Grid].((app:MenuPresenter)DataContext).Page}"
                                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                     <ContentPresenter.DataTemplates>
-                        <DataTemplate DataType="app:HomePage"><app:HomeView /></DataTemplate>
-                        <DataTemplate DataType="app:OptionsPage"><app:OptionsView /></DataTemplate>
-                        <DataTemplate DataType="app:FolderPage"><app:FolderView /></DataTemplate>
-                        <DataTemplate DataType="app:DevicePage"><app:DeviceView /></DataTemplate>
-                        <DataTemplate DataType="app:BrowserPage"><app:BrowserView /></DataTemplate>
-                        <DataTemplate DataType="app:QueuePage"><app:QueueView /></DataTemplate>
+                        <DataTemplate DataType="app:HomeViewModel"><app:HomeView /></DataTemplate>
+                        <DataTemplate DataType="app:SettingsViewModel"><app:SettingsView /></DataTemplate>
+                        <DataTemplate DataType="app:FolderPickerViewModel"><app:FolderPickerView /></DataTemplate>
+                        <DataTemplate DataType="app:AudioDevicesViewModel"><app:AudioDevicesView /></DataTemplate>
+                        <DataTemplate DataType="app:BrowserViewModel"><app:BrowserView /></DataTemplate>
+                        <DataTemplate DataType="app:PlaylistViewModel"><app:PlaylistView /></DataTemplate>
+                        <DataTemplate DataType="app:VocalSelectionViewModel"><app:VocalSelectionView /></DataTemplate>
+                        <DataTemplate DataType="app:PerformanceViewModel"><app:PerformanceView /></DataTemplate>
                     </ContentPresenter.DataTemplates>
                 </ContentPresenter>
 
-                <app:NoticeView DataContext="{Binding Notice}" IsHitTestVisible="False" />
                 <Image Source="{Binding Logo}" Height="136.6" HorizontalAlignment="Left"
                        VerticalAlignment="Top" Margin="68.3,13.66,0,0" IsHitTestVisible="False" />
-                <app:PopupView DataContext="{Binding Popup}" />
+                <app:PopupView DataContext="{Binding PlaylistActions}" />
                 <Border Background="#C3000000" Width="980" Height="80" Margin="0,72,0,0"
                         IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"
                         IsHitTestVisible="False" VerticalAlignment="Top">

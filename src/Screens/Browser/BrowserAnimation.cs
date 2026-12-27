@@ -3,8 +3,8 @@ using Avalonia.Media;
 
 namespace Karaokous;
 
-// The page can be replaced when a preview opens or a guest joins the
-// queue. Keep motion continuous across those updates.
+// Preview changes and guest requests rebuild the cover lists. Keep the
+// animation clock running so those updates never interrupt a slide.
 internal sealed class BrowserAnimation
 {
     Song[]? songs;
@@ -15,9 +15,9 @@ internal sealed class BrowserAnimation
 
     public void Reset() => songs = null;
 
-    public void Tick(BrowserPage page, double height, double now, double idle)
+    public void Tick(BrowserViewModel browser, double height, double now, double idle)
     {
-        var picker = page.Picker;
+        var picker = browser.Picker;
         if (songs == null) entered = now;
         idle = Math.Min(idle, now - entered);
         if (songs != picker.Visible)
@@ -38,17 +38,17 @@ internal sealed class BrowserAnimation
         double bpm = picker.Selected?.Bpm ?? 0;
         double period = bpm > 0 ? 120 / bpm : 2;
         double pulse = .28 * Math.Pow(Math.Sin(Math.PI * idle / period), 10);
-        foreach (var cover in page.Songs)
+        foreach (var cover in browser.Songs)
         {
             bool selected = picker.Focus == SongBrowser.Row.Songs && cover.Index == target;
             if (from != target) cover.Place(cursor, height, selected);
             cover.Pulse = selected ? pulse : 0;
         }
         if (cursor == target) from = target;
-        foreach (var cover in page.Requests)
+        foreach (var cover in browser.Requests)
             cover.Pulse = picker.Focus == SongBrowser.Row.Playlist ? pulse : 0;
 
-        if (page.Artwork != null) MoveBackground(page.Artwork, now - entered);
+        if (browser.Artwork != null) MoveBackground(browser.Artwork, now - entered);
     }
 
     double Position(double now)

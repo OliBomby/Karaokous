@@ -6,7 +6,7 @@ namespace Karaokous;
 // All input and frame updates run on the UI thread. The desktop has no
 // message loop of its own, so the same actions can drive a fixed test frame.
 internal sealed class Desktop(Settings settings, Display display, Navigation screens,
-    BrowserScreen browser, BackgroundJobs jobs, GuestServer guests, Notifications notifications,
+    BrowserViewModel browser, BackgroundJobs jobs, GuestServer guests, Notifications notifications,
     IHostApplicationLifetime lifetime) : IDisposable
 {
     bool loaded;
@@ -37,7 +37,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         jobs.InitialLoad.GetAwaiter().GetResult();
         loaded = true;
         jobs.Analyze();
-        browser.Refresh();
+        browser.RefreshSongs();
         guests.Restart();
         if (startSong != null) screens.Choose(startSong);
         MenuChanged?.Invoke();
@@ -45,13 +45,13 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
     void Refresh()
     {
-        browser.Refresh();
-        if (Current is BrowserScreen) MenuChanged?.Invoke();
+        browser.RefreshSongs();
+        if (Current is BrowserViewModel) MenuChanged?.Invoke();
     }
 
     public FrameBuffer? RenderStage(int width, int height)
     {
-        if (Current is not (PerformanceScreen or VocalMenu or BrowserScreen { ShowVideo: true }))
+        if (Current is not (PerformanceViewModel or VocalSelectionViewModel or BrowserViewModel { ShowVideo: true }))
             return null;
 
         var canvas = display.Canvas;
@@ -61,9 +61,9 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         {
             switch (Current)
             {
-                case PerformanceScreen performance: performance.DrawStage(); break;
-                case VocalMenu vocals: vocals.DrawReady(); break;
-                case BrowserScreen: browser.DrawVideo(canvas, screens.IdleSeconds); break;
+                case PerformanceViewModel performance: performance.DrawStage(); break;
+                case VocalSelectionViewModel vocals: vocals.DrawReady(); break;
+                case BrowserViewModel: browser.DrawVideo(canvas, screens.IdleSeconds); break;
             }
             return canvas.Frame;
         }
@@ -99,7 +99,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
     public void Type(string text)
     {
-        if (Current is BrowserScreen { Jukebox: false, Popup: null })
+        if (Current is BrowserViewModel { Jukebox: false, Popup: null })
             Interact(() => screens.Type(text));
     }
 
@@ -120,7 +120,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
             screens.TogglePause();
         else if (ctrl && (key is Key.Up or Key.Down) && !screens.InQueue)
         {
-            bool music = Current is PerformanceScreen or VocalMenu;
+            bool music = Current is PerformanceViewModel or VocalSelectionViewModel;
             int volume = settings.ChangeVolume(music, key == Key.Up ? 1 : -1);
             notifications.Flash($"{(music ? "Music" : "Menu")} volume {volume}%");
         }

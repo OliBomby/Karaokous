@@ -104,7 +104,7 @@ internal sealed partial class MainWindow : Window
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && desktop.Current is not HomeMenu)
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && desktop.Current is not HomeViewModel)
         {
             desktop.Back();
             e.Handled = true;
@@ -114,7 +114,7 @@ internal sealed partial class MainWindow : Window
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (e.Delta.Y == 0 || desktop.Current is PerformanceScreen { Pause: null }) return;
+        if (e.Delta.Y == 0 || desktop.Current is PerformanceViewModel { Pause: null }) return;
         desktop.Scroll(e.Delta.Y > 0 ? -1 : 1, menus.Height);
         e.Handled = true;
     }

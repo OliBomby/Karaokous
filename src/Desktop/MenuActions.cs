@@ -4,7 +4,7 @@ using System.Windows.Input;
 namespace Karaokous;
 
 // A pointer can go down before a timeout and come up on a different menu.
-// Retiring the page also retires every command it handed to a button.
+// Each refresh retires the previous commands, even on the same screen.
 internal sealed class MenuActions(Desktop desktop)
 {
     bool active = true;

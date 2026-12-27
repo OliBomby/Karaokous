@@ -1,3 +1,5 @@
+using System.Windows.Input;
+
 namespace Karaokous;
 
 // Freeze the choices when pausing. A guest changing the queue should never
@@ -27,4 +29,7 @@ internal sealed class PauseMenu(bool canSkip)
         Action.Abort => "Exit to song browser and mark song broken",
         _ => "Exit to song browser"
     };
+
+    public PopupViewModel CreateView(MenuTheme theme, double height, Func<int, ICommand>? choose) =>
+        PopupViewModel.List(theme, height, Labels, index, Hint, .08, choose);
 }

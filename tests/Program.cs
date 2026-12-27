@@ -171,7 +171,7 @@ void CheckGuestAddress()
 void CheckHomeMenu()
 {
     string? action = null;
-    var home = new HomeMenu(
+    var home = new HomeViewModel(
         () => action = "perform",
         () => action = "playlist",
         () => action = "configure",
@@ -197,7 +197,7 @@ void CheckFolderPicker()
     var settings = JsonSerializer.Deserialize<Settings>("""{"Folders":[]}""")!;
     Check(settings.Folders.Length == 0 && new Settings().Folders.Length == 1, "an empty saved folder list stays empty");
     string[] drives = [systemRoot, second.FullName];
-    var picker = new FolderPicker(settings, systemRoot, () => drives);
+    var picker = new FolderPickerViewModel(settings, systemRoot, () => drives);
     picker.Open();
 
     Check(picker.Label(2) == ".. (Drives)", "the root offers a drive list");
@@ -215,7 +215,7 @@ void CheckFolderPicker()
     picker.HandleKey(Key.Back);
     Check(picker.Label(3) == music, "Backspace inside a folder still goes to its parent");
 
-    picker = new FolderPicker(settings, systemRoot, () => drives);
+    picker = new FolderPickerViewModel(settings, systemRoot, () => drives);
     picker.Open();
     picker.HandleKey(Key.Back);
     Check(picker.Count == 2 && picker.Hint == "Open drive", "Backspace at the root shows drives");
@@ -555,18 +555,18 @@ void CheckSongSelection(Song song)
     var guest = new Request(1, song, "Guest", 120);
     var choice = new SongSelection(file, guest);
     Check(choice.Voices.Length == 2, "part selection starts with all voices");
-    var cancel = new VocalMenu(choice, () => { });
+    var cancel = new VocalSelectionViewModel(choice, () => { });
     cancel.HandleKey(Key.Down, 768);
     cancel.HandleKey(Key.Down, 768);
-    Check(!cancel.CanAutoStart && cancel.HandleKey(Key.Enter, 768) == VocalMenu.Result.Cancel,
+    Check(!cancel.CanAutoStart && cancel.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Cancel,
         "Quit leaves the guest request unclaimed");
 
-    var menu = new VocalMenu(choice, () => { });
+    var menu = new VocalSelectionViewModel(choice, () => { });
     Check(menu.CanAutoStart, "unattended duet can start");
     menu.HandleKey(Key.Down, 768);
     menu.HandleKey(Key.Left, 768);
     Check(!menu.CanAutoStart, "wait while choosing a part");
-    Check(menu.HandleKey(Key.Enter, 768) == VocalMenu.Result.Start, "start a duet part");
+    Check(menu.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Start, "start a duet part");
     Check(choice.Voices.Single() == choice.Chart.Parts[1], "part selection wraps to the last singer");
 
     choice.Reload();
@@ -577,8 +577,8 @@ void CheckSongSelection(Song song)
 
     File.WriteAllText(file, "#P3:Sam\n#P4:Bea\n" + solo + "\nP 2\n: 0 16 4 Two\nP 3\n: 0 16 5 Three\nP 4\n: 0 16 6 Four\nE\n");
     choice.Reload();
-    menu = new VocalMenu(choice, () => { });
-    Check(menu.HandleKey(Key.Enter, 768) == VocalMenu.Result.Start && choice.Voices.Length == 4,
+    menu = new VocalSelectionViewModel(choice, () => { });
+    Check(menu.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Start && choice.Voices.Length == 4,
         "group Start keeps every voice");
     menu.HandleKey(Key.Down, 768);
     menu.HandleKey(Key.Right, 768);
@@ -593,7 +593,7 @@ void CheckSongSelection(Song song)
     int? SelectSecondRow(double height)
     {
         var group = new SongSelection(file, guest);
-        var picker = new VocalMenu(group, () => { });
+        var picker = new VocalSelectionViewModel(group, () => { });
         picker.HandleKey(Key.Down, 768);
         picker.HandleKey(Key.Down, height);
         picker.HandleKey(Key.Enter, height);
@@ -666,7 +666,7 @@ void CheckQueue(Song song)
     q.Reconsider();
     Check(q.Snapshot().All(x => x.Confirmed), "confirm all");
 
-    var menu = new PlaylistMenu(q);
+    var menu = new PlaylistViewModel(q);
     var first = q.Snapshot()[0].Entry;
     menu.HandleKey(Key.Down, ctrl: true);
     Check(menu.Index == 1 && q.Snapshot()[1].Entry == first, "playlist cursor follows a moved entry");
@@ -675,15 +675,15 @@ void CheckQueue(Song song)
     menu.HandleKey(Key.Enter, ctrl: false);
     Check(menu.Index == 0, "selection stays in bounds after a phone cancels a request");
 
-    Check(QueuePage.StartTime(new(first, 3723, false)) == "~1:02:03", "tentative playlist hour");
-    Check(QueuePage.StartTime(new(first, 63, true)) == "01:03", "confirmed playlist minute");
+    Check(PlaylistViewModel.StartTime(new(first, 3723, false)) == "~1:02:03", "tentative playlist hour");
+    Check(PlaylistViewModel.StartTime(new(first, 63, true)) == "01:03", "confirmed playlist minute");
     CheckPlaylistActions(q, song);
 }
 
 void CheckPlaylistActions(Playlist queue, Song song)
 {
-    var menu = new PlaylistMenu(queue);
-    PlaylistMenu.Result Press(Key key) => menu.HandleKey(key, ctrl: false);
+    var menu = new PlaylistViewModel(queue);
+    PlaylistViewModel.Result Press(Key key) => menu.HandleKey(key, ctrl: false);
 
     queue.Clear();
     queue.Add(song, 90, "Alex");

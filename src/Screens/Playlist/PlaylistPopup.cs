@@ -1,3 +1,5 @@
+using System.Windows.Input;
+
 namespace Karaokous;
 
 internal sealed class PlaylistPopup
@@ -60,8 +62,10 @@ internal sealed class PlaylistPopup
         if (key is Key.Down or Key.Right) Move(1);
     }
 
-    public string[] Labels => labels;
     public int Index => index;
-    public string Hint => choices[index].Hint;
+    string Hint => choices[index].Hint;
     public void Select(int row) => index = row;
+
+    public PopupViewModel CreateView(MenuTheme theme, double height, Func<int, ICommand> choose, bool full) =>
+        PopupViewModel.List(theme, height, labels, index, Hint, full ? .105 : .12, choose);
 }
