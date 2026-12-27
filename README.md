@@ -31,6 +31,8 @@ dotnet run -c Release --project src -- --browser "$HOME/Songs"
 
 Select the target from the archive table, for example `osx-arm64` on Apple Silicon. In PowerShell use `python tools/package.py win-x64 --tools-only artifacts/media` and `$env:KARAOKE_NATIVE = "$PWD\artifacts\media"`. Source builds can also use existing FFmpeg and ffprobe executables on PATH. The player searches its own directory first.
 
+The release archives use ReadyToRun and include pre-rendered menu artwork. A normal source build reads SVGs directly. To try the faster menu path in a local release build, run `dotnet run -c Release --project tools -- data src/bin/Release/net11.0/menu` once. The desktop can still run with an empty or missing `menu` directory.
+
 ### Open a library
 
 The desktop remembers the last folders you supplied. You can also drop a folder on the window or open **Configure → Song folders**. Use **Perform** to browse. Type to search, use the arrows to select a song and press **Enter**. A duet or group song offers all voices together or one part. The default selection starts after five seconds.
@@ -122,6 +124,8 @@ The default profile is the platform application data directory under `Karaoke`, 
 
 Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts, backgrounds or `www` files you want to change. Missing files fall back to the installed theme and then the default assets. For example, copy `data/themes/default/sing_lyricshighlight.svg`, change the text fill and run with `--theme MyTheme`. Text uses the first styled SVG text element. Preserve its inline font, fill, stroke and opacity attributes. Custom artwork should specify intrinsic dimensions. `KARAOKE_DATA` selects another installed data directory.
 
+The home and list screens cycle the hue of `intro_bg.svg` every 20 seconds. They draw the logo, singer and text separately so their colors stay fixed. A profile SVG takes precedence over packaged artwork. Editing an installed menu SVG changes its content hash, so the player renders the edited SVG on the next launch. A profile font directory also disables the menu cache for that theme.
+
 ![A custom highlight color using a one-file override](docs/custom.png)
 
 ## Develop and verify
@@ -133,6 +137,7 @@ Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts,
 ```sh
 dotnet build -c Release
 cargo test --locked --release --manifest-path worker/Cargo.toml
+dotnet run --project tools -c Release --no-build -- data tests/bin/Release/net11.0/menu
 SDL_AUDIODRIVER=dummy dotnet run -c Release --no-build --project tests
 node --test tests/search.test.js
 dotnet format whitespace Karaoke.slnx --verify-no-changes
@@ -177,7 +182,7 @@ cargo test --manifest-path worker/Cargo.toml --release --locked gpu_ -- --ignore
 
 ### Create a release
 
-Run `python3 tools/package.py linux-x64` for a native Linux build. The same script accepts `win-x64`, `osx-arm64` and `osx-x64`. It publishes the self-contained runtime, verifies the two pinned media binaries and creates the archive in `artifacts/`. For a cross-build supply `--worker PATH` to the release worker compiled for that target. To package offline with restored dependencies, set `KARAOKE_TOOL_CACHE` to a directory containing the original release assets, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`. Cached files are verified too.
+Run `python3 tools/package.py linux-x64` for a native Linux build. The same script accepts `win-x64`, `osx-arm64` and `osx-x64`. It publishes self-contained ReadyToRun binaries, renders the bundled menu art on the build host, verifies the two pinned media binaries and creates the archive in `artifacts/`. For a cross-build supply `--worker PATH` to the release worker compiled for that target. To package offline with restored dependencies, set `KARAOKE_TOOL_CACHE` to a directory containing the original release assets, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`. Cached files are verified too.
 
 See [the comparison and acceptance report](COMPARISON.md) for measurements and limits.
 

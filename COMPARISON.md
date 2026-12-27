@@ -1,6 +1,6 @@
 # Karaoke and Performous compared
 
-The C# karaoke app has about **91% fewer application lines** than the full Rust game. The self-contained Linux release carries its own media tools, graphics libraries, fallback fonts and .NET runtimes. This simplifies setup and increases the download. Linux measurements show higher resident memory and a slower launch, with lower CPU use on the software-rendered test stage.
+The C# karaoke app has about **90% fewer application lines** than the full Rust game. The self-contained Linux release carries its own media tools, graphics libraries, fallback fonts and .NET runtimes. This simplifies setup and increases the download. On the Linux test host, the menu opened sooner and the software-rendered stage used less CPU. The C# player used more resident memory.
 
 ## What the stage looks like
 
@@ -14,10 +14,10 @@ The two stage images use the same 1366 × 768 display, default theme, fonts, pro
 
 | Default theme example | Mean absolute difference per RGB channel, 0 to 255 |
 | --- | ---: |
-| Full stage | 0.82 |
-| Lyrics and shadow, x 340–1025 and y 565–729 | 3.63 |
+| Full stage | 0.78 |
+| Lyrics and shadow, x 340–1025 and y 565–729 | 3.35 |
 | Full song browser | 2.56 |
-| Full home screen | 16.36 |
+| Full home screen | 8.99 |
 
 ### Visual regression results
 
@@ -25,18 +25,20 @@ We compared **179 pairs of screenshots** on Linux x64. The table gives equal wei
 
 | Reference | What was captured | Pairs | Median | Largest |
 | --- | --- | ---: | ---: | ---: |
-| Previous C# renderer, commit `01fceb6` | Fixed clocks, five themes and four sizes | 135 | 0.25 | 1.42 |
-| Previous C# renderer | Live home, options, library and queue | 16 | 0.55 | 1.72 |
+| Previous C# renderer, commit `01fceb6` | Fixed clocks, five themes and four sizes | 135 | 0.24 | 1.36 |
+| Previous C# renderer | Live home, options, library and queue | 16 | 10.78 | 16.32 |
 | Rust Performous | Live stage, four themes at four offsets | 16 | 0.81 | 2.34 |
-| Rust Performous | Pause menu | 4 | 0.43 | 0.71 |
+| Rust Performous | Pause menu | 4 | 0.43 | 0.69 |
 | Rust Performous | Song browser | 4 | 4.37 | 6.20 |
-| Rust Performous | Home | 4 | 17.04 | 17.73 |
+| Rust Performous | Home | 4 | 5.01 | 8.99 |
 
-The plain backdrop covers most of the stage. In the **lyric region alone**, the median difference across the 16 live stage samples was **4.78** and the largest was **17.39**. That outlier occurred on the dark-green theme during a line transition. The two captures showed 00:08 and 00:09. The incoming line was about 16 pixels higher in C#. The live test sampled 5.35, 7.6, 10.2 and 12.7 seconds after the play key. These captures include clock and frame pacing differences. They cannot establish exact audio synchronization.
+The plain backdrop covers most of the stage. In the **lyric region alone**, the median difference across the 16 live stage samples was **4.93** and the largest was **17.35**. That outlier occurred on the dark-green theme during a line transition. The two captures showed 00:08 and 00:09. The incoming line was about 16 pixels higher in C#. The live test sampled 5.35, 7.6, 10.2 and 12.7 seconds after the play key. These captures include clock and frame pacing differences. They cannot establish exact audio synchronization.
 
-The 135 fixed frames exercise progressive and Western highlighting, lift, onset, gaps, zoom, wrapping, shrinking, shadows, centered text, two and four voices, accented and combining characters, CJK, Hebrew, Arabic, song information, clock and theme graphics. The tests use 1366 × 768 plus solo and duet layouts at 960 × 540, 1280 × 960 and 1920 × 1080. The former renderer had access to the same fallback fonts via Fontconfig. All 135 final RGB hashes matched in a second run and a clean build. The checked-in hashes apply to the Linux software renderer. See [visual test instructions](README.md#visual-regression-checks).
+The 135 fixed frames exercise progressive and Western highlighting, lift, onset, gaps, zoom, wrapping, shrinking, shadows, centered text, two and four voices, accented and combining characters, CJK, Hebrew, Arabic, song information, clock and theme graphics. The tests use 1366 × 768 plus solo and duet layouts at 960 × 540, 1280 × 960 and 1920 × 1080. The former renderer had access to the same fallback fonts via Fontconfig. All 135 RGB images matched exactly between the packaged PNG path and the live SVG path at the same fixed clock. Both paths matched the checked-in hashes. The checked-in hashes apply to the Linux software renderer. See [visual test instructions](README.md#visual-regression-checks).
 
-The comparisons exposed obscured synthetic-bold outlines, caption font substitutions and a misleading pause graphic. The updated player merges overlapping outlines, uses explicit fallback faces on the affected bundled labels and draws the original themed pause menu. Minor differences remain in contours, opacity, masks, gradients and transitions. The home screen uses a static tint, replaces Practice with Playlist and omits the original loading popup. The cover carousel, configuration, part chooser and playlist are simplified.
+The former C# player used a static tint, which explains much of the change in live menu scores. The new background follows the Rust 20-second hue cycle. Skia rotates colors in linear light on a worker thread once a second and SDL blends between adjacent shades. The first frame displays the source art. This approximates the original shader, so captures from separate launches can have different colors. Over one full cycle, sampled pixels inside the P, e and o in “Perform” tracked the background and returned to their initial values. The white lettering and black singer stayed fixed.
+
+Combining bold outlines before simplifying them preserves the transparent openings in letters. Separate checks cover the fill color and three openings on a contrasting solid background. Other improvements include explicit fallback fonts and the original themed pause menu. Minor differences remain in contours, opacity, masks, gradients and transitions. The home screen replaces Practice with Playlist and omits the original loading popup. The cover carousel, configuration, part chooser and playlist are simplified.
 
 The [custom highlight](docs/custom.png) uses one overridden SVG and the default theme for everything else. The [mobile capture](docs/phone.png) shows an actual request in Chromium.
 
@@ -44,13 +46,13 @@ The [custom highlight](docs/custom.png) uses one overridden SVG and the default 
 
 | Source measure | Rust project | C# app and Rust worker |
 | --- | ---: | ---: |
-| Application source files before filtering tests | 287 | 39 |
-| Physical source lines including embedded tests | 75,872 | 5,767 |
-| Estimated application lines excluding tests | 58,309 | 5,450 |
-| Median lines per application file after filtering | 164 | 130 |
+| Application source files before filtering tests | 287 | 42 |
+| Physical source lines including embedded tests | 75,872 | 5,925 |
+| Estimated application lines excluding tests | 58,309 | 5,608 |
+| Median lines per application file after filtering | 164 | 122.5 |
 | Largest application file after filtering | 863 | 329 |
 
-This is about **90.7% fewer application lines**. The baseline counts tracked Rust in `src`, the native helpers and `build.rs`. The estimate drops files ending in `tests.rs` and blocks marked with test or conditional test attributes, using the closing brace at the same indentation. It is an approximation. The new count covers 3,733 C# lines under `src` and 2,034 Rust lines under `worker/src` before filtering. The same test filter applies to both projects. Both counts include blank lines and comments and exclude standalone tests, packaging tools, assets, the shared phone client and dependency sources. The raw reduction is 92.4% including embedded tests.
+This is about **90.4% fewer application lines**. The baseline counts tracked Rust in `src`, the native helpers and `build.rs`. The estimate drops files ending in `tests.rs` and blocks marked with test or conditional test attributes, using the closing brace at the same indentation. It is an approximation. The new count covers 3,891 C# lines under `src` and 2,034 Rust lines under `worker/src` before filtering. The same test filter applies to both projects. Both counts include blank lines and comments and exclude standalone tests, packaging tools, assets, the shared phone client and dependency sources. The raw reduction is 92.2% including embedded tests.
 
 The baseline is the complete game. There is no equivalent stripped Rust build in this comparison. Removing game modes, sharing original assets, narrowing platform integrations and using existing libraries all contribute. The result says little about the relative expressiveness of Rust and C#.
 
@@ -62,21 +64,35 @@ Release builds were tested on the same Linux x64 host using Xvfb, software OpenG
 
 | Median of three launches per player | Rust | C# |
 | --- | ---: | ---: |
-| Process start to first visible menu sample | 0.533 s | 0.765 s |
-| Stage CPU, 100% equals one logical core | 437.9% | 99.2% |
-| Stage resident memory, MiB | 243.8 | 303.2 |
+| Process start to first visible menu sample | 0.606 s | 0.421 s |
+| Stage CPU, 100% equals one logical core | 433.7% | 98.6% |
+| Stage resident memory, MiB | 243.3 | 339.8 |
 
-Each run sampled an interior menu pixel every roughly 25 ms plus capture time. The median launch difference was 232 ms. The playback interval began 2.35 seconds after Enter and lasted three seconds. CPU is the process tree's CPU time divided by wall time. Memory is the average of two summed RSS samples, including FFmpeg children, and may count shared pages more than once. The display and sound servers are outside both totals. C# used about 59 MiB more resident memory. Different frame pacing and rendering paths account for part of the CPU difference. These figures do not predict frame rate, hardware video decode, latency on real speakers, large-library startup or battery life.
+Each run sampled an interior menu pixel every roughly 25 ms plus capture time. The median launch difference was 185 ms in favor of Karaoke. The three Rust times ranged from 467 to 694 ms and the C# times from 388 to 430 ms. The playback interval began 2.35 seconds after Enter and lasted three seconds. CPU is the process tree's CPU time divided by wall time. Memory is the average of two summed RSS samples, including FFmpeg children, and may count shared pages more than once. The display and sound servers are outside both totals. C# used about 97 MiB more resident memory. Different frame pacing and rendering paths account for part of the CPU difference. These figures do not predict frame rate, hardware video decode, latency on real speakers, large-library startup or battery life.
+
+### Startup changes
+
+A separate test interleaved **nine launches of each C# build** on the same display. Timing ended at the first visible menu sample. All runs used the same cached library and enabled the guest server. These are warm launches.
+
+| Linux x64 build | Median | Range |
+| --- | ---: | ---: |
+| Previous release, `5480bb3` | 774 ms | 726–809 ms |
+| New code with pre-rendered menu PNGs | 468 ms | 444–503 ms |
+| Same build with ReadyToRun | **410 ms** | 407–439 ms |
+
+The new release reached the menu **364 ms earlier (47%)**. Packaging renders seven menu assets from each applicable theme and deduplicates them into 18 PNGs, about 4.2 MiB. The SVG assemblies were absent from the process memory map at first display on every cached run. The old player loaded them during every launch. The other changes in this release also affect the first comparison. Enabling ReadyToRun alone saved 58 ms in the second comparison. Custom artwork still renders from SVG and can cost more to open.
+
+### Package size
 
 | Distribution | Approximate download | Approximate extracted size |
 | --- | ---: | ---: |
 | Performous 2.0.0 Ubuntu 24.04 deb | 49.8 MiB | 70.4 MiB |
-| Karaoke Linux x64 | 125 MiB | 265 MiB |
-| Karaoke Windows x64 | 132 MiB | 281 MiB |
-| Karaoke macOS Apple Silicon | 117 MiB | 250 MiB |
-| Karaoke macOS Intel | 122 MiB | 256 MiB |
+| Karaoke Linux x64 | 134 MiB | 280 MiB |
+| Karaoke Windows x64 | 141 MiB | 295 MiB |
+| Karaoke macOS Apple Silicon | 125 MiB | 266 MiB |
+| Karaoke macOS Intel | 131 MiB | 271 MiB |
 
-Sizes use the existing Ubuntu release package and local zip or gzip archives. Compression, features and system dependencies differ. For context the earlier self-contained C# Linux archive was 64.7 MiB and depended on installed media and graphics libraries. The releases now include FFmpeg, ffprobe, the worker, SDL2, Skia, HarfBuzz, .NET, ASP.NET Core, four themes, fonts including Noto Sans CJK, guest website and documentation. No music, model weights, optional AI runtime downloads, GPU drivers or SDKs are included. No native Windows or Mac performance results are available.
+The faster Linux archive grew by about 8.6 MiB over the previous 125.3 MiB build. Sizes use the existing Ubuntu release package and local zip or gzip archives. Compression, features and system dependencies differ. For context the earlier self-contained C# Linux archive was 64.7 MiB and depended on installed media and graphics libraries. The releases now include FFmpeg, ffprobe, the worker, SDL2, Skia, HarfBuzz, .NET, ASP.NET Core, four themes, fonts including Noto Sans CJK, guest website and documentation. No music, model weights, optional AI runtime downloads, GPU drivers or SDKs are included. No native Windows or Mac performance results are available.
 
 ### Inference
 
@@ -99,11 +115,11 @@ The app starts a fresh worker per export and exchanges temporary PCM files. It d
 
 ## Acceptance evidence
 
-- The release build completed with zero warnings and errors. The test executable passed 53 checks covering native rendering and worker startup, chart formats, Unicode and tempo, layout, persistence, confirmation boundaries, stale requests, real HTTP calls, decoding, pause, mix transitions, seeking, off-vocal reuse, non-overwrite, tag read-back and Vorbis duration and sample alignment.
+- The release build completed with zero warnings and errors. With packaged menu art present the test executable passed 63 checks covering native rendering and worker startup, chart formats, Unicode and tempo, layout, persistence, confirmation boundaries, stale requests, real HTTP calls, decoding, pause, mix transitions, seeking, off-vocal reuse, non-overwrite, tag read-back and Vorbis duration and sample alignment.
 - Both Node search tests passed. A 390 × 844 Chromium session loaded the original client, entered a name, searched the library, requested a song, saw the named playlist entry and removed it.
-- A separate SDL test used FFmpeg-generated moving video and silence. It exercised browser selection, screenshots, pause stability, timing adjustments, vocal controls, mix changes, seeking, reloads, jukebox, rescan, remote requests, cancellation and playback of a duet, then checked the saved settings and history. These checks cover state and rendered activity. They do not measure perceived audio quality.
-- The default, dark-green, Performous+ Black and Colors themes all entered playback. A user theme with just one SVG changed the highlighted color to amber.
-- Both actual ONNX models processed one second of synthetic noise with cached downloads. Each wrote a matching chart and 1.000-second, stereo 44.1 kHz Vorbis audio with ReplayGain metadata. With the system PATH disabled, the CPU commands took 6.05 seconds for MDX and 25.81 seconds for BS-RoFormer, including model initialization and padding. This exercises the export pipeline only. It cannot establish vocal isolation quality or extrapolate time for a song.
+- A separate SDL test used FFmpeg-generated moving video and silence. It checked the changing tint and fixed foreground, then exercised browser selection, screenshots, pause stability, timing adjustments, vocal controls, mix changes, seeking, reloads, jukebox, rescan, remote requests, cancellation and playback of a duet, then checked the saved settings and history. These checks cover state and rendered activity. They do not measure perceived audio quality.
+- The default, dark-green, Performous+ Black and Colors themes all entered playback. A user theme with just one SVG changed the highlighted color to amber. Separate overrides for the background and logo also took precedence over packaged images.
+- Both actual ONNX models processed one second of synthetic noise with cached downloads. Each wrote a matching chart and 1.000-second, stereo 44.1 kHz Vorbis audio with ReplayGain metadata. The packaged commands selected the parallel CPU backend and took 3.45 seconds for MDX and 25.39 seconds for BS-RoFormer, including model initialization and padding. This exercises the export pipeline only. It cannot establish vocal isolation quality or extrapolate time for a song.
 - Five offline worker tests and five additional CPU reference tests passed, including full-output parallel comparisons and the tiled and wide layouts. The CUDA archive was downloaded and verified on a host without CUDA. Strict mode failed without a GPU provider, returned a nonzero exit code and left no partial mix. Automatic mode retried on CPU and completed.
 - The Windows and Mac builds were cross-published. Binary headers for the app, worker, runtime, media tools, Skia, HarfBuzz and SDL matched each target. The Mac cross-linker used Zig system stubs in the absence of an Xcode SDK. The repository includes native CI jobs, which have not run here. The archives have no publisher signature or notarization.
 
