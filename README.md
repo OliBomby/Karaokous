@@ -21,7 +21,7 @@ Extract the entire archive, then open the player inside the **Karaokous** folder
 
 | Computer | Archive | Open or run |
 | --- | --- | --- |
-| Windows x64 | `Karaokous-win-x64.zip` | `Karaokous.cmd` |
+| Windows x64 | `Karaokous-win-x64.zip` | `Karaokous.exe` |
 | Mac with Apple silicon | `Karaokous-osx-arm64.tar.gz` | `Karaokous.command` |
 | Intel Mac | `Karaokous-osx-x64.tar.gz` | `Karaokous.command` |
 | Linux x64 | `Karaokous-linux-x64.tar.gz` | `./Karaokous` |

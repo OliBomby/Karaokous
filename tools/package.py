@@ -76,8 +76,6 @@ def package(rid, output, worker):
         shutil.copy(ROOT / "tests/separation.py", app / "tests")
         if rid.startswith("osx"):
             shutil.copy(ROOT / "tools/Karaokous.command", app)
-        if rid.startswith("win"):
-            shutil.copy(ROOT / "tools/Karaokous.cmd", app)
 
         output.mkdir(parents=True, exist_ok=True)
         kind = "zip" if rid.startswith("win") else "gztar"

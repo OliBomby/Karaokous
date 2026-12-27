@@ -5,17 +5,38 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System.Text;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Karaokous;
 
 internal sealed class Program(string[] args)
 {
+    const uint AttachParentProcess = 0xffffffff;
+    const uint ErrorIcon = 0x10;
+
+    [DllImport("kernel32.dll")]
+    static extern bool AttachConsole(uint processId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int MessageBox(nint owner, string message, string title, uint type);
+
     [STAThread]
     static int Main(string[] args)
     {
+        // Explorer starts the GUI without a console. Reuse an existing
+        // terminal for --help, --server-only and other command-line output.
+        bool hasConsole = !OperatingSystem.IsWindows() || AttachConsole(AttachParentProcess);
+
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
-        return new Program(args).Run();
+
+        try { return new Program(args).Run(); }
+        catch (Exception error)
+        {
+            if (!hasConsole && args.Length == 0) MessageBox(0, error.Message, "Karaokous", ErrorIcon);
+            else Console.Error.WriteLine(error);
+            return 1;
+        }
     }
 
     readonly Settings settings = Storage.Load<Settings>("settings.json");
@@ -27,30 +48,22 @@ internal sealed class Program(string[] args)
 
     int Run()
     {
-        try
+        if (!ReadArguments()) return 0;
+
+        // Exporting a single chart needs neither a library scan nor a desktop window.
+        if (separate != null)
         {
-            if (!ReadArguments()) return 0;
-
-            // Exporting a single chart needs neither a library scan nor a desktop window.
-            if (separate != null)
-            {
-                var song = Charts.Read(Path.GetFullPath(separate)).Song;
-                var export = Separator.Generate(song, settings.Roformer, Console.WriteLine, default, settings.RequireGpu);
-                Console.WriteLine(export.GetAwaiter().GetResult());
-                return 0;
-            }
-
-            ConfigureLibrary();
-            if (serverOnly) RunServer();
-            else RunDesktop();
-
+            var song = Charts.Read(Path.GetFullPath(separate)).Song;
+            var export = Separator.Generate(song, settings.Roformer, Console.WriteLine, default, settings.RequireGpu);
+            Console.WriteLine(export.GetAwaiter().GetResult());
             return 0;
         }
-        catch (Exception error)
-        {
-            Console.Error.WriteLine(error);
-            return 1;
-        }
+
+        ConfigureLibrary();
+        if (serverOnly) RunServer();
+        else RunDesktop();
+
+        return 0;
     }
 
     // The headless server needs a complete library before accepting requests.
