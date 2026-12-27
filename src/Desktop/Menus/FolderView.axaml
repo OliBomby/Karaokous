@@ -4,7 +4,6 @@
              x:Class="Karaokous.FolderView" x:ClassModifier="internal"
              x:DataType="app:FolderPage" x:CompileBindings="True">
     <Grid>
-        <Image Source="{Binding Background}" Stretch="UniformToFill" />
         <ItemsControl ItemsSource="{Binding Rows}" Margin="{Binding Offset}" VerticalAlignment="Top">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="app:MenuRow">

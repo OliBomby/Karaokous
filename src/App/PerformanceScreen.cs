@@ -77,14 +77,16 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
             case Key.Up: menu.Move(-1); break;
             case Key.Down: menu.Move(1); break;
             case Key.Escape: TogglePause(); break;
-            case Key.Enter: return Activate(menu.Selected);
+            case Key.Enter: return ChoosePauseAction(menu.Index);
         }
         return Result.Stay;
     }
 
-    Result Activate(PauseMenu.Action action)
+    public Result ChoosePauseAction(int index)
     {
-        switch (action)
+        if (pause == null) return Result.Stay;
+        pause.Select(index);
+        switch (pause.Selected)
         {
             case PauseMenu.Action.Resume:
                 TogglePause();

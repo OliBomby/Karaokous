@@ -5,9 +5,8 @@ using System.Windows.Input;
 
 namespace Karaokous;
 
-internal sealed class OptionsPage : ObservableObject
+internal sealed class OptionsPage : MenuPage
 {
-    public Bitmap? Artwork { get; }
     public Bitmap? Highlight { get; }
     public Bitmap? ShortBar { get; }
     public string Shortcut => "Ctrl + S to save, Ctrl + R to reset defaults";
@@ -33,14 +32,14 @@ internal sealed class OptionsPage : ObservableObject
     public OptionsPage(ConfigurationMenu menu, MenuActions actions, MenuTheme theme, double height)
     {
         Editing = menu.Editing;
-        Artwork = Editing ? null : theme.Picture("intro_configure.svg");
+        Background = Editing ? null : theme.Picture("intro_configure.svg");
         Highlight = theme.Picture("mainmenu_back_highlight.svg");
         ShortBar = theme.Picture("mainmenu_scomment_bg.svg");
         ShortWidth = theme.Label("mainmenu_short_comment", Shortcut).Advance + 89;
         Hint = new Footer(theme, menu.Hint);
         Value = Editing ? $"  {menu.Value}  >" : null;
-        Previous = actions.Run(() => menu.HandleKey(Key.Left, false));
-        Next = actions.Run(() => menu.HandleKey(Key.Right, false));
+        Previous = actions.Run(() => menu.Step(-1));
+        Next = actions.Run(() => menu.Step(1));
 
         // Fit five lines between the logo and help bar. The value occupies
         // the line directly below the current option.
@@ -60,7 +59,7 @@ internal sealed class OptionsPage : ObservableObject
             bool selected = i == menu.Selected;
             ICommand command = Editing && !selected
                 ? actions.Run(() => menu.Select(index))
-                : actions.Activate(() => menu.Select(index));
+                : actions.Run(() => menu.Activate(index));
             var row = new MenuRow(menu.Title(i), selected, Step, command, Zoom, Editing && selected);
             rows.Add(row);
             widest = Math.Max(widest, theme.Label(row.Face, row.Title).Advance);

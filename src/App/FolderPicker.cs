@@ -29,7 +29,6 @@ internal sealed class FolderPicker(Settings settings)
 
     public int Selected => selected;
     public int Count => FirstChild + children.Length;
-    public void Select(int index) => selected = index;
 
     public string Label(int index) => index switch
     {
@@ -55,20 +54,23 @@ internal sealed class FolderPicker(Settings settings)
             case Key.Up: selected = Math.Max(0, selected - 1); break;
             case Key.Down: selected = Math.Min(FirstChild + children.Length - 1, selected + 1); break;
             case Key.Home: selected = Hidden; break;
-            case Key.Enter when selected == Hidden:
+            case Key.Back: Activate(Parent); break;
+            case Key.Enter: Activate(selected); break;
+        }
+    }
+
+    public void Activate(int index)
+    {
+        selected = index;
+        switch (index)
+        {
+            case Hidden:
                 settings.ShowHiddenFolders = !settings.ShowHiddenFolders;
                 Open();
                 break;
-            case Key.Enter when selected == Toggle:
-                ToggleFolder();
-                break;
-            case Key.Back:
-            case Key.Enter when selected == Parent:
-                Visit(Directory.GetParent(directory)?.FullName ?? directory);
-                break;
-            case Key.Enter:
-                Visit(children[selected - FirstChild]);
-                break;
+            case Toggle: ToggleFolder(); break;
+            case Parent: Visit(Directory.GetParent(directory)?.FullName ?? directory); break;
+            default: Visit(children[index - FirstChild]); break;
         }
     }
 

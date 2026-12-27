@@ -15,9 +15,8 @@ internal sealed record Footer(Bitmap? Background, string Text)
     public Footer(MenuTheme theme, string text) : this(theme.Picture("mainmenu_comment_bg.svg"), text) { }
 }
 
-internal sealed class HomePage
+internal sealed class HomePage : MenuPage
 {
-    public Bitmap? Artwork { get; }
     public Bitmap? Highlight { get; }
     public Footer Hint { get; }
     public MenuRow[] Rows { get; }
@@ -27,7 +26,7 @@ internal sealed class HomePage
     public HomePage(HomeMenu home, MenuActions actions, MenuTheme theme, double height, bool loaded)
     {
         var item = home.Items[home.Selected];
-        Artwork = theme.Picture(item.Artwork);
+        Background = theme.Picture(item.Artwork);
         Highlight = theme.Picture("mainmenu_back_highlight.svg");
         Hint = new Footer(theme, loaded ? item.Hint : "Scanning songs…");
 

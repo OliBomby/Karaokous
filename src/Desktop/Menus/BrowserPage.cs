@@ -4,9 +4,8 @@ using System.Windows.Input;
 
 namespace Karaokous;
 
-internal sealed class BrowserPage
+internal sealed class BrowserPage : MenuPage
 {
-    public Bitmap? Background { get; }
     public Bitmap? Ground { get; }
     public Bitmap? Mask { get; }
     public CroppedBitmap? Icon { get; }
@@ -17,7 +16,8 @@ internal sealed class BrowserPage
     public Cover[] Requests { get; }
     public ICommand CaptionCommand { get; }
 
-    public BrowserPage(BrowserScreen screen, MenuActions actions, MenuTheme theme, double height, Playlist queue)
+    public BrowserPage(BrowserScreen screen, MenuActions actions, MenuTheme theme, double height,
+        Playlist queue, Action chooseSong)
     {
         var song = screen.Selected;
         var picker = screen.Picker;
@@ -32,16 +32,11 @@ internal sealed class BrowserPage
             Icon = new CroppedBitmap(strip, new PixelRect(0, 0, strip.PixelSize.Width / 8, strip.PixelSize.Height));
         Multiple = song?.Voices > 1;
 
-        var playlist = actions.Activate(picker.FocusPlaylist);
-        CaptionCommand = picker.Focus switch
-        {
-            SongBrowser.Row.Playlist => playlist,
-            SongBrowser.Row.Sort or SongBrowser.Row.Filter => actions.Activate(key: Key.Right),
-            _ => actions.Activate(key: Key.Down)
-        };
+        var playlist = actions.Run(screen.OpenPlaylist);
+        CaptionCommand = picker.Focus == SongBrowser.Row.Playlist ? playlist : actions.Run(screen.AdvanceCaption);
 
         Songs = Cover.Carousel(theme, height, picker, i => i == picker.Index
-            ? actions.Activate(picker.FocusSongs)
+            ? actions.Run(chooseSong)
             : actions.Run(() => screen.Select(i)));
         Requests = Cover.Requests(theme, height, queue.Snapshot(9), stacked: true, _ => playlist);
     }

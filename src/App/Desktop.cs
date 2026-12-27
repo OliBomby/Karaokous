@@ -12,10 +12,10 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     bool loaded;
     public bool ScreenshotRequested { get; set; }
     public bool Loaded => loaded;
-    public long Revision { get; private set; }
+    public event Action? MenuChanged;
     string? startSong;
 
-    public object Current => screens.Current;
+    public Screen Current => screens.Current;
     public bool Closing => screens.Quit || lifetime.ApplicationStopping.IsCancellationRequested || guests.Stopping;
 
     public void Open(bool openBrowser, string? play)
@@ -40,12 +40,13 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         browser.Refresh();
         guests.Restart();
         if (startSong != null) screens.Choose(startSong);
+        MenuChanged?.Invoke();
     }
 
     void Refresh()
     {
-        Revision++;
         browser.Refresh();
+        if (Current is BrowserScreen) MenuChanged?.Invoke();
     }
 
     public FrameBuffer? RenderStage(int width, int height)
@@ -79,9 +80,9 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     {
         if (!loaded) return;
         screens.ResetIdleTime();
-        Revision++;
         try { action(); }
         catch (Exception error) { notifications.Report(error); }
+        finally { MenuChanged?.Invoke(); }
     }
 
     public void AddFolders(IEnumerable<string> paths)
@@ -92,13 +93,16 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         jobs.Scan();
     }
 
-    public void Type(string text) => Interact(() => screens.Type(text));
+    public void Type(string text)
+    {
+        if (Current is BrowserScreen { Jukebox: false, Popup: null })
+            Interact(() => screens.Type(text));
+    }
 
     public void KeyDown(Key key, KeyModifiers modifiers, double height)
     {
         if (!loaded) return;
         screens.ResetIdleTime();
-        Revision++;
         bool ctrl = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool shift = (modifiers & KeyModifiers.Shift) != 0;
         bool alt = (modifiers & KeyModifiers.Alt) != 0;
@@ -108,14 +112,14 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         else if (key is Key.PrintScreen or Key.Print || (ctrl && key == Key.F12))
             ScreenshotRequested = true;
         else if (key == Key.Pause || (ctrl && key == Key.P))
-            screens.TogglePause();
+            Interact(screens.TogglePause);
         else if (ctrl && (key is Key.Up or Key.Down) && !screens.InQueue)
         {
             int change = key == Key.Up ? 5 : -5;
             settings.Volume = Math.Clamp(settings.Volume + change, 0, 100);
             notifications.Flash($"Volume {settings.Volume}%");
         }
-        else screens.HandleKey(key, ctrl, shift, height);
+        else Interact(() => screens.HandleKey(key, ctrl, shift, height));
     }
 
     public void Dispose()

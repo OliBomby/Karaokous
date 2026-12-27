@@ -51,7 +51,13 @@ internal sealed class PlaylistMenu(Playlist queue)
     public Result HandleKey(Key key, bool ctrl)
     {
         var rows = Rows();
-        if (popup != null) return PopupKey(popup, key, rows);
+        if (popup != null)
+        {
+            if (key == Key.Enter) return ChooseAction(popup.Index);
+            if (key == Key.Escape) popup = null;
+            else popup.Move(key);
+            return default;
+        }
         var entry = rows.ElementAtOrDefault(Index)?.Entry;
 
         switch (key)
@@ -62,7 +68,7 @@ internal sealed class PlaylistMenu(Playlist queue)
                 popup = PlaylistPopup.Options();
                 break;
             case Key.Enter or Key.Right or Key.Space:
-                popup = entry == null ? PlaylistPopup.Options() : PlaylistPopup.Song(entry.Id, Index, rows.Length);
+                OpenActions(entry?.Id);
                 break;
             case Key.S when ctrl:
                 queue.Shuffle();
@@ -86,16 +92,12 @@ internal sealed class PlaylistMenu(Playlist queue)
         return default;
     }
 
-    Result PopupKey(PlaylistPopup menu, Key key, Upcoming[] rows)
+    public Result ChooseAction(int row)
     {
-        if (key is not (Key.Enter or Key.Escape))
-        {
-            menu.Move(key);
-            return default;
-        }
-
+        if (popup is not { } menu) return default;
+        menu.Select(row);
         popup = null;
-        if (key == Key.Escape) return default;
+        var rows = Rows();
 
         // A popup belongs to the original request, even if a guest has
         // moved or removed it while the operator was reading the choices.

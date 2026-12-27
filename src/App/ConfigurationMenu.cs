@@ -22,30 +22,32 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
         return true;
     }
 
+    public void Activate(int index)
+    {
+        Select(index);
+        if (Editing) Step(1);
+        else if (Current.Open != null) Current.Open();
+        else option = 0;
+    }
+
+    public void Step(int direction)
+    {
+        if (Editing) Current.Options[Selected].Step(direction);
+        else Move(direction);
+    }
+
+    void Move(int direction) => Select(Math.Clamp(Selected + direction, 0, Count - 1));
+
     public void HandleKey(Key key, bool ctrl)
     {
-        if (option is int index)
-        {
-            var item = Current.Options[index];
-            switch (key)
-            {
-                case Key.Up: option = Math.Max(0, index - 1); break;
-                case Key.Down: option = Math.Min(Current.Options.Length - 1, index + 1); break;
-                case Key.Left: item.Step(-1); break;
-                case Key.Right or Key.Enter: item.Step(1); break;
-                case Key.R when ctrl: item.Reset(); break;
-            }
-            return;
-        }
-
         switch (key)
         {
-            case Key.Left or Key.Up: section = Math.Max(0, section - 1); break;
-            case Key.Right or Key.Down: section = Math.Min(sections.Length - 1, section + 1); break;
-            case Key.Enter when Current.Open != null: Current.Open(); break;
-            case Key.Enter:
-                option = 0;
-                break;
+            case Key.Up: Move(-1); break;
+            case Key.Down: Move(1); break;
+            case Key.Left: Step(-1); break;
+            case Key.Right: Step(1); break;
+            case Key.Enter: Activate(Selected); break;
+            case Key.R when ctrl && Editing: Current.Options[Selected].Reset(); break;
         }
     }
 

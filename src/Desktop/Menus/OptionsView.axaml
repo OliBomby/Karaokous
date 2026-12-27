@@ -4,7 +4,6 @@
              x:Class="Karaokous.OptionsView" x:ClassModifier="internal"
              x:DataType="app:OptionsPage" x:CompileBindings="True">
     <Grid>
-        <Image Source="{Binding Artwork}" Stretch="UniformToFill" />
 
         <Panel Margin="{Binding Offset}" VerticalAlignment="Top" Opacity="{Binding Opacity}">
             <Image Source="{Binding Highlight}" Stretch="Fill" Width="{Binding BarWidth}" Height="{Binding BarHeight}"

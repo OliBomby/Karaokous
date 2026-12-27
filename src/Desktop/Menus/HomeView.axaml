@@ -4,7 +4,6 @@
              x:Class="Karaokous.HomeView" x:ClassModifier="internal"
              x:DataType="app:HomePage" x:CompileBindings="True">
     <Grid>
-        <Image Source="{Binding Artwork}" Stretch="UniformToFill" />
         <Panel Margin="{Binding Offset}" Width="306" HorizontalAlignment="Left" VerticalAlignment="Top">
             <Image Source="{Binding Highlight}" Height="51" Stretch="Fill"
                    VerticalAlignment="Top" Margin="{Binding Cursor}" />

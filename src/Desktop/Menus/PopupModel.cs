@@ -45,19 +45,19 @@ internal sealed class PopupModel
 
     static string Face(bool selected) => selected ? "instrumentmenu_option_selected" : "instrumentmenu_option";
 
-    public static PopupModel Pause(MenuTheme theme, double height, PauseMenu menu, MenuActions? actions) =>
-        List(theme, height, menu.Labels, menu.Index, menu.Hint, .08, menu.Select, actions);
+    public static PopupModel Pause(MenuTheme theme, double height, PauseMenu menu, Func<int, ICommand>? choose) =>
+        List(theme, height, menu.Labels, menu.Index, menu.Hint, .08, choose);
 
-    public static PopupModel Playlist(MenuTheme theme, double height, PlaylistPopup menu, MenuActions actions, bool full) =>
-        List(theme, height, menu.Labels, menu.Index, menu.Hint, full ? .105 : .12, menu.Select, actions);
+    public static PopupModel Playlist(MenuTheme theme, double height, PlaylistPopup menu, Func<int, ICommand> choose, bool full) =>
+        List(theme, height, menu.Labels, menu.Index, menu.Hint, full ? .105 : .12, choose);
 
-    public static PopupModel Vocals(MenuTheme theme, double height, VocalMenu menu, MenuActions actions) =>
+    public static PopupModel Vocals(MenuTheme theme, double height, VocalMenu menu, Func<int, ICommand> choose) =>
         menu.Duet
-            ? List(theme, height, menu.Labels, menu.Cursor, menu.Hint, .08, menu.Select, actions)
-            : Group(theme, height, menu, actions);
+            ? List(theme, height, menu.Labels, menu.Cursor, menu.Hint, .08, choose)
+            : Group(theme, height, menu, choose);
 
     static PopupModel List(MenuTheme theme, double height, string[] titles, int selected, string hint,
-        double bottomMargin, Action<int> select, MenuActions? actions)
+        double bottomMargin, Func<int, ICommand>? choose)
     {
         // The theme's font box includes blank space. Use 85% for line spacing.
         const double spacing = .85;
@@ -69,14 +69,14 @@ internal sealed class PopupModel
         var rows = titles.Select((title, i) =>
         {
             var option = new PopupOption(title, Face(i == selected), width, width - 2 * step,
-                step / spacing, TextAlignment.Left, actions?.Activate(() => select(i)));
+                step / spacing, TextAlignment.Left, choose?.Invoke(i));
             return new PopupRow([option], step);
         }).ToArray();
 
         return new PopupModel(theme, width, lines * step, rows, hint, height - bottomMargin * Width);
     }
 
-    static PopupModel Group(MenuTheme theme, double height, VocalMenu menu, MenuActions actions)
+    static PopupModel Group(MenuTheme theme, double height, VocalMenu menu, Func<int, ICommand> choose)
     {
         var names = menu.Labels;
         var grid = VoiceGrid.Fit(names.Length, height);
@@ -92,7 +92,7 @@ internal sealed class PopupModel
 
         PopupOption Option(string name, int index, double slot, double w, double h) =>
             new(name, Face(menu.Cursor == index), slot, w, h, TextAlignment.Center,
-                actions.Activate(() => menu.Select(index)));
+                choose(index));
 
         PopupRow Edge(string title, int index) =>
             new([Option(title, index, width, width - .03 * Width, .63 * step)], step);

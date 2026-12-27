@@ -4,9 +4,8 @@ using System.Windows.Input;
 
 namespace Karaokous;
 
-internal sealed class DevicePage
+internal sealed class DevicePage : MenuPage
 {
-    public Bitmap? Background { get; }
     public Bitmap? Selector { get; }
     public Bitmap? Speaker { get; }
     public Bitmap? Bar { get; }
@@ -15,7 +14,7 @@ internal sealed class DevicePage
     public DeviceRow[] Rows { get; }
     public ICommand UseDefault { get; }
 
-    public DevicePage(AudioDevices devices, MenuActions actions, MenuTheme theme, double height)
+    public DevicePage(AudioDevices devices, MenuActions actions, MenuTheme theme, double height, Action<int> useDevice)
     {
         Background = theme.Picture("audiodevices_bg.svg");
         Selector = theme.Picture("device_selector.svg");
@@ -35,8 +34,8 @@ internal sealed class DevicePage
         Offset = new Thickness(22, top - step / 2, 22, 0);
         Cursor = new Thickness(57, y - 34, 0, 0);
         Rows = Enumerable.Range(first, count).Select(i => new DeviceRow(devices.Outputs[i], strip,
-            step, actions.Activate(() => devices.Select(i)))).ToArray();
-        UseDefault = actions.Activate(() => devices.Select(last));
+            step, actions.Run(() => useDevice(i)))).ToArray();
+        UseDefault = actions.Run(() => useDevice(last));
     }
 }
 

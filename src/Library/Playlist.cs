@@ -16,8 +16,7 @@ internal sealed class Playlist(Settings settings)
     readonly Lock gate = new();
     readonly List<Request> requests = [];
     readonly GuestScheduler scheduler = new();
-    long version;
-    public long Revision => Interlocked.Read(ref version);
+    public event Action? Changed;
 
     long nextId;
     // The first confirmedCount entries keep their slots during automatic scheduling.
@@ -30,7 +29,6 @@ internal sealed class Playlist(Settings settings)
         var index = library.ToDictionary(s => s.File);
         lock (gate)
         {
-            Interlocked.Increment(ref version);
             foreach (var row in Storage.Load<List<Saved>>("queue.json"))
             {
                 if (!index.TryGetValue(row.File, out var song)) continue;
@@ -38,6 +36,7 @@ internal sealed class Playlist(Settings settings)
                 if (row.Confirmed) confirmedCount++;
                 nextId = Math.Max(nextId, row.Id);
             }
+            Changed?.Invoke();
         }
     }
 
@@ -199,7 +198,7 @@ internal sealed class Playlist(Settings settings)
 
     void Save()
     {
-        Interlocked.Increment(ref version);
+        Changed?.Invoke();
         Storage.Save("queue.json", requests.Select((r, i) =>
             new Saved(r.Id, r.Song.File, r.Name, r.Duration, i < confirmedCount)));
     }

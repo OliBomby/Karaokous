@@ -2,6 +2,8 @@ using static Karaokous.ConfigurationMenu;
 
 namespace Karaokous;
 
+internal union SettingsPage(ConfigurationMenu, AudioDevices, FolderPicker);
+
 internal sealed class SettingsScreen(Settings settings, Display display, Playlist queue,
     GuestServer guests, BackgroundJobs jobs)
 {
@@ -21,12 +23,20 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
         page = Page.Options;
     }
 
-    public object Current => page switch
+    public SettingsPage Current => page switch
     {
         Page.Devices => devices,
         Page.Folders => folders,
         _ => Menu
     };
+
+    public void UseDevice(int index)
+    {
+        devices.Select(index);
+        settings.Output = devices.Output;
+        settings.Save();
+        page = Page.Options;
+    }
 
     public void HandleKey(Key key, bool ctrl)
     {
@@ -35,12 +45,7 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
         {
             case Page.Devices:
                 if (key == Key.Escape) page = Page.Options;
-                else if (key == Key.Enter || save)
-                {
-                    settings.Output = devices.Output;
-                    settings.Save();
-                    page = Page.Options;
-                }
+                else if (key == Key.Enter || save) UseDevice(devices.Selected);
                 else devices.HandleKey(key, ctrl);
                 break;
 

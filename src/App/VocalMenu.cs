@@ -28,10 +28,7 @@ internal sealed class VocalMenu(SongSelection selection, Action drawBackground)
         switch (key)
         {
             case Key.Escape: return Result.Cancel;
-            case Key.Enter when cursor == Quit: return Result.Cancel;
-            case Key.Enter:
-                if (cursor != 0) selection.PartIndex = Duet ? duetPart : cursor - 1;
-                return Result.Start;
+            case Key.Enter: return Choose(cursor);
 
             case Key.Left or Key.Right:
                 int direction = key == Key.Left ? -1 : 1;
@@ -65,9 +62,12 @@ internal sealed class VocalMenu(SongSelection selection, Action drawBackground)
         : cursor == Quit ? "Exit to song browser"
         : Duet ? "Change vocal track" : "Sing this part";
 
-    public void Select(int index)
+    public Result Choose(int index)
     {
         CanAutoStart = false;
         cursor = index;
+        if (cursor == Quit) return Result.Cancel;
+        if (cursor != 0) selection.PartIndex = Duet ? duetPart : cursor - 1;
+        return Result.Start;
     }
 }

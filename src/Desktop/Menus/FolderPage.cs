@@ -3,9 +3,8 @@ using Avalonia.Media.Imaging;
 
 namespace Karaokous;
 
-internal sealed class FolderPage
+internal sealed class FolderPage : MenuPage
 {
-    public Bitmap? Background { get; }
     public Thickness Offset { get; }
     public MenuRow[] Rows { get; }
     public Footer Hint { get; }
@@ -20,6 +19,6 @@ internal sealed class FolderPage
         int first = Math.Clamp(folders.Selected - 1, 0, Math.Max(0, folders.Count - capacity));
         Rows = Enumerable.Range(first, Math.Min(folders.Count, capacity))
             .Select(i => new MenuRow(folders.Label(i), folders.Selected == i, 41,
-                actions.Activate(() => folders.Select(i)))).ToArray();
+                actions.Run(() => folders.Activate(i)))).ToArray();
     }
 }

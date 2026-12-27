@@ -23,6 +23,7 @@
                 <Image Source="{Binding Background}" Stretch="UniformToFill" />
                 <Image Source="{Binding Tint}" Opacity="{Binding Blend}" Stretch="UniformToFill" />
 
+                <Image Source="{Binding Page.Background}" Stretch="UniformToFill" />
                 <ContentPresenter x:Name="PageHost" Content="{Binding $parent[Grid].((app:MenuPresenter)DataContext).Page}"
                                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                     <ContentPresenter.DataTemplates>

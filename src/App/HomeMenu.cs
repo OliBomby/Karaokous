@@ -26,7 +26,7 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
         {
             case Key.Up: Selected = (Selected + Items.Length - 1) % Items.Length; break;
             case Key.Down: Selected = (Selected + 1) % Items.Length; break;
-            case Key.Enter: Items[Selected].Activate(); break;
+            case Key.Enter: Activate(Selected); break;
             case Key.Escape: quit(); break;
         }
     }

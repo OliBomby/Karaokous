@@ -51,7 +51,13 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
 
     public Result HandleKey(Key key, bool ctrl, bool shift)
     {
-        if (popup != null) return PopupKey(popup, key);
+        if (popup != null)
+        {
+            if (key == Key.Enter) return ChooseAction(popup.Index);
+            if (key == Key.Escape) ClosePopup();
+            else popup.Move(key);
+            return Result.Stay;
+        }
 
         var song = browser.Selected;
         if (ctrl && key == Key.R) jobs.Scan();
@@ -64,17 +70,17 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         return Result.Stay;
     }
 
-    Result PopupKey(PlaylistPopup menu, Key key)
+    void ClosePopup()
     {
-        if (key is not (Key.Enter or Key.Escape))
-        {
-            menu.Move(key);
-            return Result.Stay;
-        }
-
         popup = null;
         browser.FocusSongs();
-        if (key == Key.Escape) return Result.Stay;
+    }
+
+    public Result ChooseAction(int row)
+    {
+        if (popup is not { } menu) return Result.Stay;
+        menu.Select(row);
+        ClosePopup();
 
         switch (menu.Selected)
         {
@@ -148,22 +154,44 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
             case Key.Right: MoveAcross(1); break;
 
             case Key.Enter when browser.Focus == SongBrowser.Row.Playlist:
-                notifications.Clear();
-                if (queue.Count > 0) popup = PlaylistPopup.Browser();
-                else if (song != null)
-                {
-                    queue.Add(song, Media.Duration(song));
-                    browser.FocusSongs();
-                }
+                OpenPlaylist();
                 break;
-
-            case Key.Insert or Key.Enter when song != null:
-                if (key == Key.Enter && queue.Count == 0) return Result.Perform;
-                queue.Add(song, Media.Duration(song));
-                notifications.Flash($"Queued {song.Title}");
-                break;
+            case Key.Enter: return ChooseSong();
+            case Key.Insert when song != null: Enqueue(song); break;
         }
         return Result.Stay;
+    }
+
+    public void OpenPlaylist()
+    {
+        browser.FocusPlaylist();
+        notifications.Clear();
+        if (queue.Count > 0) popup = PlaylistPopup.Browser();
+        else if (Selected is { } song)
+        {
+            queue.Add(song, Media.Duration(song));
+            browser.FocusSongs();
+        }
+    }
+
+    public void AdvanceCaption()
+    {
+        if (browser.Focus is SongBrowser.Row.Sort or SongBrowser.Row.Filter) MoveAcross(1);
+        else browser.MoveFocus(1);
+    }
+
+    public Result ChooseSong()
+    {
+        if (Selected is not { } song) return Result.Stay;
+        if (queue.Count == 0) return Result.Perform;
+        Enqueue(song);
+        return Result.Stay;
+    }
+
+    void Enqueue(Song song)
+    {
+        queue.Add(song, Media.Duration(song));
+        notifications.Flash($"Queued {song.Title}");
     }
 
     void MoveAcross(int direction)

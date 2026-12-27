@@ -8,11 +8,10 @@ namespace Karaokous;
 internal sealed record QueueRow(string Title, string? Time, string Face, double Step, double TextHeight,
     Thickness Lift, ICommand? Command);
 
-internal sealed class QueuePage
+internal sealed class QueuePage : MenuPage
 {
     const int VisibleRows = 7;
 
-    public Bitmap? Background { get; }
     public Thickness Offset { get; }
     public List<QueueRow> Rows { get; } = [];
     public Cover[] Covers { get; }

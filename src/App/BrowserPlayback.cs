@@ -15,6 +15,8 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     double previewAt = double.PositiveInfinity;
     Stage? player;
 
+    public event Action? PlayerChanged;
+
     public bool Active => player != null;
     public bool Jukebox { get; private set; }
 
@@ -68,6 +70,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             start = song.Preview > 0 ? song.Preview : Math.Min(30, Media.Duration(song) / 3);
 
         player = new Stage(display.Canvas, settings, song, null, [], start);
+        PlayerChanged?.Invoke();
     }
 
     public void TogglePause()
@@ -93,8 +96,10 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     // preview delay. Stopping the old player must leave that timer intact.
     public void Stop()
     {
-        player?.Dispose();
+        if (player == null) return;
+        player.Dispose();
         player = null;
+        PlayerChanged?.Invoke();
     }
 
     public void Dispose() => Stop();
