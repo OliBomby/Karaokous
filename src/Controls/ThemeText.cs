@@ -11,6 +11,10 @@ internal sealed class ThemeText : Control
 {
     public static readonly AttachedProperty<MenuTheme?> PaletteProperty =
         AvaloniaProperty.RegisterAttached<ThemeText, Control, MenuTheme?>("Palette", inherits: true);
+
+    public static MenuTheme? GetPalette(Control control) => control.GetValue(PaletteProperty);
+    public static void SetPalette(Control control, MenuTheme? value) => control.SetValue(PaletteProperty, value);
+
     public static readonly StyledProperty<string?> TextProperty =
         AvaloniaProperty.Register<ThemeText, string?>(nameof(Text));
     public static readonly StyledProperty<string> FaceProperty =

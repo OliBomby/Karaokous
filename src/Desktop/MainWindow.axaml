@@ -14,17 +14,16 @@
         </ControlTemplate>
     </Window.Template>
 
-    <Panel x:DataType="app:MenuPresenter" x:CompileBindings="True" x:Name="Scene" ClipToBounds="True" Focusable="True" Background="Black">
+    <Panel x:DataType="app:MenuPresenter" x:CompileBindings="True" x:Name="Scene"
+           app:ThemeText.Palette="{Binding Theme}" ClipToBounds="True" Focusable="True" Background="Black">
         <app:StageSurface x:Name="Stage" Stretch="Fill" RenderOptions.BitmapInterpolationMode="None" />
 
         <!-- Theme units are relative to width. Playback stays at physical resolution. -->
         <Viewbox Stretch="Fill">
             <Grid Width="1366" Height="{Binding Height}" RenderOptions.BitmapInterpolationMode="LowQuality">
-                <Image Source="{Binding Background}" Stretch="UniformToFill" />
-                <Image Source="{Binding Tint}" Opacity="{Binding Blend}" Stretch="UniformToFill" />
-
+                <app:MenuBackground Palette="{Binding BackgroundTheme}" />
                 <Image Source="{Binding Page.Background}" Stretch="UniformToFill" />
-                <ContentPresenter x:Name="PageHost" Content="{Binding $parent[Grid].((app:MenuPresenter)DataContext).Page}"
+                <ContentPresenter Content="{Binding $parent[Grid].((app:MenuPresenter)DataContext).Page}"
                                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                     <ContentPresenter.DataTemplates>
                         <DataTemplate DataType="app:HomeViewModel"><app:HomeView /></DataTemplate>
@@ -42,9 +41,9 @@
                        VerticalAlignment="Top" Margin="68.3,13.66,0,0" IsHitTestVisible="False" />
                 <app:PopupView DataContext="{Binding PlaylistActions}" />
                 <Border Background="#C3000000" Width="980" Height="80" Margin="0,72,0,0"
-                        IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        IsVisible="{Binding Notifications.Message, Converter={x:Static ObjectConverters.IsNotNull}}"
                         IsHitTestVisible="False" VerticalAlignment="Top">
-                    <app:ThemeText Face="mainmenu_option_selected" Text="{Binding Message}"
+                    <app:ThemeText Face="mainmenu_option_selected" Text="{Binding Notifications.Message}"
                                    Width="920" Zoom="0.84" Alignment="Center" />
                 </Border>
             </Grid>

@@ -15,7 +15,7 @@ internal sealed class BrowserAnimation
 
     public void Reset() => songs = null;
 
-    public void Tick(BrowserViewModel browser, double height, double now, double idle)
+    public bool Tick(BrowserViewModel browser, double height, double now, double idle)
     {
         var picker = browser.Picker;
         if (songs == null) entered = now;
@@ -49,6 +49,11 @@ internal sealed class BrowserAnimation
             cover.Pulse = picker.Focus == SongBrowser.Row.Playlist ? pulse : 0;
 
         if (browser.Artwork != null) MoveBackground(browser.Artwork, now - entered);
+
+        // A search with no results and a stationary list need no more frames.
+        return browser.Artwork != null || from != target
+            || picker.Focus == SongBrowser.Row.Songs && browser.Songs.Length > 0
+            || picker.Focus == SongBrowser.Row.Playlist && browser.Requests.Length > 0;
     }
 
     double Position(double now)
@@ -58,7 +63,7 @@ internal sealed class BrowserAnimation
         return from + (target - from) * progress * progress * (3 - 2 * progress);
     }
 
-    static void MoveBackground(ImageBrush brush, double elapsed)
+    public static void MoveBackground(ImageBrush brush, double elapsed)
     {
         // Wide pictures breathe slowly. Small or square artwork scrolls
         // across the five repeating tiles used by the original browser.

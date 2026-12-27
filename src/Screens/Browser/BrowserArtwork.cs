@@ -13,11 +13,13 @@ internal static class BrowserArtwork
         if (theme.Picture(song?.Background) is not { } image) return null;
 
         bool tile = image.PixelSize.Width <= 512 || image.Size.Width <= image.Size.Height * 1.1;
-        return new ImageBrush(image)
+        var brush = new ImageBrush(image)
         {
             Stretch = tile ? Stretch.Fill : Stretch.UniformToFill,
             TileMode = tile ? TileMode.Tile : TileMode.None
         };
+        BrowserAnimation.MoveBackground(brush, 0);
+        return brush;
     }
 
     public static CroppedBitmap? VocalIcon(MenuTheme theme, Song? song)

@@ -76,6 +76,10 @@ internal sealed class Video : IDisposable
             }
             free.Writer.TryWrite(pixels);
         }
+
+        // Even a still preview needs its first decoded frame after a seek.
+        if (next <= time && (!decoder.IsCompleted || ready.Reader.TryPeek(out _)))
+            canvas.RequestAnimationFrame();
     }
 
     public void Dispose()

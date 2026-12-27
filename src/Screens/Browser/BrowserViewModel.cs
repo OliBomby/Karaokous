@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using System.Windows.Input;
@@ -11,12 +12,19 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 {
     public enum Result { Stay, Home, Queue, PlayQueue, Perform }
 
+    readonly Stopwatch idle = Stopwatch.StartNew();
     PlaylistPopup? popup;
+
+    public double IdleSeconds => idle.Elapsed.TotalSeconds;
+    public void ResetIdleTime()
+    {
+        idle.Restart();
+        playback.ShowTitle();
+    }
 
     public SongBrowser Picker => browser;
     public PlaylistPopup? Popup => popup;
     public bool ShowVideo => playback.ShowVideo;
-    public bool HasPreview => playback.Active;
     public bool Jukebox => playback.Jukebox;
     public Song? Selected => browser.Selected;
     public Song? PickForAutoplay() => browser.PickForAutoplay();
@@ -64,7 +72,6 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
     public void ClosePreview() => playback.Stop();
     public void TogglePause() => playback.TogglePause();
-    public void Update() => playback.Update();
 
     public void Type(string? text)
     {
@@ -79,7 +86,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         playback.SchedulePreview();
     }
 
-    public void DrawVideo(Canvas canvas, double idleSeconds) => playback.Draw(canvas, idleSeconds);
+    public void DrawVideo(Canvas canvas) => playback.Draw(canvas);
 
     void Select(int index)
     {

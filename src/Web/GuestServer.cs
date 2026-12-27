@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Builder;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -64,11 +65,11 @@ internal sealed class GuestAddress
 // The desktop can change access mode without restarting the player.
 // The standalone server uses Remote directly and keeps its requested port.
 internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist queue,
-    Notifications notifications) : IDisposable
+    Notifications notifications, IHostApplicationLifetime lifetime) : IDisposable
 {
     WebApplication? remote;
 
-    public bool Stopping => remote?.Lifetime.ApplicationStopping.IsCancellationRequested == true;
+    CancellationTokenRegistration stopping;
     public GuestAddress? Address { get; private set; }
 
     public GuestAccess Access => settings.Port == 0 ? GuestAccess.Off
@@ -91,6 +92,7 @@ internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist q
         try
         {
             remote = Listen();
+            stopping = remote.Lifetime.ApplicationStopping.Register(lifetime.StopApplication);
             Address = GuestAddress.For(settings);
             Console.WriteLine($"Requests: {Address.Url}");
         }
@@ -109,6 +111,8 @@ internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist q
 
     void Stop()
     {
+        // Changing access restarts just the web server.
+        stopping.Dispose();
         remote?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         remote = null;
         Address = null;

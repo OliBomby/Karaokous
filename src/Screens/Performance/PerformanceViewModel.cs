@@ -33,7 +33,12 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
     public PauseMenu? Pause => pause;
     public void DrawStage() => playback.Live.Draw(showLyrics: pause == null);
 
-    public Result Update() => playback.Update() ? Result.Next : Result.Stay;
+    public event Action<string?> Ended
+    {
+        add => playback.Ended += value;
+        remove => playback.Ended -= value;
+    }
+
     public void Finish() => playback.Finish();
 
     public Result Back()

@@ -8,20 +8,9 @@ internal sealed class MenuMusic(Settings settings) : IDisposable
     string? theme;
     string? output;
 
-    public void Update()
+    public void Play()
     {
-        if (theme != settings.Theme || output != settings.Output) PlayTheme();
-
-        if (player?.Error is string error)
-        {
-            Console.Error.WriteLine($"Skipping menu music: {error}");
-            ClosePlayer();
-        }
-        else if (player?.Finished == true) ClosePlayer();
-    }
-
-    void PlayTheme()
-    {
+        if (theme == settings.Theme && output == settings.Output) return;
         theme = settings.Theme;
         string? path = Assets.Find(theme, "menu.ogg");
         if (player?.Mix == path && output == settings.Output) return;
@@ -31,8 +20,18 @@ internal sealed class MenuMusic(Settings settings) : IDisposable
         if (path == null) return;
 
         // An unavailable audio device must not block access to Configure.
-        try { player = AudioPlayer.PlayMenuMusic(settings, path); }
+        try
+        {
+            player = AudioPlayer.PlayMenuMusic(settings, path);
+            player.Ended += OnEnded;
+        }
         catch (IOException error) { Console.Error.WriteLine($"Skipping menu music: {error.Message}"); }
+    }
+
+    void OnEnded()
+    {
+        if (player?.Error is string error) Console.Error.WriteLine($"Skipping menu music: {error}");
+        ClosePlayer();
     }
 
     public void TogglePause()

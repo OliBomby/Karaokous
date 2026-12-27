@@ -1,7 +1,6 @@
 global using static SDL2.SDL;
 global using Key = Avalonia.Input.Key;
 using Avalonia;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System.Text;
 using System.Globalization;
@@ -92,9 +91,7 @@ internal sealed class Program(string[] args)
             {
                 if (SDL_Init(SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
 
-                var desktop = host.Services.GetRequiredService<Desktop>();
-                desktop.Open(browser, play);
-                AppBuilder.Configure(() => new KaraokeApplication(host.Services))
+                AppBuilder.Configure(() => new KaraokeApplication(host.Services, browser, play))
                     .UsePlatformDetect()
                     .StartWithClassicDesktopLifetime([]);
             }

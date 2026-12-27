@@ -30,9 +30,15 @@ internal sealed class Canvas : IDisposable
         Height = height / Scale;
     }
 
+    // Animation belongs to the layers being drawn. A still background or
+    // a paused performance leaves the last bitmap in place.
+    public bool NeedsAnotherFrame { get; private set; }
+    public void RequestAnimationFrame() => NeedsAnotherFrame = true;
+
     public void Begin()
     {
         if (Frame.Width == 0) Resize(Width, 768);
+        NeedsAnotherFrame = false;
         Frame.ClearOverlays();
         Text.TrimCache();
         SDL_SetRenderDrawColor(Renderer, 0, 0, 0, 255);

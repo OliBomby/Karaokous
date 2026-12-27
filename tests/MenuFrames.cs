@@ -1,12 +1,13 @@
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Karaokous;
 using SkiaSharp;
 using static SDL2.SDL;
-using Avalonia.Input;
 
 // Load the real AXAML pages and send the same routed key events as a user.
 // The test controls the first draw so the background tint starts at zero.
@@ -21,7 +22,7 @@ internal static class MenuFrames
         Storage.UserProfile = Directory.CreateDirectory(Path.Combine(library, "empty")).FullName;
         AppBuilder.Configure<Application>()
             .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false, Fps = 1 })
             .SetupWithoutStarting();
 
         SDL_SetMainReady();
@@ -56,19 +57,25 @@ internal static class MenuFrames
             image.Encode(file, SKEncodedImageFormat.Png, 100);
     }
 
-    static void CheckMenuChanges(IServiceProvider services, MainWindow window, Desktop desktop)
+    static void CheckMenuChanges(IServiceProvider services, Desktop desktop)
     {
         var menus = services.GetRequiredService<MenuPresenter>();
         var home = (HomeViewModel)menus.Page!;
         var originalRows = home.Rows;
-        window.RenderFrame();
+        Dispatcher.UIThread.RunJobs();
         if (menus.Page != home || home.Rows != originalRows)
             throw new InvalidOperationException("Idle frame rebuilt the home menu");
 
         desktop.Scroll(1, menus.Height);
-        window.RenderFrame();
+        Dispatcher.UIThread.RunJobs();
         if (menus.Page != home || !home.Rows[1].Selected)
             throw new InvalidOperationException("Scrolling should update the existing home view model");
+
+        var message = new string('A', 141);
+        menus.Notifications.Flash(message);
+        if (menus.Notifications.Message != message[..140])
+            throw new InvalidOperationException("Long notification changed its visible text");
+        menus.Notifications.Clear();
 
         // Commands expire even when the same view model stays on screen.
         originalRows[0].Command.Execute(null);
@@ -79,7 +86,7 @@ internal static class MenuFrames
         var currentRows = home.Rows;
         currentRows[1].Command.Execute(null);
         currentRows[0].Command.Execute(null);
-        window.RenderFrame();
+        Dispatcher.UIThread.RunJobs();
         if (menus.Page is not PlaylistViewModel playlist)
             throw new InvalidOperationException("Retired button accepted a click");
 
@@ -87,33 +94,35 @@ internal static class MenuFrames
         var queue = services.GetRequiredService<Playlist>();
         var song = services.GetRequiredService<Catalog>().Songs.Single();
         Task.Run(() => queue.Add(song, 200, "Guest")).GetAwaiter().GetResult();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        window.RenderFrame();
+        Dispatcher.UIThread.RunJobs();
         if (menus.Page != playlist || !playlist.Rows[0].Title.Contains("Guest"))
             throw new InvalidOperationException("Guest request did not reach the open playlist");
         queue.Clear();
     }
 
-    static void CheckBrowserChanges(IServiceProvider services, MainWindow window, Desktop desktop)
+    static void CheckBrowserChanges(IServiceProvider services, Desktop desktop)
     {
         var menus = services.GetRequiredService<MenuPresenter>();
         var browser = (BrowserViewModel)menus.Page!;
         var motion = new BrowserAnimation();
         motion.Tick(browser, 768, 0, 0);
         var initial = browser.Artwork!.DestinationRect;
-        motion.Tick(browser, 768, 1, .5);
-        if (browser.Songs[0].Pulse <= 0 || browser.Artwork.DestinationRect == initial)
+        bool moving = motion.Tick(browser, 768, 1, .5);
+        if (!moving || browser.Songs[0].Pulse <= 0 || browser.Artwork.DestinationRect == initial)
             throw new InvalidOperationException("Cover pulse or background motion stopped");
 
         // A persistent view model must drop the previous song's artwork
         // and restore it when the search is cleared.
         desktop.Type("nothing matches this title");
-        window.RenderFrame();
+        Dispatcher.UIThread.RunJobs();
         if (menus.Page != browser || browser.Songs.Length != 0 || browser.Artwork != null || browser.Icon != null)
             throw new InvalidOperationException("Empty search retained the previous song");
 
+        if (motion.Tick(browser, 768, 2, 0))
+            throw new InvalidOperationException("Empty search kept requesting animation frames");
+
         desktop.Back();
-        window.RenderFrame();
+        Dispatcher.UIThread.RunJobs();
         if (menus.Page != browser || browser.Songs.Length != 1 || browser.Artwork == null || browser.Background != null)
             throw new InvalidOperationException("Clearing search failed to restore the song");
     }
@@ -141,22 +150,25 @@ internal static class MenuFrames
                     throw new InvalidDataException("Missing menu fixture");
 
                 var desktop = host.Services.GetRequiredService<Desktop>();
-                desktop.Open(openBrowser: false, play: null);
-                desktop.Update();
+                desktop.OpenAsync(openBrowser: false, play: null).GetAwaiter().GetResult();
                 var window = host.Services.GetRequiredService<MainWindow>();
                 window.Show();
-                foreach (var key in keys) window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
-                window.RenderFrame();
-                using var captured = window.CaptureRenderedFrame()
-                    ?? throw new InvalidDataException($"No frame for {name}");
+
+                // Route the entire sequence before the first layout and animation tick.
+                foreach (var key in keys)
+                    window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
+                Dispatcher.UIThread.RunJobs();
+
+                using var captured = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, window.RenderScaling));
+                captured.Render(window);
                 captured.Save(Path.Combine(folder, $"{prefix}-{name}.png"), PngBitmapEncoderOptions.Default);
-                if (name == "home") CheckMenuChanges(host.Services, window, desktop);
-                if (name == "browser") CheckBrowserChanges(host.Services, window, desktop);
+                if (name == "home") CheckMenuChanges(host.Services, desktop);
+                if (name == "browser") CheckBrowserChanges(host.Services, desktop);
                 if (name is "options" or "game" or "graphic" or "devices" or "audio" or "paths")
                 {
                     window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
-                    window.RenderFrame();
-                    if (host.Services.GetRequiredService<MenuPresenter>().Message != "Settings saved")
+                    Dispatcher.UIThread.RunJobs();
+                    if (host.Services.GetRequiredService<Notifications>().Message != "Settings saved")
                         throw new InvalidOperationException($"Ctrl+S failed on {name}");
                 }
                 window.Close();

@@ -31,7 +31,7 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     public ICommand? Previous { get; private set => SetProperty(ref field, value); }
     public ICommand? Next { get; private set => SetProperty(ref field, value); }
 
-    public double Opacity { get; set => SetProperty(ref field, value); }
+    public double Opacity { get; set => SetProperty(ref field, value); } = 1;
     public double ValueY { get; set => SetProperty(ref field, value); }
 
     // Configure owns the two pickers. Returning from either one keeps

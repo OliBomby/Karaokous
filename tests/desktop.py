@@ -28,8 +28,8 @@ def key(*keys):
         sleep(.13)
 
 
-def wait(condition, message):
-    deadline = monotonic() + 6
+def wait(condition, message, timeout=6):
+    deadline = monotonic() + timeout
     while monotonic() < deadline:
         if condition():
             return
@@ -159,6 +159,8 @@ def exercise(home, folder):
     wait(lambda: paused == pixels(), "pause menu returns to Resume")
     key("Print")
     check_screenshot(home, paused)
+    wait(lambda: pixels() != paused, "screenshot notification")
+    wait(lambda: pixels() == paused, "notification should expire on a still stage")
     key("ctrl+p", "ctrl+F6", "ctrl+shift+F6")
     settings = home / "settings.json"
     assert json.loads(settings.read_text())["Gaps"][str(folder / "test.txt")] == 110
@@ -282,6 +284,34 @@ def pointer_controls(home, folder):
     print("Mouse navigation, settings, remote queue update, song selection and pause passed.")
 
 
+def unattended_playback(home, folder):
+    # The first song ends naturally. No input should be needed to start the
+    # next request, including the five-second wait for duet part selection.
+    settings = home / "settings.json"
+    settings.write_text(json.dumps({"Timeout": 1, "Normalize": False, "Preview": False}))
+    solo = folder / "test.txt"
+    solo.write_text("#END:1\n" + solo.read_text())
+
+    with sp.Popen([app, "--port", "32891", folder]) as game:
+        try:
+            wait(lambda: len(songs()) == 2, "unattended playback fixture")
+            library = {song["Title"]: song for song in songs()}
+            for title in ("Solo", "Duet"):
+                api("add", dict(library[title], RequestedBy="Guest"))
+            assert len(queue()) == 2
+            key("Down", "Return")
+            wait(lambda: len(queue()) == 1, "playlist timeout starts the first request")
+            wait(lambda: not queue(), "song end and part timeout advance the queue", timeout=13)
+
+            key("ctrl+p", "Up", "Return", "Escape", "Escape")
+            assert game.wait(timeout=5) == 0
+            assert json.loads(settings.read_text())["Plays"] == {str(solo): 1, str(folder / "duet.txt"): 1}
+        finally:
+            if game.poll() is None:
+                game.kill()
+    print("Unattended playback, end of audio and automatic duet selection passed.")
+
+
 def missing_chart(home, folder):
     # A guest request can outlive its chart. Let the playlist timeout start
     # it, then use a browser shortcut to prove recovery without a restart.
@@ -372,3 +402,4 @@ with tempfile.TemporaryDirectory() as temp:
     folder = home / "songs"
     create_fixture(folder)
     pointer_controls(home, folder)
+    unattended_playback(home, folder)

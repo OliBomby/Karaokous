@@ -2,43 +2,27 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
-using System.Diagnostics;
+using Microsoft.Extensions.Hosting;
 
 namespace Karaokous;
 
-internal sealed class KaraokeApplication(IServiceProvider services) : Application
+internal sealed class KaraokeApplication(IServiceProvider services, bool browser, string? play) : Application
 {
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
         {
-            // Resolve the window only after Avalonia has a platform and a UI thread.
+            // Resolve controls after Avalonia has a platform and a UI thread.
             var window = services.GetRequiredService<MainWindow>();
-            window.Opened += (_, _) => StartAnimation(window);
+            var desktop = services.GetRequiredService<Desktop>();
+            var host = services.GetRequiredService<IHostApplicationLifetime>();
+
+            var stopping = host.ApplicationStopping.Register(() => Dispatcher.UIThread.Post(window.Close));
+            window.Closed += (_, _) => stopping.Dispose();
+            window.Opened += async (_, _) => await desktop.OpenAsync(browser, play);
             lifetime.MainWindow = window;
         }
 
         base.OnFrameworkInitializationCompleted();
-    }
-
-    static void StartAnimation(MainWindow window)
-    {
-        // Leave time for input and window events even if a large video
-        // takes longer than one refresh. The audio device keeps song time.
-        const double frameMilliseconds = 1000d / 60;
-        var timer = new DispatcherTimer(DispatcherPriority.Background);
-
-        void Tick()
-        {
-            var start = Stopwatch.GetTimestamp();
-            window.RenderFrame();
-            double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, frameMilliseconds - elapsed));
-        }
-
-        timer.Tick += (_, _) => Tick();
-        window.Closed += (_, _) => timer.Stop();
-        Tick();
-        timer.Start();
     }
 }

@@ -114,7 +114,7 @@ internal sealed class Stage : IDisposable
     public void Draw(bool showLyrics = true)
     {
         double time = Position;
-        view.DrawBackground(time);
+        view.DrawBackground(time, playing: !Audio.Paused);
         if (chart == null) return;
 
         time = DisplayPosition(time);

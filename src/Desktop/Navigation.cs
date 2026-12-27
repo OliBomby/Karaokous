@@ -1,4 +1,5 @@
-using System.Diagnostics;
+using Avalonia.Threading;
+using Microsoft.Extensions.Hosting;
 
 namespace Karaokous;
 
@@ -12,37 +13,39 @@ internal union Screen(
 // screen comes next, including transitions triggered by idle timeouts.
 internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewModel browser,
     PerformanceViewModel performance, SettingsViewModel configuration,
-    MenuMusic music, Notifications notifications)
+    MenuMusic music, Notifications notifications, IHostApplicationLifetime lifetime) : IDisposable
 {
     readonly PlaylistViewModel playlist = new(queue);
-    readonly Stopwatch clock = Stopwatch.StartNew();
     HomeViewModel? home;
     Screen? current;
-    double lastInput;
+    IDisposable? timeout;
 
-    HomeViewModel Home => home ??= new HomeViewModel(Browse, OpenQueue, Configure, () => Quit = true);
+    HomeViewModel Home => home ??= new HomeViewModel(Browse, OpenQueue, Configure, lifetime.StopApplication);
 
     public Screen Current
     {
         get => current ?? Home;
         private set
         {
-            if (value is not (HomeViewModel or SettingsViewModel)) music.Stop();
+            timeout?.Dispose();
+            if (value is HomeViewModel or SettingsViewModel) music.Play();
+            else music.Stop();
             current = value;
             ScreenChanged?.Invoke();
         }
     }
 
     public event Action? ScreenChanged;
-    public double Now => clock.Elapsed.TotalSeconds;
-    public double IdleSeconds => Now - lastInput;
 
-    public bool Quit { get; private set; }
     public bool InQueue => Current is PlaylistViewModel;
 
     void LeaveStage()
     {
-        if (Current is PerformanceViewModel or VocalSelectionViewModel) performance.Finish();
+        if (Current is PerformanceViewModel or VocalSelectionViewModel)
+        {
+            performance.Ended -= OnPerformanceEnded;
+            performance.Finish();
+        }
     }
 
     public void Browse()
@@ -92,7 +95,11 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     {
         try
         {
-            if (performance.Start(choice)) Current = performance;
+            if (performance.Start(choice))
+            {
+                performance.Ended += OnPerformanceEnded;
+                Current = performance;
+            }
             else
             {
                 OpenQueue();
@@ -113,42 +120,52 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         else Browse();
     }
 
-    public void Update()
+    void OnPerformanceEnded(string? error)
     {
-        try { AdvanceTimers(); }
+        if (error == null) Advance();
+        else
+        {
+            notifications.Report(new IOException(error));
+            Browse();
+        }
+    }
+
+    // Only the playlist and the part picker can advance without input.
+    // Re-arm after an action so an open popup or a manual choice cancels it.
+    public void ResetIdleTime()
+    {
+        if (Current is BrowserViewModel) browser.ResetIdleTime();
+        timeout?.Dispose();
+        timeout = Current switch
+        {
+            PlaylistViewModel { HasPopup: false } when settings.Timeout > 0 =>
+                DispatcherTimer.RunOnce(StartNext, TimeSpan.FromSeconds(settings.Timeout)),
+            VocalSelectionViewModel { CanAutoStart: true } =>
+                DispatcherTimer.RunOnce(StartNext, TimeSpan.FromSeconds(5)),
+            _ => null
+        };
+    }
+
+    void StartNext()
+    {
+        try
+        {
+            if (Current is PlaylistViewModel { HasPopup: false }) PlayNext();
+            else if (Current is VocalSelectionViewModel { CanAutoStart: true } vocals) BeginSong(vocals.Selection);
+        }
         catch (Exception error)
         {
-            // A chart can disappear after scanning. An unattended start
-            // must leave the host free to pick another song.
+            // A chart can disappear after scanning. Leave the host free to pick another song.
             notifications.Report(error);
-            if (Current is not BrowserViewModel || browser.HasPreview || browser.Jukebox) Browse();
+            if (Current is not BrowserViewModel) Browse();
         }
     }
 
-    void AdvanceTimers()
+    public void Dispose()
     {
-        const double partSelectionSeconds = 5;
-        switch (Current)
-        {
-            case HomeViewModel or SettingsViewModel:
-                music.Update();
-                break;
-            case PlaylistViewModel when !playlist.HasPopup && settings.Timeout > 0 && IdleSeconds >= settings.Timeout:
-                PlayNext();
-                break;
-            case VocalSelectionViewModel { CanAutoStart: true } vocals when IdleSeconds >= partSelectionSeconds:
-                BeginSong(vocals.Selection);
-                break;
-            case PerformanceViewModel:
-                HandlePerformance(performance.Update());
-                break;
-            case BrowserViewModel:
-                browser.Update();
-                break;
-        }
+        timeout?.Dispose();
+        performance.Ended -= OnPerformanceEnded;
     }
-
-    public void ResetIdleTime() => lastInput = Now;
 
     public void Type(string? text)
     {
@@ -166,7 +183,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     {
         switch (Current)
         {
-            case HomeViewModel: Quit = true; break;
+            case HomeViewModel: lifetime.StopApplication(); break;
             case SettingsViewModel:
                 if (!configuration.TryGoBack()) Current = Home;
                 break;

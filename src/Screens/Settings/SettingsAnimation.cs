@@ -8,25 +8,40 @@ internal sealed class SettingsAnimation
     double cursor;
     bool editing;
 
-    public void Reset() => previous = null;
-
-    public void Tick(SettingsViewModel settings, double now)
+    public void Start(SettingsViewModel settings)
     {
-        if (previous == null || editing != settings.Editing)
+        editing = settings.Editing;
+        cursor = settings.Target;
+        start = -1;
+        previous = null;
+        settings.Opacity = 1;
+        Place(settings);
+    }
+
+    public bool Tick(SettingsViewModel settings, double now)
+    {
+        if (editing != settings.Editing)
         {
-            start = previous ?? -1;
+            start = now;
             editing = settings.Editing;
             cursor = settings.Target;
         }
         else
         {
-            double travel = (now - previous.Value) * 10;
+            double travel = (now - (previous ?? now)) * 10;
             cursor += Math.Clamp(settings.Target - cursor, -travel, travel);
         }
 
         settings.Opacity = Math.Clamp((now - start) * 3, 0, 1);
+        Place(settings);
+        bool moving = settings.Opacity < 1 || cursor != settings.Target;
+        previous = moving ? now : null;
+        return moving;
+    }
+
+    void Place(SettingsViewModel settings)
+    {
         settings.SelectionY = cursor * settings.Step;
         settings.ValueY = (cursor + 1) * settings.Step;
-        previous = now;
     }
 }

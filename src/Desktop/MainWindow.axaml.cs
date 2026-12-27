@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 
 namespace Karaokous;
 
@@ -19,12 +20,16 @@ internal sealed partial class MainWindow : Window
         InitializeComponent();
         this.menus = menus;
         DataContext = menus;
+        Stage.DataContext = desktop;
         this.desktop = desktop;
         this.display = display;
         this.notifications = notifications;
 
         DragDrop.AddDropHandler(this, DropFiles);
         DragDrop.AddDragOverHandler(this, DragOver);
+        desktop.ScreenshotRequested += RequestScreenshot;
+        SizeChanged += OnSizeChanged;
+        ScalingChanged += OnScalingChanged;
         display.Changed += ApplyDisplay;
         Screens.Changed += ScreensChanged;
         ApplyDisplay();
@@ -52,42 +57,27 @@ internal sealed partial class MainWindow : Window
     {
         base.OnOpened(e);
         Scene.Focus();
+        ResizeScene();
     }
 
-    public void RenderFrame()
+    void OnSizeChanged(object? sender, SizeChangedEventArgs e) => ResizeScene();
+    void OnScalingChanged(object? sender, EventArgs e) => ResizeScene();
+
+    void ResizeScene()
+    {
+        var size = PixelSize.FromSize(ClientSize, RenderScaling);
+        if (!IsVisible || size.Width <= 0 || size.Height <= 0) return;
+
+        menus.Resize(Canvas.Width * (double)size.Height / size.Width);
+    }
+
+    // Let pending bindings reach the visual tree before capturing it.
+    void RequestScreenshot() => Dispatcher.UIThread.Post(SaveScreenshot, DispatcherPriority.Loaded);
+
+    void SaveScreenshot()
     {
         if (!IsVisible) return;
-        if (desktop.Closing)
-        {
-            Close();
-            return;
-        }
-
-        desktop.Update();
         var size = PixelSize.FromSize(ClientSize, RenderScaling);
-        if (size.Width <= 0 || size.Height <= 0 || WindowState == WindowState.Minimized) return;
-
-        if (desktop.RenderStage(size.Width, size.Height) is { } frame) Stage.Present(frame);
-        else if (Stage.Source != null) Stage.Release();
-
-        var previous = menus.Page;
-        menus.Update(Canvas.Width * (double)size.Height / size.Width);
-        if (Scene.GetValue(ThemeText.PaletteProperty) != menus.Theme)
-            Scene.SetValue(ThemeText.PaletteProperty, menus.Theme);
-
-        if (previous != menus.Page)
-        {
-            PageHost.UpdateChild();
-            if (PageHost.Child is BrowserView browser) browser.Focus();
-            else Scene.Focus();
-        }
-
-        if (desktop.ScreenshotRequested) SaveScreenshot(size);
-    }
-
-    void SaveScreenshot(PixelSize size)
-    {
-        desktop.ScreenshotRequested = false;
         try
         {
             string path = Path.Combine(Storage.Home, $"karaokous-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
@@ -159,6 +149,9 @@ internal sealed partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        desktop.ScreenshotRequested -= RequestScreenshot;
+        SizeChanged -= OnSizeChanged;
+        ScalingChanged -= OnScalingChanged;
         display.Changed -= ApplyDisplay;
         Screens.Changed -= ScreensChanged;
         base.OnClosed(e);

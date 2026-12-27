@@ -3,53 +3,45 @@ using Microsoft.Extensions.Hosting;
 
 namespace Karaokous;
 
-// All input and frame updates run on the UI thread. The desktop has no
-// message loop of its own, so the same actions can drive a fixed test frame.
+// Own the desktop commands and the transition from loading to interactive.
+// Avalonia dispatches input and resumes the initial scan on the UI thread.
 internal sealed class Desktop(Settings settings, Display display, Navigation screens,
     BrowserViewModel browser, BackgroundJobs jobs, GuestServer guests, Notifications notifications,
-    IHostApplicationLifetime lifetime) : IDisposable
+    BrowserPlayback previews, MenuMusic music, IHostApplicationLifetime lifetime) : IDisposable
 {
-    bool loaded;
-    public bool ScreenshotRequested { get; set; }
-    public bool Loaded => loaded;
-    public event Action? MenuChanged;
-    string? startSong;
+    public event Action? ScreenshotRequested;
+    public event Action? SceneChanged;
 
+    public bool Loaded { get; private set; }
     public Screen Current => screens.Current;
-    public bool Closing => screens.Quit || lifetime.ApplicationStopping.IsCancellationRequested || guests.Stopping;
 
-    public void Open(bool openBrowser, string? play)
+    void Invalidate() => SceneChanged?.Invoke();
+
+    public async Task OpenAsync(bool openBrowser, string? play)
     {
         jobs.LibraryChanged += Refresh;
-        startSong = play;
+        screens.ScreenChanged += Invalidate;
+        previews.PlayerChanged += Invalidate;
         if (openBrowser) screens.Browse();
-    }
 
-    public void Update()
-    {
-        if (!loaded && jobs.InitialLoad.IsCompleted) FinishLoading();
-        jobs.Update();
-        if (loaded) screens.Update();
-    }
-
-    void FinishLoading()
-    {
-        jobs.InitialLoad.GetAwaiter().GetResult();
-        loaded = true;
+        await jobs.InitialLoad;
+        if (lifetime.ApplicationStopping.IsCancellationRequested) return;
+        Loaded = true;
         jobs.Analyze();
         browser.RefreshSongs();
         guests.Restart();
-        if (startSong != null) screens.Choose(startSong);
-        MenuChanged?.Invoke();
+        if (play != null) screens.Choose(play);
+        if (Current is HomeViewModel) music.Play();
+        Invalidate();
     }
 
     void Refresh()
     {
         browser.RefreshSongs();
-        if (Current is BrowserViewModel) MenuChanged?.Invoke();
+        if (Current is BrowserViewModel) Invalidate();
     }
 
-    public FrameBuffer? RenderStage(int width, int height)
+    public Canvas? RenderStage(int width, int height)
     {
         if (Current is not (PerformanceViewModel or VocalSelectionViewModel or BrowserViewModel { ShowVideo: true }))
             return null;
@@ -63,9 +55,9 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
             {
                 case PerformanceViewModel performance: performance.DrawStage(); break;
                 case VocalSelectionViewModel vocals: vocals.DrawReady(); break;
-                case BrowserViewModel: browser.DrawVideo(canvas, screens.IdleSeconds); break;
+                case BrowserViewModel: browser.DrawVideo(canvas); break;
             }
-            return canvas.Frame;
+            return canvas;
         }
         catch (Exception error)
         {
@@ -78,11 +70,15 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
     public void Interact(Action action)
     {
-        if (!loaded) return;
-        screens.ResetIdleTime();
+        if (!Loaded) return;
         try { action(); }
         catch (Exception error) { notifications.Report(error); }
-        finally { MenuChanged?.Invoke(); }
+        finally
+        {
+            screens.ResetIdleTime();
+            if (Current is SettingsViewModel) music.Play();
+            Invalidate();
+        }
     }
 
     public void AddFolders(IEnumerable<string> paths)
@@ -115,7 +111,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         if (key == Key.F11 || (alt && key == Key.Enter))
             display.SetFullscreen(!settings.Fullscreen);
         else if (key is Key.PrintScreen or Key.Print || (ctrl && key == Key.F12))
-            ScreenshotRequested = true;
+            ScreenshotRequested?.Invoke();
         else if (key == Key.Pause || (ctrl && key == Key.P))
             screens.TogglePause();
         else if (ctrl && (key is Key.Up or Key.Down) && !screens.InQueue)
@@ -130,6 +126,8 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     public void Dispose()
     {
         jobs.LibraryChanged -= Refresh;
+        screens.ScreenChanged -= Invalidate;
+        previews.PlayerChanged -= Invalidate;
         settings.Save();
     }
 }

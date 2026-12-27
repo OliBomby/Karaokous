@@ -92,9 +92,13 @@ The named checks live in [tests/Program.cs](tests/Program.cs). The [verification
 
 [BackgroundJobs](src/App/BackgroundJobs.cs) runs the initial scan and restores the queue while the window opens. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
 
-[KaraokeApplication](src/Desktop/KaraokeApplication.cs) opens one Avalonia window and schedules updates on its dispatcher. [Navigation](src/Desktop/Navigation.cs) chooses the current view model and handles transitions between screens. Configure owns its two pickers. Each picker lives in its own folder under [Settings](src/Screens/Settings).
+[KaraokeApplication](src/Desktop/KaraokeApplication.cs) opens one Avalonia window, awaits startup and connects the host’s shutdown signal to the window. [Navigation](src/Desktop/Navigation.cs) chooses the current view model and handles transitions between screens. Configure owns its two pickers. Each picker lives in its own folder under [Settings](src/Screens/Settings).
 
-[MenuPresenter](src/Desktop/MenuPresenter.cs) listens for input and changes to navigation, the library, previews and the playlist. When something changes, it immediately retires the old [button commands](src/Desktop/MenuActions.cs). On the next frame it calls `RefreshView` once to update the visible view model. Keeping the same instance lets a search keep keyboard focus as results change. Idle frames only update animations and messages.
+[MenuPresenter](src/Desktop/MenuPresenter.cs) listens for input and changes to navigation, the library, previews and the playlist. When something changes, it immediately retires the old [button commands](src/Desktop/MenuActions.cs). It combines changes from one action into a single `RefreshView` call on the Avalonia dispatcher. Keeping the same view model lets a search keep keyboard focus as results change.
+
+[MainWindow](src/Desktop/MainWindow.axaml.cs) handles window events, shortcuts and screenshots. There is no application-wide update loop. Avalonia bindings propagate changes to the controls. For example, [Notifications](src/Desktop/Notifications.cs) exposes the current message and starts a one-shot timer to clear it. A new message cancels the previous timer.
+
+Each view owns its motion. [MenuBackground](src/Controls/MenuBackground.cs) uses an Avalonia animation to fade between tints. [SettingsView](src/Screens/Settings/SettingsView.axaml.cs) requests frames while the highlight moves or the options fade in. [BrowserView](src/Screens/Browser/BrowserView.axaml.cs) requests them while artwork moves or a cover pulses. Leaving a screen stops its animation.
 
 The data templates in [MainWindow.axaml](src/Desktop/MainWindow.axaml) map view models to their AXAML views. When adding a screen, add its view model to the `Screen` union in Navigation and register its template here. The view and its code-behind share a class name. Keep the code-behind small so the same view model can handle keyboard input and button commands.
 
@@ -102,24 +106,24 @@ The data templates in [MainWindow.axaml](src/Desktop/MainWindow.axaml) map view 
 
 [MenuStyles](src/Desktop/MenuStyles.axaml) defines the control templates. Keep keyboard focus on the screen so typing in the browser still reaches the IME. Buttons invoke the same actions as the keyboard. Use [ThemeText](src/Controls/ThemeText.cs) for a single SVG-styled label. It shares the stage’s font shaping and outline code. Avalonia handles layout, image transforms, hit testing and compositing. [MenuTheme](src/Controls/MenuTheme.cs) caches the pictures and shaped runs.
 
-[Display](src/Desktop/Display.cs) creates the playback canvas on demand. The SDL renderer draws the video preview, jukebox or karaoke stage into memory. [StageSurface](src/Controls/StageSurface.cs) copies that frame into an Avalonia bitmap at the monitor’s physical resolution. The part picker and pause buttons sit above the stage in the visual tree. Print Screen captures the whole scene including overlays.
+[Display](src/Desktop/Display.cs) creates the playback canvas on demand. The SDL renderer draws the video preview, jukebox or karaoke stage into memory. [StageSurface](src/Controls/StageSurface.cs) copies that frame into an Avalonia bitmap at the monitor’s physical resolution. Moving layers call `Canvas.RequestAnimationFrame()` during drawing. The surface requests the next frame from Avalonia only when a layer needs one. A paused stage keeps its bitmap beneath the controls. Resizing, seeking and newly decoded video can still change that picture. Print Screen captures the whole scene including overlays.
 
 ## Follow one guest request
 
 1. [Remote](src/Web/Remote.cs) validates the phone request and calls [Playlist.Add](src/Library/Playlist.cs). Both the desktop and phone use this queue.
-2. [Desktop](src/Desktop/Desktop.cs) processes completed jobs and input, updates the visible screen and presents the next frame. [Navigation](src/Desktop/Navigation.cs) decides which screen to show.
+2. [Desktop](src/Desktop/Desktop.cs) routes input and raises `SceneChanged` when the screen, selection or preview changes. [Navigation](src/Desktop/Navigation.cs) decides which screen to show.
 3. Enter plays the request selected in [PlaylistViewModel](src/Screens/Playlist/PlaylistViewModel.cs). A timeout plays the first request. [SongSelection](src/Screens/Performance/SongSelection.cs) parses the chart before the browser closes its preview. [VocalSelectionViewModel](src/Screens/VocalSelection/VocalSelectionViewModel.cs) displays the duet or group choices over the prepared [StageView](src/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
 4. [PlaybackSession.TryStart](src/Screens/Performance/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
 5. [Stage](src/Graphics/Stage.cs) samples the audio clock. [LyricLayout](src/Graphics/LyricLayout.cs) measures the lines and [Lyrics](src/Graphics/Lyrics.cs) uses the time to animate them. [PerformanceViewModel](src/Screens/Performance/PerformanceViewModel.cs) handles the pause menu and shortcuts.
-6. When the song ends, navigation finishes the turn and opens the queue or browser. [BrowserPlayback](src/Screens/Browser/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
+6. After SDL plays the last buffered sample, [AudioPlayer](src/Playback/AudioPlayer.cs) posts an end event to the UI thread. Navigation finishes the turn and opens the queue or browser. [BrowserPlayback](src/Screens/Browser/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
 
 ## Three details worth knowing before editing
 
-**Two clocks.** Idle timeouts use the desktop stopwatch. [AudioPlayer.Position](src/Playback/AudioPlayer.cs) measures playback from bytes sent to SDL minus bytes still buffered. The stage subtracts the video delay from audio time, then subtracts the song gap for lyrics. The clock uses seconds. The two settings use milliseconds.
+**Timing.** Playlist and part-selection timeouts use one-shot dispatcher timers. Input cancels or restarts them. [AudioPlayer.Position](src/Playback/AudioPlayer.cs) measures playback from bytes sent to SDL minus bytes still buffered. The stage subtracts the video delay from audio time, then subtracts the song gap for lyrics. The clock uses seconds. The two settings use milliseconds.
 
 **Two threads can touch the playlist.** Phone requests and desktop controls go through the same locked operations. A row number can become stale while a guest is looking at it. Pass the entry ID when moving or removing a request. Scheduling predicts future turns on a copy of the balances. Only elapsed singing time affects the permanent balance for this session.
 
-**One thread owns the display.** A scan or export posts its result to the pending queue in `BackgroundJobs`. [MenuBackground](src/Controls/MenuBackground.cs) prepares tinted pixels in the background. The display thread updates the two background images. Keep Avalonia controls and SDL texture operations on that thread.
+**One thread owns the display.** Scans and exports post their results to Avalonia’s UI dispatcher. Workers can finish even when the window is closing. Keep Avalonia controls and SDL texture operations on that thread.
 
 ## Run the tests
 
@@ -135,7 +139,7 @@ dotnet format whitespace Karaokous.slnx --verify-no-changes
 python3 tests/desktop.py src/bin/Release/net11.0/Karaokous
 ```
 
-The desktop test creates silent media, drives keyboard and mouse controls under Xvfb and checks state on disk and over HTTP. It also checks that typing filters the browser and that Print Screen saves exactly the paused image shown in the window.
+The desktop test creates silent media, drives keyboard and mouse controls under Xvfb and checks state on disk and over HTTP. It covers search input, an exact comparison of the paused image with Print Screen, notification expiry, and unattended playback from the first request through the next duet.
 
 ### Phone requests
 
@@ -166,7 +170,7 @@ The checks use an isolated profile, time full and cached scans, and compare the 
 
 ### Visual regression checks
 
-The tests use the desktop’s windowless renderer and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. [Frames](tests/Frames.cs) supplies fixed playback times. [MenuFrames](tests/MenuFrames.cs) opens the actual AXAML window on Avalonia.Headless, sends key events before the first draw and captures the composited pixels. It also renders pause and guest overlays with fixed clocks and addresses.
+The tests use the desktop’s windowless renderer and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. [Frames](tests/Frames.cs) supplies fixed playback times. [MenuFrames](tests/MenuFrames.cs) opens the actual AXAML window on Avalonia.Headless, routes key events, flushes pending bindings and renders the window to a bitmap before animations advance. It also renders pause and guest overlays with fixed clocks and addresses.
 
 There are 135 fixed rendering samples and 176 menu and webserver notice screenshots. The menu set covers the browser playlist popup, duet and group selectors, and all five pause actions. Each theme has a fixed playlist background for these checks. The notice tests draw a sample address without opening a network listener.
 

@@ -1,57 +1,115 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using SkiaSharp;
 
 namespace Karaokous;
 
-// Skia prepares one shade ahead. Only the UI thread uploads the finished
-// pixels and crossfades the two textures, leaving the foreground untouched.
-internal sealed class MenuBackground(SKBitmap source) : IDisposable
+// Home and Configure share this backdrop. Skia prepares one shade ahead
+// while Avalonia crossfades the two images on its own animation clock.
+internal sealed class MenuBackground : Panel
 {
     const int Period = 20_000;
     const int Step = 1_000;
-    Bitmap? current, next;
-    Task<SKBitmap>? pending;
-    long start;
 
-    public (Bitmap Current, Bitmap? Next, double Opacity) Update(long ticks)
+    public static readonly StyledProperty<MenuTheme?> PaletteProperty =
+        AvaloniaProperty.Register<MenuBackground, MenuTheme?>(nameof(Palette));
+
+    public MenuTheme? Palette
     {
-        if (current == null)
-        {
-            // Present the original art immediately while the first tint renders.
-            current = MenuTheme.Copy(source);
-            start = ticks;
-            Prepare(start + Step);
-        }
-
-        if (ticks >= start + 2 * Step)
-        {
-            // A long absence from the menu invalidates the queued shades.
-            next?.Dispose();
-            next = null;
-            pending?.GetAwaiter().GetResult().Dispose();
-            start = ticks;
-            Prepare(start + Step);
-        }
-        else if (ticks >= start + Step && next != null)
-        {
-            current.Dispose();
-            current = next;
-            next = null;
-            start += Step;
-        }
-
-        if (next == null && pending is { IsCompleted: true })
-        {
-            using var image = pending.GetAwaiter().GetResult();
-            next = MenuTheme.Copy(image);
-            if (ticks >= start + Step) start = ticks;
-            Prepare(start + 2 * Step);
-        }
-
-        return (current, next, Math.Clamp((double)(ticks - start) / Step, 0, 1));
+        get => GetValue(PaletteProperty);
+        set => SetValue(PaletteProperty, value);
     }
 
-    void Prepare(long time) => pending = Task.Run(() => Shade(source, time));
+    readonly Image current = new() { Stretch = Stretch.UniformToFill };
+    readonly Image next = new() { Stretch = Stretch.UniformToFill, Opacity = 0 };
+    CancellationTokenSource? active;
+
+    public MenuBackground()
+    {
+        Children.Add(current);
+        Children.Add(next);
+        IsHitTestVisible = false;
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == PaletteProperty && IsLoaded) Start();
+    }
+
+    protected override void OnLoaded(RoutedEventArgs e)
+    {
+        base.OnLoaded(e);
+        Start();
+    }
+
+    protected override void OnUnloaded(RoutedEventArgs e)
+    {
+        Stop();
+        base.OnUnloaded(e);
+    }
+
+    void Stop()
+    {
+        active?.Cancel();
+        active = null;
+        Clear(current);
+        Clear(next);
+    }
+
+    static void Clear(Image layer)
+    {
+        var bitmap = layer.Source as Bitmap;
+        layer.Source = null;
+        bitmap?.Dispose();
+    }
+
+    async void Start()
+    {
+        Stop();
+        using var source = Palette?.Load("intro_bg.svg");
+        if (source == null) return;
+
+        using var run = active = new CancellationTokenSource();
+        var clock = Stopwatch.StartNew();
+        var fade = new Animation
+        {
+            Children =
+            {
+                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(OpacityProperty, 0d) } },
+                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(OpacityProperty, 1d) } }
+            }
+        };
+
+        current.Source = MenuTheme.Copy(source);
+        try
+        {
+            while (!run.IsCancellationRequested)
+            {
+                // Allow for the time spent filtering and uploading so a full
+                // cycle still takes 20 seconds on a slower computer.
+                long target = (clock.ElapsedMilliseconds / Step + 1) * Step;
+                using var shade = await Task.Run(() => Shade(source, target));
+                if (run.IsCancellationRequested) return;
+
+                next.Source = MenuTheme.Copy(shade);
+                fade.Duration = TimeSpan.FromMilliseconds(Math.Max(1, target - clock.ElapsedMilliseconds));
+                await fade.RunAsync(next, run.Token);
+                if (run.IsCancellationRequested) return;
+
+                Clear(current);
+                current.Source = next.Source;
+                next.Source = null;
+            }
+        }
+        catch (OperationCanceledException) when (run.IsCancellationRequested) { }
+    }
 
     // Rotate around the neutral RGB axis in linear light, just like the
     // original menu shader. The background always sits above a black clear.
@@ -77,13 +135,5 @@ internal sealed class MenuBackground(SKBitmap source) : IDisposable
         dc.Clear(SKColors.Black);
         dc.DrawBitmap(source, 0, 0, SKSamplingOptions.Default, paint);
         return image;
-    }
-
-    public void Dispose()
-    {
-        current?.Dispose();
-        next?.Dispose();
-        pending?.GetAwaiter().GetResult().Dispose();
-        source.Dispose();
     }
 }

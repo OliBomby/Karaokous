@@ -1,12 +1,13 @@
-using System.Diagnostics;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Karaokous;
 
-// One short message over the current screen. All calls run on the display thread.
-internal sealed class Notifications
+// A new message always gets a full three seconds, including repeated saves.
+internal sealed class Notifications : ObservableObject, IDisposable
 {
-    readonly Stopwatch age = new();
-    string message = "";
+    IDisposable? expiry;
+    public string? Message { get; private set => SetProperty(ref field, value); }
 
     public void Report(Exception error)
     {
@@ -16,11 +17,17 @@ internal sealed class Notifications
 
     public void Flash(string text)
     {
-        message = text.Length > 140 ? text[..140] : text;
-        age.Restart();
+        expiry?.Dispose();
+        Message = text.Length > 140 ? text[..140] : text;
+        expiry = DispatcherTimer.RunOnce(Clear, TimeSpan.FromSeconds(3));
     }
 
-    public void Clear() => age.Reset();
+    public void Clear()
+    {
+        expiry?.Dispose();
+        expiry = null;
+        Message = null;
+    }
 
-    public string? ActiveMessage => age.IsRunning && age.Elapsed.TotalSeconds < 3 ? message : null;
+    public void Dispose() => expiry?.Dispose();
 }

@@ -9,6 +9,8 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     Stage? stage;
     double lastProgress;
 
+    public event Action<string?>? Ended;
+
     public bool FromPlaylist => choice?.Request != null;
     public Stage Live => stage ?? throw new InvalidOperationException("No performance is active.");
 
@@ -45,6 +47,8 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         var next = new Stage(display.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start, prepared);
         prepared = null; // The live stage now owns the background and video decoder.
         lastProgress = Math.Max(0, next.Position);
+        next.Audio.Progressed += ReportPlaybackTime;
+        next.Audio.Ended += OnEnded;
         return next;
     }
 
@@ -57,12 +61,10 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         stage = Open(selection, start);
     }
 
-    public bool Update()
+    void OnEnded()
     {
-        var audio = Live.Audio;
-        if (audio.Error is string error) throw new IOException(error);
-        ReportPlaybackTime(audio);
-        return audio.Finished;
+        ReportPlaybackTime();
+        Ended?.Invoke(Live.Audio.Error);
     }
 
     void CloseStage()
@@ -84,11 +86,12 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
 
     public void Dispose() => Finish();
 
-    void ReportPlaybackTime(AudioPlayer audio)
+    void ReportPlaybackTime()
     {
+        var audio = Live.Audio;
         double position = Math.Max(0, audio.Position);
         double elapsed = position - lastProgress;
-        if (Math.Abs(elapsed) <= .25) return;
+        if (elapsed == 0) return;
 
         // A seek changes the next start time without charging the singer
         // for the skipped section. The clock normally advances every 250 ms.

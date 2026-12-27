@@ -11,38 +11,30 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     readonly Display display;
     readonly Playlist queue;
     readonly GuestServer guests;
-    readonly Notifications notifications;
-    readonly BrowserPlayback previews;
-    readonly SettingsAnimation settingsAnimation = new();
-    readonly BrowserAnimation carousel = new();
-    MenuBackground? backdrop;
     MenuActions? actions;
+    bool scheduled;
+    bool disposed;
 
-    public MenuTheme Theme { get; private set; }
+    public Notifications Notifications { get; }
+    public MenuTheme? BackgroundTheme { get; private set => SetProperty(ref field, value); }
+    public MenuTheme Theme { get; private set => SetProperty(ref field, value); }
     public ScreenViewModel? Page { get; private set => SetProperty(ref field, value); }
     public PopupViewModel? PlaylistActions { get; private set => SetProperty(ref field, value); }
     public Bitmap? Logo { get; private set => SetProperty(ref field, value); }
-    public string? Message { get; private set => SetProperty(ref field, value); }
     public double Height { get; private set => SetProperty(ref field, value); }
-    public Bitmap? Background { get; private set => SetProperty(ref field, value); }
-    public Bitmap? Tint { get; private set => SetProperty(ref field, value); }
-    public double Blend { get; private set => SetProperty(ref field, value); }
 
     public MenuPresenter(Desktop desktop, Navigation screens, Display display, Playlist queue,
-        GuestServer guests, Notifications notifications, BrowserPlayback previews)
+        GuestServer guests, Notifications notifications)
     {
         this.desktop = desktop;
         this.screens = screens;
         this.display = display;
         this.queue = queue;
         this.guests = guests;
-        this.notifications = notifications;
-        this.previews = previews;
+        Notifications = notifications;
         Theme = new MenuTheme(display.Theme);
 
-        desktop.MenuChanged += Invalidate;
-        screens.ScreenChanged += Invalidate;
-        previews.PlayerChanged += Invalidate;
+        desktop.SceneChanged += Invalidate;
         queue.Changed += OnQueueChanged;
     }
 
@@ -55,41 +47,36 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
         });
     }
 
-    void Invalidate()
+    public void Resize(double height)
     {
-        actions?.Retire();
-        actions = null;
+        if (Height == height) return;
+        Height = height;
+        Invalidate();
     }
 
-    public void Update(double height)
+    void Invalidate()
     {
-        // Changes during one action (e.g. stop preview, start song, remove
-        // request) produce a single view once the action has finished.
-        if (Height != height)
-        {
-            Height = height;
-            Invalidate();
-        }
+        // Retire buttons immediately. Coalesce all changes during one input
+        // event into a single binding update before Avalonia lays out the view.
+        actions?.Retire();
+        if (scheduled || disposed || Height <= 0) return;
+        scheduled = true;
+        Dispatcher.UIThread.Post(Refresh, DispatcherPriority.Render);
+    }
 
-        if (actions == null)
-        {
-            actions = new MenuActions(desktop);
-            Show(screens.Current, actions);
-        }
-
-        Message = notifications.ActiveMessage;
-        double now = screens.Now;
-        if (Page is HomeViewModel or SettingsViewModel && backdrop != null)
-            (Background, Tint, Blend) = backdrop.Update((long)(now * 1000));
-        if (Page is SettingsViewModel options) settingsAnimation.Tick(options, now);
-        if (Page is BrowserViewModel browser) carousel.Tick(browser, Height, now, screens.IdleSeconds);
+    void Refresh()
+    {
+        scheduled = false;
+        if (disposed) return;
+        actions = new MenuActions(desktop);
+        Show(screens.Current, actions);
     }
 
     void Show(Screen screen, MenuActions buttons)
     {
         if (Theme.Name != display.Theme)
         {
-            DisposeTheme();
+            Theme.Dispose();
             Theme = new MenuTheme(display.Theme);
         }
 
@@ -119,30 +106,15 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
 
         Logo = Page is null or PerformanceViewModel or VocalSelectionViewModel ? null : Theme.Picture("logo.svg");
 
-        if (Page is not SettingsViewModel) settingsAnimation.Reset();
-        if (Page is not BrowserViewModel) carousel.Reset();
-        if (Page is HomeViewModel or SettingsViewModel)
-        {
-            if (backdrop == null && Theme.Load("intro_bg.svg") is { } art)
-                backdrop = new MenuBackground(art);
-        }
-        else Background = Tint = null;
-    }
-
-    void DisposeTheme()
-    {
-        backdrop?.Dispose();
-        backdrop = null;
-        Theme.Dispose();
+        BackgroundTheme = Page is HomeViewModel or SettingsViewModel ? Theme : null;
     }
 
     public void Dispose()
     {
-        desktop.MenuChanged -= Invalidate;
-        screens.ScreenChanged -= Invalidate;
-        previews.PlayerChanged -= Invalidate;
+        disposed = true;
+        desktop.SceneChanged -= Invalidate;
         queue.Changed -= OnQueueChanged;
-        Invalidate();
-        DisposeTheme();
+        actions?.Retire();
+        Theme.Dispose();
     }
 }

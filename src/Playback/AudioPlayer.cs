@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using static Karaokous.AudioStream;
 using System.Runtime.InteropServices;
 
@@ -33,7 +34,8 @@ internal sealed class AudioPlayer : IDisposable
     public bool Paused { get; private set; }
     public volatile bool Guide;
     public volatile string? Error;
-    public bool Finished => reader?.IsCompleted == true && SDL_GetQueuedAudioSize(device) == 0;
+    public event Action? Ended;
+    public event Action? Progressed;
     public string Mix => requested;
 
     public double Position
@@ -133,7 +135,9 @@ internal sealed class AudioPlayer : IDisposable
         origin = Math.Clamp(position, -1, Duration > 0 ? Duration : double.MaxValue);
         queuedBytes = 0;
         cancel = new();
-        reader = Task.Run(() => Pump(cancel.Token));
+        Error = null;
+        var token = cancel.Token;
+        reader = Task.Run(() => Pump(token));
         Pause(Paused);
     }
 
@@ -153,6 +157,7 @@ internal sealed class AudioPlayer : IDisposable
         AudioStream? playing = null;
         AudioStream? pending = null;
         long frame = 0;
+        long nextProgress = Rate / 4;
 
         AudioStream Open(string path)
         {
@@ -211,6 +216,12 @@ internal sealed class AudioPlayer : IDisposable
                 mixer.Mix(backing, voice, playing.Gain, start, Guide);
                 Queue(playing.Samples, framesRead);
                 frame += framesRead;
+
+                if (frame >= nextProgress && Progressed != null)
+                {
+                    nextProgress = frame + Rate / 4;
+                    Notify(() => Progressed?.Invoke(), token);
+                }
             }
         }
         catch (Exception e)
@@ -222,6 +233,28 @@ internal sealed class AudioPlayer : IDisposable
             playing?.Dispose();
             pending?.Dispose();
         }
+
+        // End of input can precede the last audible sample by a full queue.
+        // A seek or a stop cancels this wait, including while paused.
+        while (Error == null && !token.IsCancellationRequested)
+        {
+            uint remaining = SDL_GetQueuedAudioSize(device);
+            if (remaining == 0) break;
+            token.WaitHandle.WaitOne(Math.Max(10, (int)(remaining * 1000 / BytesPerSecond)));
+        }
+
+        Notify(() => Ended?.Invoke(), token);
+    }
+
+    // The device thread must never wait for the UI thread, which can be
+    // joining this reader. Discard notifications from a superseded seek.
+    static void Notify(Action action, CancellationToken token)
+    {
+        if (token.IsCancellationRequested) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!token.IsCancellationRequested) action();
+        });
     }
 
     unsafe void Queue(float[] data, int frames)

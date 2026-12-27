@@ -50,8 +50,10 @@ internal sealed class StageView : IDisposable
         DrawClock();
     }
 
-    public void DrawBackground(double time)
+    public void DrawBackground(double time, bool playing = false)
     {
+        if (playing && (!preview || video != null)) canvas.RequestAnimationFrame();
+
         var still = canvas.Image(background);
         canvas.Background(still);
         if (video != null)

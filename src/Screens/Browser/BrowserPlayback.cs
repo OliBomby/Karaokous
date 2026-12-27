@@ -1,75 +1,90 @@
-using System.Diagnostics;
+using Avalonia.Threading;
 using static Karaokous.Canvas;
 
 namespace Karaokous;
 
 // Previews and jukebox tracks share one player. Neither takes a turn in
 // the playlist. The desktop host disposes this player before the window.
-internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Display display) : IDisposable
+internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Display display, Notifications notifications) : IDisposable
 {
     const double RefreshDelay = .35;
     const double SelectionDelay = .30;
     const double JukeboxTitleSeconds = 4;
 
-    readonly Stopwatch clock = Stopwatch.StartNew();
-    double previewAt = double.PositiveInfinity;
+    IDisposable? preview;
+    IDisposable? title;
+    bool open;
     Stage? player;
 
     public event Action? PlayerChanged;
 
-    public bool Active => player != null;
     public bool Jukebox { get; private set; }
 
     public void OpenBrowser()
     {
         Stop();
+        open = true;
         Jukebox = false;
         SchedulePreview();
     }
 
-    public void SchedulePreview() => previewAt = clock.Elapsed.TotalSeconds + RefreshDelay;
+    // Wait for scrolling to settle. Never start a preview for a hidden browser.
+    public void SchedulePreview(double delay = RefreshDelay)
+    {
+        preview?.Dispose();
+        if (open && !Jukebox && settings.Preview)
+            preview = DispatcherTimer.RunOnce(PlaySelection, TimeSpan.FromSeconds(delay));
+    }
 
     public void Select(int index)
     {
         browser.Select(index);
         if (Jukebox) PlaySelection();
-        else previewAt = clock.Elapsed.TotalSeconds + SelectionDelay;
+        else SchedulePreview(SelectionDelay);
     }
 
     public void StartJukebox()
     {
+        preview?.Dispose();
         Jukebox = true;
         PlaySelection();
     }
 
-    public void Update()
+    void OnEnded()
     {
-        // Wait for scrolling or a library refresh to settle before decoding.
-        if (!Jukebox && clock.Elapsed.TotalSeconds >= previewAt)
+        if (player?.Audio.Error is string error)
         {
-            previewAt = double.PositiveInfinity;
-            if (settings.Preview) PlaySelection();
-            else Stop();
+            notifications.Report(new IOException(error));
+            Jukebox = false;
+            StopPlayer();
         }
-
-        if (player == null) return;
-        if (player.Audio.Error is string error) throw new IOException(error);
-        if (!player.Audio.Finished) return;
-
-        if (Jukebox && browser.Count > 0) Select((browser.Index + 1) % browser.Count);
-        else Stop();
+        else if (Jukebox && browser.Count > 0) Select((browser.Index + 1) % browser.Count);
+        else StopPlayer();
     }
 
     void PlaySelection()
     {
-        Stop();
-        if (browser.Selected is not Song song) return;
+        StopPlayer();
+        if (browser.Selected is not Song song)
+        {
+            Jukebox = false;
+            return;
+        }
 
-        double start = 0;
-        if (!Jukebox)
-            start = song.Preview > 0 ? song.Preview : Math.Min(30, Media.Duration(song) / 3);
+        try
+        {
+            double start = 0;
+            if (!Jukebox)
+                start = song.Preview > 0 ? song.Preview : Math.Min(30, Media.Duration(song) / 3);
 
-        player = new Stage(display.Canvas, settings, song, null, [], start);
+            player = new Stage(display.Canvas, settings, song, null, [], start);
+            player.Audio.Ended += OnEnded;
+        }
+        catch (Exception error)
+        {
+            notifications.Report(error);
+            Jukebox = false;
+        }
         PlayerChanged?.Invoke();
     }
 
@@ -82,24 +97,46 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
 
     public bool ShowVideo => Jukebox || player is { HasVideo: true } && player.Song == browser.Selected;
 
-    public void Draw(Canvas canvas, double idleSeconds)
+    // Expire the caption even when the paused stage holds a still image.
+    public void ShowTitle()
+    {
+        if (!Jukebox) return;
+        title?.Dispose();
+        title = DispatcherTimer.RunOnce(() =>
+        {
+            title = null;
+            PlayerChanged?.Invoke();
+        }, TimeSpan.FromSeconds(JukeboxTitleSeconds));
+    }
+
+    public void Draw(Canvas canvas)
     {
         player?.Draw();
         if (!Jukebox) return;
         if (player?.Audio.Paused == true)
             canvas.Text.Label("songs_song", "Paused", Width / 2, canvas.Height / 2, center: true);
-        if (idleSeconds < JukeboxTitleSeconds)
+        if (title != null)
             canvas.Text.Label("songs_song", browser.Selected?.Caption ?? "", 42, canvas.Height - 75);
     }
 
     // A track can finish while the next selection is still waiting for its
     // preview delay. Stopping the old player must leave that timer intact.
-    public void Stop()
+    void StopPlayer()
     {
         if (player == null) return;
         player.Dispose();
         player = null;
         PlayerChanged?.Invoke();
+    }
+
+    public void Stop()
+    {
+        open = false;
+        title?.Dispose();
+        title = null;
+        preview?.Dispose();
+        preview = null;
+        StopPlayer();
     }
 
     public void Dispose() => Stop();
