@@ -56,6 +56,35 @@ internal static class MenuFrames
             image.Encode(file, SKEncodedImageFormat.Png, 100);
     }
 
+    static void CheckMenuChanges(IServiceProvider services, MainWindow window, Desktop desktop)
+    {
+        var menus = services.GetRequiredService<MenuPresenter>();
+        var home = (HomePage)menus.Page!;
+        window.RenderFrame();
+        if (menus.Page != home) throw new InvalidOperationException("Idle frame replaced the home page");
+
+        desktop.Scroll(1, menus.Height);
+        window.RenderFrame();
+        if (menus.Page is not HomePage selected || !selected.Rows[1].Selected)
+            throw new InvalidOperationException("Wheel did not select Playlist");
+
+        // A late pointer release on Perform must not undo the navigation.
+        selected.Rows[1].Command.Execute(null);
+        home.Rows[0].Command.Execute(null);
+        window.RenderFrame();
+        if (menus.Page is not QueuePage) throw new InvalidOperationException("Retired button accepted a click");
+
+        // A phone can change the visible queue without any desktop input.
+        var queue = services.GetRequiredService<Playlist>();
+        var song = services.GetRequiredService<Catalog>().Songs.Single();
+        Task.Run(() => queue.Add(song, 200, "Guest")).GetAwaiter().GetResult();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.RenderFrame();
+        if (menus.Page is not QueuePage page || !page.Rows[0].Title.Contains("Guest"))
+            throw new InvalidOperationException("Guest request did not reach the open playlist");
+        queue.Clear();
+    }
+
     static void CaptureTheme(string folder, string library, string theme)
     {
         string prefix = theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();
@@ -88,6 +117,7 @@ internal static class MenuFrames
                 using var captured = window.CaptureRenderedFrame()
                     ?? throw new InvalidDataException($"No frame for {name}");
                 captured.Save(Path.Combine(folder, $"{prefix}-{name}.png"), PngBitmapEncoderOptions.Default);
+                if (name == "home") CheckMenuChanges(host.Services, window, desktop);
                 window.Close();
             }
             finally { host.StopAsync().GetAwaiter().GetResult(); }
