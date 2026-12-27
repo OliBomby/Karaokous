@@ -41,6 +41,23 @@ def pixels():
     return ImageGrab.grab().tobytes()
 
 
+def check_screenshot(home, expected):
+    # The file becomes visible before the window finishes encoding the PNG.
+    def captured():
+        path = next(home.glob("karaokous-*.png"), None)
+        if path is None:
+            return False
+        try:
+            with Image.open(path) as screenshot:
+                actual = screenshot.convert("RGB").tobytes()
+        except OSError:
+            return False
+        assert actual == expected, "compositor preserves the pause frame"
+        return True
+
+    wait(captured, "no complete screenshot")
+
+
 def api(path, body=None):
     data = json.dumps(body).encode() if body else None
     with urllib.request.urlopen(base + path, data, timeout=3) as response:
@@ -137,9 +154,7 @@ def exercise(home, folder):
     key("Up")
     wait(lambda: paused == pixels(), "pause menu returns to Resume")
     key("Print")
-    wait(lambda: list(home.glob("karaokous-*.png")), "screenshot")
-    with Image.open(next(home.glob("karaokous-*.png"))) as screenshot:
-        assert screenshot.convert("RGB").tobytes() == paused, "compositor preserves the pause frame"
+    check_screenshot(home, paused)
     key("ctrl+p", "ctrl+F6", "ctrl+shift+F6")
     settings = home / "settings.json"
     assert json.loads(settings.read_text())["Gaps"][str(folder / "test.txt")] == 110
