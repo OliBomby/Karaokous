@@ -104,6 +104,11 @@ internal static class MenuFrames
         Capture("audio-last", [.. audio, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN]);
         Capture("paths", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN]);
 
+        // The real playlist picks a random background on entry. Supply just
+        // one image in this temporary profile so every capture is repeatable.
+        string art = Directory.CreateDirectory(Path.Combine(Storage.Home, "themes", theme, "backgrounds")).FullName;
+        File.Copy(Assets.Find(theme, "backgrounds/blue_band.svg")!, Path.Combine(art, "blue_band.svg"));
+        File.Delete(Path.Combine(Storage.Home, "queue.json"));
         Capture("queue", SDLK_DOWN, SDLK_RETURN);
 
         Capture("browser", SDLK_RETURN);
@@ -111,6 +116,44 @@ internal static class MenuFrames
         Capture("filter", SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT, SDLK_DOWN, SDLK_RIGHT);
         Capture("details", SDLK_RETURN, SDLK_UP, SDLK_UP);
         Capture("request", SDLK_RETURN, SDLK_UP);
+
+        // These are separate requests for the same recording. Persist them
+        // once and let each new host restore the list on startup.
+        var queue = new Playlist(new Settings());
+        var song = new Song(Path.Combine(library, "song.txt"), "Studio", "Acceptance Test", "silence.wav");
+        foreach (string singer in new[] { "Jo", "Lena", "Sam", "Mia", "Max", "Ari", "Rin", "Leo" })
+            queue.Add(song, 200, singer);
+
+        SDL_Keycode[] playlist = [SDLK_DOWN, SDLK_RETURN];
+        Capture("queued-browser", SDLK_RETURN);
+        Capture("queued", playlist);
+        Capture("queued-actions", [.. playlist, SDLK_DOWN, SDLK_RIGHT]);
+        Capture("queued-options", [.. playlist, SDLK_LEFT]);
+        Capture("queued-end", [.. playlist, .. Enumerable.Repeat(SDLK_DOWN, 8)]);
+
+        CaptureNotices(folder, theme, prefix);
+    }
+
+    static void CaptureNotices(string folder, string theme, string prefix)
+    {
+        using var canvas = new Canvas(new Settings { Theme = theme });
+        using var notice = new WebserverNotice();
+        var lan = new GuestAddress("192.0.2.1:8000", "");
+        var local = new GuestAddress("127.0.0.1:8000", "");
+
+        void Draw(string name, GuestAddress address, bool home)
+        {
+            canvas.Begin();
+            canvas.DrawMenuBackground(0);
+            canvas.Background(canvas.Image(home ? "intro_sing.svg" : "intro_configure.svg"));
+            notice.Draw(canvas, address, showCode: home);
+            canvas.Screenshot(Path.Combine(folder, $"{prefix}-{name}.png"));
+            canvas.Present();
+        }
+
+        Draw("guest-qr", lan, home: true);
+        Draw("guest-settings", lan, home: false);
+        Draw("guest-local", local, home: true);
     }
 
     static void Press(SDL_Keycode key)
