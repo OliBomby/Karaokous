@@ -1,8 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 
 namespace Karaokous;
@@ -12,7 +10,6 @@ internal sealed partial class MainWindow : Window
     readonly Desktop desktop;
     readonly Display display;
     readonly Notifications notifications;
-    WriteableBitmap? bitmap;
     int monitor = -1;
 
     public MainWindow(Desktop desktop, Display display, Notifications notifications)
@@ -50,13 +47,24 @@ internal sealed partial class MainWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        Stage.Focus();
-        RequestAnimationFrame(NextFrame);
+        ShowCurrentPage();
     }
 
-    // Work in physical pixels so scaling across monitors never adds a second
-    // filter to the lyrics. The same bitmap serves every frame at this size.
-    void NextFrame(TimeSpan time)
+    KaraokeView ShowCurrentPage()
+    {
+        if (Page.Content != desktop.Current)
+        {
+            Page.Content = desktop.Current;
+            Page.UpdateChild();
+            if (Page.Child is not KaraokeView view)
+                throw new InvalidOperationException($"Missing view for {desktop.Current.GetType().Name}");
+            view.Focus();
+        }
+
+        return (KaraokeView)Page.Child!;
+    }
+
+    public void RenderFrame()
     {
         if (!IsVisible) return;
         if (desktop.Closing)
@@ -66,23 +74,12 @@ internal sealed partial class MainWindow : Window
         }
 
         desktop.Update();
+        var view = ShowCurrentPage();
+
+        // Render in physical pixels, including after a monitor or DPI change.
         var size = PixelSize.FromSize(ClientSize, RenderScaling);
         if (size.Width > 0 && size.Height > 0 && WindowState != WindowState.Minimized)
-        {
-            var frame = desktop.Draw(size.Width, size.Height);
-            if (bitmap?.PixelSize != size)
-            {
-                bitmap?.Dispose();
-                bitmap = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-                Stage.Source = bitmap;
-            }
-
-            using (var buffer = bitmap.Lock())
-                frame.CopyTo(buffer.Address, buffer.RowBytes);
-            Stage.InvalidateVisual();
-        }
-
-        RequestAnimationFrame(NextFrame);
+            view.Present(desktop.Draw(view, size.Width, size.Height));
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -130,7 +127,6 @@ internal sealed partial class MainWindow : Window
     {
         display.Changed -= ApplyDisplay;
         Screens.Changed -= ScreensChanged;
-        bitmap?.Dispose();
         base.OnClosed(e);
     }
 }

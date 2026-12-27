@@ -8,8 +8,10 @@ internal sealed class Canvas : IDisposable
 {
     readonly Dictionary<string, Texture?> images = [];
     readonly Queue<string> imageOrder = [];
-    public FrameBuffer Frame { get; } = new();
+    readonly WebserverNotice notice = new();
     MenuBackground? menu;
+
+    public FrameBuffer Frame { get; } = new();
     public nint Renderer => Frame.Renderer;
     public double Scale { get; private set; }
     public double Height { get; private set; }
@@ -37,7 +39,7 @@ internal sealed class Canvas : IDisposable
         SDL_RenderClear(Renderer);
     }
 
-    public void Present()
+    public void End()
     {
         // Never retire a texture until every draw in this frame has finished.
         while (imageOrder.Count > 24)
@@ -115,6 +117,15 @@ internal sealed class Canvas : IDisposable
         menu?.Draw(this, ticks);
     }
 
+    public void DrawGuestNotice(GuestAddress? address, bool showCode) => notice.Draw(this, address, showCode);
+
+    public void DrawLogo()
+    {
+        const double height = 136.6;
+        var logo = Image("logo.svg");
+        if (logo != null) Draw(logo, 68.3, 13.66, logo.Aspect * height, height);
+    }
+
     public void DrawMenuFooter(string message)
     {
         Draw(Image("mainmenu_comment_bg.svg"), 0, Height - 62, Width, 48);
@@ -164,6 +175,7 @@ internal sealed class Canvas : IDisposable
 
     public void Dispose()
     {
+        notice.Dispose();
         Text.Dispose();
         ClearImages();
         Frame.Dispose();

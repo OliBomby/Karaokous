@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:Karaokous"
         x:Class="Karaokous.MainWindow"
         x:ClassModifier="internal"
         Title="Karaokous" Width="1366" Height="768"
@@ -11,6 +12,26 @@
         </ControlTemplate>
     </Window.Template>
 
-    <Image x:Name="Stage" Stretch="Fill" Focusable="True"
-           RenderOptions.BitmapInterpolationMode="None" />
+    <ContentPresenter x:Name="Page" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+        <ContentPresenter.DataTemplates>
+            <DataTemplate DataType="app:HomeMenu">
+                <app:HomeView AutomationProperties.Name="Main menu" />
+            </DataTemplate>
+            <DataTemplate DataType="app:SettingsScreen">
+                <app:SettingsView AutomationProperties.Name="Configure" />
+            </DataTemplate>
+            <DataTemplate DataType="app:BrowserScreen">
+                <app:BrowserView AutomationProperties.Name="Song browser" />
+            </DataTemplate>
+            <DataTemplate DataType="app:PlaylistMenu">
+                <app:QueueView AutomationProperties.Name="Playlist" />
+            </DataTemplate>
+            <DataTemplate DataType="app:VocalMenu">
+                <app:PartPickerView AutomationProperties.Name="Choose vocal parts" />
+            </DataTemplate>
+            <DataTemplate DataType="app:PerformanceScreen">
+                <app:PerformanceView AutomationProperties.Name="Karaoke" />
+            </DataTemplate>
+        </ContentPresenter.DataTemplates>
+    </ContentPresenter>
 </Window>

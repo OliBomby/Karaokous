@@ -214,13 +214,11 @@ void CheckBrowser(Catalog catalog, Song song)
     Check(browser.Count == catalog.Songs.Length && !browser.ClearSearchOrFilter(), "third Escape leaves the browser");
 }
 
-// SDL video must initialize on the main thread, before any async tests.
+// This uses the windowless renderer, even on a desktop with no display.
 void CheckGraphics()
 {
     SDL_SetMainReady();
-    SDL_SetHint("SDL_VIDEODRIVER", "dummy");
-    SDL_SetHint("SDL_RENDER_DRIVER", "software");
-    Check(SDL_Init(SDL_INIT_VIDEO) == 0, "test video device");
+    Check(SDL_Init(0) == 0, "windowless SDL initialization");
     try
     {
         using var canvas = new Canvas(new());
@@ -238,7 +236,7 @@ void CheckGraphics()
         Check(canvas.Text.Label("songs_song", "Karaokous", 50, 50) > 0, "theme font and text layout");
         var png = Path.Combine(temp.FullName, "stage.png");
         canvas.Screenshot(png);
-        canvas.Present();
+        canvas.End();
         Check(canvas.Image(png) is { Width: Canvas.Width, Height: 768 }, "PNG render and reload");
 
         // A word split over three notes must measure and draw identically
@@ -251,7 +249,7 @@ void CheckGraphics()
             canvas.Begin();
             lyrics.Draw(1.3);
             canvas.Screenshot(png);
-            canvas.Present();
+            canvas.End();
             return File.ReadAllBytes(png);
         }
         Check(RenderWord("o").SequenceEqual(RenderWord("\u043e")), "mixed-script lyric pixels");
@@ -353,13 +351,13 @@ void CheckSongSelection(Song song)
     var guest = new Request(1, song, "Guest", 120);
     var choice = new SongSelection(file, guest);
     Check(choice.Voices.Length == 2, "part selection starts with all voices");
-    var cancel = new VocalMenu(choice);
+    var cancel = new VocalMenu(choice, () => { });
     cancel.HandleKey(Key.Down, 768);
     cancel.HandleKey(Key.Down, 768);
     Check(!cancel.CanAutoStart && cancel.HandleKey(Key.Enter, 768) == VocalMenu.Result.Cancel,
         "Quit leaves the guest request unclaimed");
 
-    var menu = new VocalMenu(choice);
+    var menu = new VocalMenu(choice, () => { });
     Check(menu.CanAutoStart, "unattended duet can start");
     menu.HandleKey(Key.Down, 768);
     menu.HandleKey(Key.Left, 768);
@@ -375,7 +373,7 @@ void CheckSongSelection(Song song)
 
     File.WriteAllText(file, "#P3:Sam\n#P4:Bea\n" + solo + "\nP 2\n: 0 16 4 Two\nP 3\n: 0 16 5 Three\nP 4\n: 0 16 6 Four\nE\n");
     choice.Reload();
-    menu = new VocalMenu(choice);
+    menu = new VocalMenu(choice, () => { });
     Check(menu.HandleKey(Key.Enter, 768) == VocalMenu.Result.Start && choice.Voices.Length == 4,
         "group Start keeps every voice");
     menu.HandleKey(Key.Down, 768);
@@ -391,7 +389,7 @@ void CheckSongSelection(Song song)
     int? SelectSecondRow(double height)
     {
         var group = new SongSelection(file, guest);
-        var picker = new VocalMenu(group);
+        var picker = new VocalMenu(group, () => { });
         picker.HandleKey(Key.Down, 768);
         picker.HandleKey(Key.Down, height);
         picker.HandleKey(Key.Enter, height);

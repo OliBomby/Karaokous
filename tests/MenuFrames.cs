@@ -1,3 +1,6 @@
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Karaokous;
@@ -5,8 +8,8 @@ using SkiaSharp;
 using static SDL2.SDL;
 using Avalonia.Input;
 
-// Drive the same key handlers and screenshot command as a real user.
-// All input is queued before the first frame so the tint always starts at zero.
+// Load the real AXAML pages and send the same routed key events as a user.
+// The test controls the first draw so the background tint starts at zero.
 internal static class MenuFrames
 {
     public static void Capture(string folder, string library)
@@ -16,11 +19,14 @@ internal static class MenuFrames
 
         // Paths shows the profile's subdirectories. Give it an empty, stable list.
         Storage.UserProfile = Directory.CreateDirectory(Path.Combine(library, "empty")).FullName;
+        AppBuilder.Configure<Application>()
+            .UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .SetupWithoutStarting();
+
         SDL_SetMainReady();
         SDL_SetHint("SDL_AUDIODRIVER", "dummy");
-        SDL_SetHint("SDL_VIDEODRIVER", "dummy");
-        SDL_SetHint("SDL_RENDER_DRIVER", "software");
-        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
+        if (SDL_Init(SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
 
         try
         {
@@ -75,14 +81,16 @@ internal static class MenuFrames
                 var desktop = host.Services.GetRequiredService<Desktop>();
                 desktop.Open(openBrowser: false, play: null);
                 desktop.Update();
-                foreach (var key in keys) desktop.KeyDown(key, KeyModifiers.None, 768);
-                desktop.KeyDown(Key.PrintScreen, KeyModifiers.None, 768);
-                desktop.Draw(Canvas.Width, 768);
+                var window = host.Services.GetRequiredService<MainWindow>();
+                window.Show();
+                foreach (var key in keys) window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+                window.RenderFrame();
+                using var captured = window.CaptureRenderedFrame()
+                    ?? throw new InvalidDataException($"No frame for {name}");
+                captured.Save(Path.Combine(folder, $"{prefix}-{name}.png"), PngBitmapEncoderOptions.Default);
+                window.Close();
             }
             finally { host.StopAsync().GetAwaiter().GetResult(); }
-
-            string screenshot = Directory.GetFiles(Storage.Home, "karaokous-*.png").Single();
-            File.Move(screenshot, Path.Combine(folder, $"{prefix}-{name}.png"), overwrite: true);
         }
 
         Capture("home");
@@ -185,7 +193,7 @@ internal static class MenuFrames
             stage.DrawClock(42, 120);
             menu.Draw(canvas);
             canvas.Screenshot(Path.Combine(folder, $"{prefix}-pause-{name}.png"));
-            canvas.Present();
+            canvas.End();
             menu.Move(1);
         }
     }
@@ -204,7 +212,7 @@ internal static class MenuFrames
             canvas.Background(canvas.Image(home ? "intro_sing.svg" : "intro_configure.svg"));
             notice.Draw(canvas, address, showCode: home);
             canvas.Screenshot(Path.Combine(folder, $"{prefix}-{name}.png"));
-            canvas.Present();
+            canvas.End();
         }
 
         Draw("guest-qr", lan, home: true);

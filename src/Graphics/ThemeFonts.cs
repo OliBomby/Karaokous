@@ -51,7 +51,7 @@ internal sealed class ThemeFonts(string theme) : FontMapper, ICharacterMatcher, 
     public void Shape(TextBlock text, int weight)
     {
         // RichTextKit's fallback hook is global. Scope it to the synchronous
-        // layout call on the SDL thread, even if a custom font fails.
+        // layout call on the UI thread, even if a custom font fails.
         requestedWeight = weight;
         var previous = FontFallback.CharacterMatcher;
         FontFallback.CharacterMatcher = this;

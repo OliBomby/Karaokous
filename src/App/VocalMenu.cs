@@ -2,7 +2,7 @@ namespace Karaokous;
 
 // Start sings all parts. A singer's name is a shortcut to just that part.
 // Duets share one name row, while larger groups show every name at once.
-internal sealed class VocalMenu(SongSelection selection)
+internal sealed class VocalMenu(SongSelection selection, Action drawBackground)
 {
     internal enum Result { Stay, Start, Cancel }
 
@@ -60,6 +60,7 @@ internal sealed class VocalMenu(SongSelection selection)
 
     public void Draw(Canvas canvas)
     {
+        drawBackground();
         string hint = cursor == 0 ? "Start performing"
             : cursor == Quit ? "Exit to song browser"
             : Duet ? "Change vocal track" : "Sing this part";

@@ -1,8 +1,8 @@
 using Karaokous;
 using static SDL2.SDL;
 
-// Exercise the real renderer and SDL texture uploads. The video device is
-// independent of desktop scaling, and each lyric clock is explicit.
+// The same windowless renderer serves the desktop. Fix both its physical
+// dimensions and the playback clock so the lyrics land on known pixels.
 internal static class Frames
 {
     static Phrase Line(double start, params string[] pieces) => new(pieces.Select((text, i) =>
@@ -28,10 +28,8 @@ internal static class Frames
         if (silence.ExitCode != 0) throw new IOException("Could not make silent fixture");
 
         SDL_SetMainReady();
-        SDL_SetHint("SDL_VIDEODRIVER", "dummy");
         SDL_SetHint("SDL_AUDIODRIVER", "dummy");
-        SDL_SetHint("SDL_RENDER_DRIVER", "software");
-        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
+        if (SDL_Init(SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
         try
         {
             foreach (string name in Assets.Themes())
@@ -66,7 +64,7 @@ internal static class Frames
         void Save(string name)
         {
             canvas.Screenshot(Path.Combine(folder, $"{prefix}-{name}.png"));
-            canvas.Present();
+            canvas.End();
         }
         void Sample(string name, double time, params Part[] parts)
         {

@@ -64,7 +64,7 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
 
     public void Draw(Canvas canvas, double now)
     {
-        canvas.DrawMenuBackground((long)SDL_GetTicks64());
+        canvas.DrawMenuBackground((long)(now * 1000));
         if (option == null) canvas.Background(canvas.Image("intro_configure.svg"));
 
         // The original menu has five lines. An open option uses one for its value.

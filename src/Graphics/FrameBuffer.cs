@@ -33,7 +33,7 @@ internal sealed class FrameBuffer : IDisposable
     {
         if (width == Width && height == Height) return;
 
-        var next = SDL_CreateTexture(Renderer, SDL_PIXELFORMAT_RGB888, 2, width, height);
+        var next = SDL_CreateTexture(Renderer, SDL_PIXELFORMAT_RGB888, (int)SDL_TextureAccess.SDL_TEXTUREACCESS_TARGET, width, height);
         if (next == 0) throw new IOException(SDL_GetError());
         if (SDL_SetRenderTarget(Renderer, next) != 0)
         {

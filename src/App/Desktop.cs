@@ -13,6 +13,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     bool screenshot;
     string? startSong;
 
+    public object Current => screens.Current;
     public bool Closing => screens.Quit || lifetime.ApplicationStopping.IsCancellationRequested || guests.Stopping;
 
     public void Open(bool openBrowser, string? play)
@@ -39,14 +40,14 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         if (startSong != null) screens.Choose(startSong);
     }
 
-    public FrameBuffer Draw(int width, int height)
+    public FrameBuffer Draw(KaraokeView view, int width, int height)
     {
         var canvas = display.Canvas;
         canvas.Resize(width, height);
         canvas.Begin();
         try
         {
-            screens.Draw(canvas, loaded);
+            view.Draw(canvas, new FrameInfo(loaded, screens.Now, screens.IdleSeconds, guests.Address));
             notifications.Draw(canvas);
             if (screenshot) SaveScreenshot(canvas);
         }
@@ -56,7 +57,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
             screens.Browse();
         }
 
-        canvas.Present();
+        canvas.End();
         return canvas.Frame;
     }
 

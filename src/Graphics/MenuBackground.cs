@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Karaokous;
 
-// Skia prepares one shade ahead. Only the SDL thread uploads the finished
+// Skia prepares one shade ahead. Only the UI thread uploads the finished
 // pixels and crossfades the two textures, leaving the foreground untouched.
 internal sealed class MenuBackground(SKBitmap source) : IDisposable
 {
