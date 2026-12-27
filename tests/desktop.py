@@ -1,4 +1,4 @@
-"""Drive the actual SDL window on an isolated X display with silent media."""
+"""Drive the actual desktop window on an isolated X display with silent media."""
 
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 from time import sleep, monotonic
 import urllib.request
 
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 
 if os.environ.get("KARAOKOUS_TEST_DISPLAY") != "1":
     os.environ["KARAOKOUS_TEST_DISPLAY"] = "1"
@@ -117,7 +117,12 @@ def exercise(home, folder):
     wait(lambda: abs(ImageGrab.grab().getpixel((430, 290))[0] - background[0]) > 10, "cycling menu tint")
     assert ImageGrab.grab().getpixel((1000, 355)) == home_screen.getpixel((1000, 355)), "singer keeps its color"
     configure(home, folder)
-    key("Return", "End", "ctrl+f", "Return")
+    # KeyDown must leave printable input for Avalonia's TextInput event.
+    # With no filtering, Home would select the duet instead of the solo.
+    key("Return", "s", "o", "l", "o", "Home", "ctrl+f")
+    favorites = json.loads((home / "settings.json").read_text())["Favorites"]
+    assert favorites == [str(folder / "test.txt")], "keyboard search and favorite shortcut"
+    key("Escape", "End", "Return")
     sleep(2)
     first = pixels()
     sleep(.4)
@@ -133,6 +138,8 @@ def exercise(home, folder):
     wait(lambda: paused == pixels(), "pause menu returns to Resume")
     key("Print")
     wait(lambda: list(home.glob("karaokous-*.png")), "screenshot")
+    with Image.open(next(home.glob("karaokous-*.png"))) as screenshot:
+        assert screenshot.convert("RGB").tobytes() == paused, "compositor preserves the pause frame"
     key("ctrl+p", "ctrl+F6", "ctrl+shift+F6")
     settings = home / "settings.json"
     assert json.loads(settings.read_text())["Gaps"][str(folder / "test.txt")] == 110
@@ -224,6 +231,10 @@ def capture_menus(library, target):
         prefix = theme.removeprefix("performous+ (").rstrip(")").lower()
         with tempfile.TemporaryDirectory() as home:
             os.environ["KARAOKOUS_HOME"] = home
+            # Supply one background so the random queue art matches across builds.
+            art = Path(home) / "themes" / theme / "backgrounds"
+            art.mkdir(parents=True)
+            shutil.copyfile(app.parent / "data/backgrounds/blue_band.svg", art / "blue_band.svg")
             with sp.Popen([app, "--port", "0", "--theme", theme, library]) as game:
                 try:
                     sleep(2.2)

@@ -10,15 +10,6 @@ internal sealed class SettingsView : KaraokeView<SettingsScreen>
     }
 }
 
-internal sealed class BrowserView : KaraokeView<BrowserScreen>
-{
-    public override void Draw(Canvas canvas, FrameInfo frame)
-    {
-        Model.Draw(canvas, frame.IdleSeconds);
-        if (!Model.Jukebox) canvas.DrawLogo();
-    }
-}
-
 internal sealed class QueueView : KaraokeView<PlaylistMenu>
 {
     public override void Draw(Canvas canvas, FrameInfo frame)

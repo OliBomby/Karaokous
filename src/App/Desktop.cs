@@ -40,7 +40,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         if (startSong != null) screens.Choose(startSong);
     }
 
-    public FrameBuffer Draw(KaraokeView view, int width, int height)
+    public void Draw(KaraokeView view, int width, int height)
     {
         var canvas = display.Canvas;
         canvas.Resize(width, height);
@@ -58,7 +58,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         }
 
         canvas.End();
-        return canvas.Frame;
+        view.Present(canvas.Frame);
     }
 
     void SaveScreenshot(Canvas canvas)

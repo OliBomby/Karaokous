@@ -12,7 +12,8 @@ internal sealed class Texture : IDisposable
     public Texture(nint renderer, int width, int height)
     {
         (Width, Height) = (width, height);
-        Handle = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, (int)SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, width, height);
+        Handle = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+            (int)SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, width, height);
         if (Handle == 0) throw new IOException(SDL_GetError());
         SDL_SetTextureBlendMode(Handle, SDL_BlendMode.SDL_BLENDMODE_BLEND);
     }

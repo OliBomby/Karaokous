@@ -136,7 +136,8 @@ internal sealed class StageView : IDisposable
         {
             // Downsample and stretch behind the fitted video to soften the bars.
             if (blur == 0)
-                blur = SDL_CreateTexture(canvas.Renderer, SDL_PIXELFORMAT_ARGB8888, (int)SDL_TextureAccess.SDL_TEXTUREACCESS_TARGET, 48, 32);
+                blur = SDL_CreateTexture(canvas.Renderer, SDL_PIXELFORMAT_ARGB8888,
+                    (int)SDL_TextureAccess.SDL_TEXTUREACCESS_TARGET, 48, 32);
             var previous = SDL_GetRenderTarget(canvas.Renderer);
             if (blur != 0 && SDL_SetRenderTarget(canvas.Renderer, blur) == 0)
             {

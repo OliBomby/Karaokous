@@ -33,7 +33,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         closing.Cancel();
-        try { await Task.WhenAll(scanTask, analysis, separation); }
+        try { await Task.WhenAll(scanTask, analysis, separation).ConfigureAwait(false); }
         finally { closing.Dispose(); }
     }
 

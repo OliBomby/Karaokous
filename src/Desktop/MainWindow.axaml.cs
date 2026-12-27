@@ -52,16 +52,15 @@ internal sealed partial class MainWindow : Window
 
     KaraokeView ShowCurrentPage()
     {
-        if (Page.Content != desktop.Current)
-        {
-            Page.Content = desktop.Current;
-            Page.UpdateChild();
-            if (Page.Child is not KaraokeView view)
-                throw new InvalidOperationException($"Missing view for {desktop.Current.GetType().Name}");
-            view.Focus();
-        }
+        if (Page.Content == desktop.Current && Page.Child is KaraokeView active) return active;
 
-        return (KaraokeView)Page.Child!;
+        Page.Content = desktop.Current;
+        Page.UpdateChild();
+        if (Page.Child is not KaraokeView view)
+            throw new InvalidOperationException($"Missing view for {desktop.Current.GetType().Name}");
+
+        view.Focus();
+        return view;
     }
 
     public void RenderFrame()
@@ -79,7 +78,7 @@ internal sealed partial class MainWindow : Window
         // Render in physical pixels, including after a monitor or DPI change.
         var size = PixelSize.FromSize(ClientSize, RenderScaling);
         if (size.Width > 0 && size.Height > 0 && WindowState != WindowState.Minimized)
-            view.Present(desktop.Draw(view, size.Width, size.Height));
+            desktop.Draw(view, size.Width, size.Height);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
