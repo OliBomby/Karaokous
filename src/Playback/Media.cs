@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
-using System.Text.Json;
+using FFMpegCore;
+using FFMpegCore.Exceptions;
 
 namespace Karaoke;
 
-// The FFmpeg processes own all codec state. Pass arguments individually so
+// FFmpeg owns the decoders. Pass arguments individually so
 // filenames need neither shell escaping nor platform-specific quoting.
 internal static class Media
 {
@@ -17,19 +18,26 @@ internal static class Media
 
     public static Info Probe(string file) => Cache.GetOrAdd((file, File.GetLastWriteTimeUtc(file).Ticks), _ =>
     {
-        using var probe = Start("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries",
-            "stream=width,height:format=duration", "-of", "json", file]);
-        var output = probe.StandardOutput.ReadToEnd();
-        probe.WaitForExit();
-        if (probe.ExitCode != 0) throw new InvalidDataException($"Cannot read {file}");
-        using var doc = JsonDocument.Parse(output);
-        var root = doc.RootElement;
-        var streams = root.GetProperty("streams");
-        var length = root.GetProperty("format").TryGetProperty("duration", out var d) ? Charts.Number(d.GetString()) : 0;
-        return streams.GetArrayLength() > 0
-            ? new(length, streams[0].GetProperty("width").GetInt32(), streams[0].GetProperty("height").GetInt32())
-            : new Info(length, 0, 0);
+        try
+        {
+            string? folder = Path.GetDirectoryName(Tool("ffprobe"));
+            var media = FFProbe.Analyse(file, new FFOptions { BinaryFolder = folder ?? "" });
+            var video = media.PrimaryVideoStream;
+            return new(media.Duration.TotalSeconds, video?.Width ?? 0, video?.Height ?? 0);
+        }
+        catch (FFProbeProcessException e) { throw new InvalidDataException($"Cannot read {file}", e); }
     });
+
+    // Published builds carry both tools beside the player. A source build
+    // can use the same binaries via KARAOKE_NATIVE or the developer's PATH.
+    static string Tool(string name)
+    {
+        string file = OperatingSystem.IsWindows() ? name + ".exe" : name;
+        string local = Path.Combine(AppContext.BaseDirectory, file);
+        if (File.Exists(local)) return local;
+        return Environment.GetEnvironmentVariable("KARAOKE_NATIVE") is { Length: > 0 } dir
+            ? Path.Combine(dir, file) : file;
+    }
 
     public static string Seconds(double time) => time.ToString("0.######", CultureInfo.InvariantCulture);
 
@@ -38,7 +46,7 @@ internal static class Media
 
     internal static Process Start(string name, string[] args, bool errors = false)
     {
-        var info = new ProcessStartInfo(NativePaths.Tool(name))
+        var info = new ProcessStartInfo(Tool(name))
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,

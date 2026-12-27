@@ -37,10 +37,8 @@ internal static class Separator
             await RunWorker(runtime, weights, roformer, temp, progress, token, requireGpu);
 
             var level = Loudness.Measure(song.Audio, token);
-            await Transcode(["-f", "f32le", "-ar", "44100", "-ac", "2", "-i", temp + ".out",
-                "-metadata", $"REPLAYGAIN_TRACK_GAIN={level.Db:F2} dB",
-                "-metadata", $"REPLAYGAIN_TRACK_PEAK={level.Peak:F8}",
-                "-c:a", "libvorbis", "-q:a", "6", encoded], token);
+            Vorbis.Encode(temp + ".out", encoded, level, token);
+            token.ThrowIfCancellationRequested();
             File.Move(encoded, destination);
             PublishChart(song, destination);
             return destination;

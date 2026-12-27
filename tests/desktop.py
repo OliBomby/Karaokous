@@ -62,7 +62,7 @@ def create_fixture(folder):
     folder.mkdir()
     track = folder / "test.ogg"
     sp.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-            "-t", "24", track], check=True)
+            "-t", "24", "-c:a", "libopus", track], check=True)
     shutil.copyfile(track, folder / "off-vocal.ogg")
     sp.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=20",
             "-t", "24", "-c:v", "mpeg4", folder / "test.mp4"], check=True)

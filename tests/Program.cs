@@ -22,9 +22,10 @@ try
         return;
     }
     CheckGraphics();
+    CheckExport();
 
     // Use real containers and decoder processes with no musical content.
-    using (var noise = Media.Ffmpeg("-f", "lavfi", "-i", "anoisesrc=d=3:c=pink:a=0.1", "-ac", "2", audio))
+    using (var noise = Media.Ffmpeg("-f", "lavfi", "-i", "anoisesrc=d=3:c=pink:a=0.1", "-ac", "2", "-c:a", "libopus", audio))
     {
         noise.WaitForExit();
         Check(noise.ExitCode == 0, "noise fixture");
@@ -244,4 +245,27 @@ async Task CheckMedia(Song song, Chart chart)
     // Only the disposable fixture is tagged.
     Loudness.Analyze([song], new Settings { WriteTags = true }, default);
     Check(Loudness.Measure(audio, default).Tagged, "ReplayGain read-back");
+}
+void CheckExport()
+{
+    // One impulse per channel catches lost leading samples, drift and channel swaps.
+    var raw = Path.Combine(temp.FullName, "impulses.f32");
+    var encoded = Path.Combine(temp.FullName, "export.ogg");
+    var samples = new float[44100 * 2];
+    samples[2 * 100] = 0.8f;
+    samples[2 * 43000 + 1] = 0.8f;
+    File.WriteAllBytes(raw, System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()));
+
+    Vorbis.Encode(raw, encoded, new(0, -2, .8, true), default);
+    Check(Math.Abs(Media.Probe(encoded).Duration - 1) < .00001, "Vorbis duration");
+    Check(Loudness.Measure(encoded, default) is { Tagged: true, Db: -2, Peak: .8 }, "Vorbis export tags");
+
+    using var decoder = Media.Ffmpeg("-i", encoded, "-f", "f32le", "pipe:1");
+    using var data = new MemoryStream();
+    decoder.StandardOutput.BaseStream.CopyTo(data);
+    decoder.WaitForExit();
+    var decoded = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(data.ToArray()).ToArray();
+    int Peak(int channel) => Enumerable.Range(0, decoded.Length / 2)
+        .MaxBy(frame => Math.Abs(decoded[frame * 2 + channel]));
+    Check(decoder.ExitCode == 0 && Peak(0) == 100 && Peak(1) == 43000, "Vorbis sample alignment");
 }
