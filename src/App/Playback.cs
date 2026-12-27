@@ -81,7 +81,7 @@ internal sealed partial class Desktop
         var entry = queue.Snapshot().ElementAtOrDefault(index)?.Entry;
         if (entry == null)
         {
-            if (settings.Autoplay && visible.Length != 0) Choose(visible[Random.Shared.Next(visible.Length)]);
+            if (settings.Autoplay && browser.Count != 0) Choose(browser.RandomSong());
             else Browse();
             return;
         }
@@ -142,7 +142,7 @@ internal sealed partial class Desktop
         }
         if (!audio.Finished) return;
         if (screen == Screen.Stage) Leave(true);
-        else if (screen == Screen.Jukebox && visible.Length > 0) Select((selected + 1) % visible.Length);
+        else if (screen == Screen.Jukebox && browser.Count > 0) Select((browser.Index + 1) % browser.Count);
         else if (screen == Screen.Browser) StopStage();
     }
 

@@ -21,6 +21,7 @@ try
         Frames.Capture(Path.GetFullPath(output), temp.FullName);
         return;
     }
+    CheckHomeMenu();
     CheckGraphics();
     CheckExport();
 
@@ -57,6 +58,7 @@ try
     Check(catalog.Songs.Length == 4, "overlapping roots and malformed file isolation");
     catalog.Scan([root]);
     Check(catalog.Songs.Single(s => s.File == main) == song, "catalog cache round trip");
+    CheckBrowser(catalog, song);
     CheckQueue(song);
     await CheckWeb(catalog, song);
     await CheckMedia(song, chart);
@@ -68,6 +70,58 @@ void Check(bool ok, string description)
 {
     if (!ok) throw new Exception($"Failed: {description}");
     checks++;
+}
+
+void CheckHomeMenu()
+{
+    string? action = null;
+    using var home = new HomeMenu(
+        () => action = "perform",
+        () => action = "playlist",
+        () => action = "configure",
+        () => action = "quit");
+
+    foreach (string expected in new[] { "perform", "playlist", "configure", "quit", "perform" })
+    {
+        home.HandleKey(SDL_Keycode.SDLK_RETURN);
+        Check(action == expected, $"home selects {expected}");
+        home.HandleKey(SDL_Keycode.SDLK_DOWN);
+    }
+
+    home.HandleKey(SDL_Keycode.SDLK_ESCAPE);
+    Check(action == "quit", "Escape exits from any home item");
+}
+
+void CheckBrowser(Catalog catalog, Song song)
+{
+    var settings = new Settings();
+    var browser = new SongBrowser(catalog, settings);
+    browser.Refresh();
+    browser.Select(Array.IndexOf(catalog.Songs, song));
+
+    browser.ChangeSort(1);
+    browser.Refresh();
+    Check(browser.Selected == song, "sort preserves the selected chart");
+
+    settings.Favorites.Add(song.File);
+    browser.ChangeFilter(-1);
+    browser.Refresh();
+    Check(browser.Count == 1 && browser.Selected == song, "filter wraps to favorites");
+
+    browser.MoveFocus(-1);
+    browser.Type("Etex\u0301");
+    browser.Refresh();
+    Check(browser.Focus == SongBrowser.Row.Songs && browser.Selected == null, "typing focuses the song row");
+
+    browser.Backspace();
+    browser.Refresh();
+    Check(browser.Selected == song, "backspace removes the whole accented character");
+    Check(browser.ClearSearchOrFilter(), "first Escape clears search");
+    browser.Refresh();
+    Check(browser.Count == 1, "clearing search leaves the filter in place");
+    Check(browser.ClearSearchOrFilter(), "second Escape clears the filter");
+    browser.Refresh();
+    Check(browser.Count == catalog.Songs.Length && !browser.ClearSearchOrFilter(), "third Escape leaves the browser");
 }
 
 // SDL video must initialize on the main thread, before any async tests.

@@ -6,11 +6,18 @@ using System.Net.Sockets;
 
 namespace Karaoke;
 
-internal sealed partial class Desktop(Settings settings, Catalog catalog, Playlist queue) : IDisposable
+internal sealed partial class Desktop : IDisposable
 {
     enum Screen { Home, Configure, Folders, Browser, Queue, Parts, Stage, Jukebox }
+    readonly Settings settings;
+    readonly Catalog catalog;
+    readonly Playlist queue;
+    readonly SongBrowser browser;
+    readonly HomeMenu home;
+    readonly FolderPicker folders;
+
     Screen screen;
-    Canvas canvas = new(settings);
+    Canvas canvas;
     Stage? stage;
     WebApplication? remote;
     readonly Stopwatch clock = Stopwatch.StartNew();
@@ -28,6 +35,18 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
     double Now => clock.Elapsed.TotalSeconds;
     double idle;
     string? address;
+
+    public Desktop(Settings settings, Catalog catalog, Playlist queue)
+    {
+        this.settings = settings;
+        this.catalog = catalog;
+        this.queue = queue;
+
+        canvas = new Canvas(settings);
+        browser = new SongBrowser(catalog, settings);
+        folders = new FolderPicker(settings);
+        home = new HomeMenu(Browse, OpenQueue, () => screen = Screen.Configure, () => running = false);
+    }
 
     public void Run(Task initial, bool openBrowser, string? play)
     {
@@ -182,7 +201,7 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
         separation?.GetAwaiter().GetResult();
         analysis?.GetAwaiter().GetResult();
         scanTask?.GetAwaiter().GetResult();
-        code?.Dispose();
+        home.Dispose();
         settings.Save();
         canvas.Dispose();
         closing.Dispose();
