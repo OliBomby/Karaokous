@@ -13,12 +13,8 @@ import wave
 
 
 def probe_path(app):
-    folders = [app.parent, Path(r"C:\msys64\ucrt64\bin"), Path(r"C:\msys64\mingw64\bin"),
-               Path("/opt/homebrew/opt/ffmpeg-full/bin"), Path("/usr/local/opt/ffmpeg-full/bin")]
-    if os.getenv("KARAOKE_NATIVE"):
-        folders.insert(0, Path(os.environ["KARAOKE_NATIVE"]))
-    for folder in folders:
-        if path := shutil.which("ffprobe", path=str(folder)):
+    for folder in (app.parent, os.getenv("KARAOKE_NATIVE")):
+        if folder and (path := shutil.which("ffprobe", path=str(folder))):
             return path
     return "ffprobe"
 

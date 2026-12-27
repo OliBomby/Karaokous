@@ -20,3 +20,10 @@ Graphics use SkiaSharp, HarfBuzzSharp, RichTextKit and Svg.Skia. Fallback
 fonts include [DejaVu Sans](https://dejavu-fonts.github.io/) regular and bold
 and [Noto Sans CJK](https://github.com/notofonts/noto-cjk/tree/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC)
 regular. See license/DejaVu.txt and license/NotoSansCJK.txt.
+
+FFMpegCore handles media inspection and OggVorbisEncoder writes the exported
+mixes. Releases include the unmodified FFmpeg and ffprobe executables from
+[Shaka n8.1.2-2](https://github.com/shaka-project/static-ffmpeg-binaries/releases/tag/n8.1.2-2)
+under GPLv3 or later. See license/GPL-3.0.txt,
+[FFmpeg n8.1.2 source](https://github.com/FFmpeg/FFmpeg/tree/n8.1.2)
+and the [build scripts and dependency sources](https://github.com/shaka-project/static-ffmpeg-binaries/tree/n8.1.2-2).
