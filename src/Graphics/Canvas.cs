@@ -1,4 +1,5 @@
-using static Karaoke.Native;
+using SkiaSharp;
+using Svg.Skia;
 
 namespace Karaoke;
 
@@ -23,40 +24,30 @@ internal sealed class Texture : IDisposable
         fixed (byte* p = pixels) Upload((nint)p);
     }
 
-    public void Upload(nint pixels) => SDL_UpdateTexture(Handle, 0, pixels, Width * 4);
-    public void Dispose() => SDL_DestroyTexture(Handle);
-}
+    void Upload(nint pixels) => SDL_UpdateTexture(Handle, 0, pixels, Width * 4);
 
-internal sealed class Surface(int width, int height) : IDisposable
-{
-    public nint Image { get; } = cairo_image_surface_create(0, width, height);
-    nint context;
-    public nint Context => context != 0 ? context : context = cairo_create(Image);
-
-    public unsafe Texture Upload(nint renderer, bool overlay = false)
+    // SDL blends straight alpha. Skia draws into a premultiplied surface.
+    public static Texture FromBitmap(nint renderer, SKBitmap bitmap, bool overlay = false)
     {
-        cairo_surface_flush(Image);
-        var data = (byte*)cairo_image_surface_get_data(Image);
-        if (data == null) throw new IOException("Unable to allocate image");
-        // Cairo stores premultiplied BGRA. SDL's standard blend expects straight alpha.
-        for (int i = 0; i < width * height * 4; i += 4)
+        if (bitmap.AlphaType == SKAlphaType.Premul)
         {
-            int alpha = data[i + 3];
-            if (alpha is 0 or 255) continue;
-            // Black overlays in the SVGs were authored for linear-light blending.
-            if (overlay) data[i + 3] = (byte)(255 * (1 - Math.Sqrt(1 - alpha / 255d)));
-            for (int j = i; j < i + 3; j++) data[j] = (byte)Math.Min(255, data[j] * 255 / alpha);
+            var data = bitmap.GetPixelSpan();
+            for (int i = 0; i < data.Length; i += 4)
+            {
+                int alpha = data[i + 3];
+                if (alpha is 0 or 255) continue;
+                // The original black masks were authored for linear-light blending.
+                if (overlay) data[i + 3] = (byte)(255 * (1 - Math.Sqrt(1 - alpha / 255d)));
+                for (int j = i; j < i + 3; j++) data[j] = (byte)Math.Min(255, data[j] * 255 / alpha);
+            }
         }
-        var texture = new Texture(renderer, width, height);
-        texture.Upload((nint)data);
-        return texture;
+
+        var result = new Texture(renderer, bitmap.Width, bitmap.Height);
+        result.Upload(bitmap.GetPixels());
+        return result;
     }
 
-    public void Dispose()
-    {
-        if (context != 0) cairo_destroy(context);
-        cairo_surface_destroy(Image);
-    }
+    public void Dispose() => SDL_DestroyTexture(Handle);
 }
 
 // Screen coordinates are measured in units of 1/1366 of the window width.
@@ -76,7 +67,6 @@ internal sealed class Canvas : IDisposable
     public Canvas(Settings settings)
     {
         Theme = settings.Theme;
-        foreach (var file in Assets.Files(Theme, "fonts")) RegisterFont(file);
         int display = Math.Clamp(settings.Monitor, 0, Math.Max(0, SDL_GetNumVideoDisplays() - 1));
         var center = SDL_WINDOWPOS_CENTERED | display;
         window = SDL_CreateWindow("Karaoke", center, center, Width, 768,
@@ -120,13 +110,12 @@ internal sealed class Canvas : IDisposable
     public void Screenshot(string path)
     {
         SDL_GetRendererOutputSize(Renderer, out int w, out int h);
-        using var buffer = new Surface(w, h);
-        cairo_surface_flush(buffer.Image);
+        using var buffer = new SKBitmap(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque);
         var rect = new SDL_Rect { w = w, h = h };
         if (SDL_RenderReadPixels(Renderer, ref rect, SDL_PIXELFORMAT_ARGB8888,
-                cairo_image_surface_get_data(buffer.Image), w * 4) < 0) throw new IOException(SDL_GetError());
-        cairo_surface_mark_dirty(buffer.Image);
-        if (cairo_surface_write_to_png(buffer.Image, path) != 0) throw new IOException(path);
+                buffer.GetPixels(), buffer.RowBytes) < 0) throw new IOException(SDL_GetError());
+        using var file = File.Create(path);
+        if (!buffer.Encode(file, SKEncodedImageFormat.Png, 100)) throw new IOException(path);
     }
 
     SDL_FRect Bounds(double x, double y, double w, double h) => new()
@@ -187,47 +176,46 @@ internal sealed class Canvas : IDisposable
 
     Texture? Svg(string path)
     {
-        var doc = rsvg_handle_new_from_file(path, 0);
-        if (doc == 0) return null;
-        try
+        using var svg = new SKSvg();
+        svg.Settings.EnableJavaScript = false;
+        (svg.Settings.TypefaceProviders ??= []).Insert(0, Text.Fonts);
+        var picture = svg.Load(path);
+        if (picture == null || picture.CullRect.IsEmpty) return null;
+
+        var bounds = picture.CullRect;
+        double scale = Math.Min(1.5, 2560 / Math.Max(bounds.Width, bounds.Height));
+        int width = Math.Max(1, (int)Math.Round(bounds.Width * scale));
+        int height = Math.Max(1, (int)Math.Round(bounds.Height * scale));
+        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using (var dc = new SKCanvas(bitmap))
         {
-            if (rsvg_handle_get_intrinsic_size_in_pixels(doc, out var w, out var h) == 0 || w <= 0 || h <= 0) return null;
-            var scale = Math.Min(1.5, 2560 / Math.Max(w, h));
-            int width = Math.Max(1, (int)Math.Round(w * scale)), height = Math.Max(1, (int)Math.Round(h * scale));
-            using var raster = new Surface(width, height);
-            rsvg_handle_render_document(doc, raster.Context, new Viewport { Width = width, Height = height }, 0);
-            var overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg";
-            return raster.Upload(Renderer, overlay);
+            dc.Clear(SKColors.Transparent);
+            dc.Scale(width / bounds.Width, height / bounds.Height);
+            dc.Translate(-bounds.Left, -bounds.Top);
+            dc.DrawPicture(picture);
         }
-        finally { g_object_unref(doc); }
+
+        bool overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg";
+        return Texture.FromBitmap(Renderer, bitmap, overlay);
     }
 
-    unsafe Texture? Bitmap(string path)
+    Texture? Bitmap(string path)
     {
-        if (gdk_pixbuf_get_file_info(path, out int width, out int height) == 0) return null;
-        var image = LoadBitmap(path, Math.Min(width, 1920), Math.Min(height, 1200));
-        if (image == 0) return null;
-        try
-        {
-            int w = gdk_pixbuf_get_width(image), h = gdk_pixbuf_get_height(image);
-            int stride = gdk_pixbuf_get_rowstride(image), channels = gdk_pixbuf_get_n_channels(image);
-            var src = (byte*)gdk_pixbuf_get_pixels(image);
-            var pixels = new byte[w * h * 4];
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    var p = src + y * stride + x * channels;
-                    var i = (y * w + x) * 4;
-                    pixels[i] = p[2];
-                    pixels[i + 1] = p[1];
-                    pixels[i + 2] = p[0];
-                    pixels[i + 3] = channels == 4 ? p[3] : (byte)255;
-                }
-            var texture = new Texture(Renderer, w, h);
-            texture.Update(pixels);
-            return texture;
-        }
-        finally { g_object_unref(image); }
+        using var codec = SKCodec.Create(path);
+        if (codec == null) return null;
+
+        // Ask the decoder to subsample large covers before allocating the raster.
+        var info = codec.Info;
+        float scale = Math.Min(1, Math.Min(1920f / info.Width, 1200f / info.Height));
+        var size = codec.GetScaledDimensions(scale);
+        using var image = SKBitmap.Decode(codec, new SKImageInfo(size.Width, size.Height,
+            SKColorType.Bgra8888, SKAlphaType.Unpremul));
+        if (image == null) return null;
+        if (size.Width <= 1920 && size.Height <= 1200) return Texture.FromBitmap(Renderer, image);
+
+        var target = new SKSizeI(Math.Max(1, (int)(info.Width * scale)), Math.Max(1, (int)(info.Height * scale)));
+        using var resized = image.Resize(target, new SKSamplingOptions(SKFilterMode.Linear));
+        return resized == null ? null : Texture.FromBitmap(Renderer, resized);
     }
 
     public void Dispose()

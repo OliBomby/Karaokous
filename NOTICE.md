@@ -12,6 +12,11 @@ or [ViperX BS-RoFormer EP317, exported by xycld and packaged by clementoeee](htt
 The model files are separate downloads. Consult their respective terms.
 
 Dependencies include SDL2, ppy.SDL2-CS, DryWetMIDI, TagLibSharp, QRCoder,
-ort, prost, rustfft and the Windows bindings. The host supplies FFmpeg,
-Pango, Cairo, GDK-Pixbuf, librsvg and Fontconfig. Package versions are
+ort, prost, rustfft and the Windows bindings. The release includes FFmpeg.
+Package versions are
 recorded in src/packages.lock.json and worker/Cargo.lock.
+
+Graphics use SkiaSharp, HarfBuzzSharp, RichTextKit and Svg.Skia. Fallback
+fonts include [DejaVu Sans](https://dejavu-fonts.github.io/) regular and bold
+and [Noto Sans CJK](https://github.com/notofonts/noto-cjk/tree/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC)
+regular. See license/DejaVu.txt and license/NotoSansCJK.txt.

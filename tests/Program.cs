@@ -72,7 +72,6 @@ void Check(bool ok, string description)
 // SDL video must initialize on the main thread, before any async tests.
 void CheckGraphics()
 {
-    Native.Register();
     SDL_SetMainReady();
     SDL_SetHint("SDL_VIDEODRIVER", "dummy");
     SDL_SetHint("SDL_RENDER_DRIVER", "software");

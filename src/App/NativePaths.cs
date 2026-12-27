@@ -30,18 +30,4 @@ internal static class NativePaths
         string file = OperatingSystem.IsWindows() ? name + ".exe" : name;
         return Folders("bin").Select(dir => Path.Combine(dir, file)).FirstOrDefault(File.Exists) ?? file;
     }
-
-    public static nint Library(string name)
-    {
-        foreach (var dir in Folders("lib"))
-        {
-            var path = Path.Combine(dir, name);
-            if (!File.Exists(path)) continue;
-
-            // On Windows, resolve transitive dependencies beside the requested DLL.
-            const DllImportSearchPath flags = DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.SafeDirectories;
-            if (NativeLibrary.TryLoad(path, typeof(NativePaths).Assembly, flags, out var lib)) return lib;
-        }
-        return 0;
-    }
 }

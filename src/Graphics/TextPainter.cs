@@ -1,8 +1,9 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Xml.Linq;
-using static Karaoke.Native;
+using SkiaSharp;
+using Topten.RichTextKit;
+using FontStyle = Topten.RichTextKit.Style;
 
 namespace Karaoke;
 
@@ -40,13 +41,13 @@ internal sealed record Glyph(Texture Image, double Advance, double Height, doubl
     public double Width => Advance + 2 * Padding;
 }
 
-// Pango shapes the joined phrase to preserve kerning and writing direction.
+// Shape the whole phrase with HarfBuzz for kerning and writing direction.
 // The individual syllables are rasterized separately so zooming one doesn't
 // move its neighbors. All native objects stay on the display thread.
 internal sealed class TextPainter(Canvas canvas) : IDisposable
 {
     const int Quality = 3;
-    readonly Surface measuring = new(1, 1);
+    internal ThemeFonts Fonts { get; } = new(canvas.Theme);
     readonly Dictionary<string, Style> styles = [];
     readonly Dictionary<(string, Style, bool), Glyph> cache = [];
     readonly Queue<(string, Style, bool)> order = [];
@@ -59,39 +60,32 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         return style;
     }
 
-    nint Layout(string text, Style style, bool lyric)
+    TextBlock Layout(string text, Style style, bool lyric)
     {
-        var layout = pango_cairo_create_layout(measuring.Context);
-        var font = pango_font_description_new();
-        int size = style.Size * Quality * 1024;
-        pango_font_description_set_family(font, style.Family);
-        pango_font_description_set_absolute_size(font, size);
-        pango_font_description_set_weight(font, style.Weight);
-        pango_font_description_set_style(font, style.Slant);
-        pango_layout_set_font_description(layout, font);
-        pango_font_description_free(font);
-
+        var font = new FontStyle
+        {
+            FontFamily = style.Family,
+            FontSize = style.Size * Quality,
+            FontWeight = style.Weight,
+            FontItalic = style.Slant != 0
+        };
+        var layout = new TextBlock { FontMapper = Fonts };
         if (lyric && text.Contains(' '))
         {
-            pango_layout_set_text(layout, " ", -1);
-            pango_layout_get_pixel_extents(layout, out _, out var space);
-            space.Width = space.Width * 1024 + size / 5;
-            space.Height = 0;
-            var attrs = pango_attr_list_new();
-            var bytes = Encoding.UTF8.GetBytes(text);
-            for (int i = 0; i < bytes.Length; i++)
+            // The theme adds a fifth of an em to each lyric space.
+            var space = font.Modify(letterSpacing: font.FontSize / 5);
+            int start = 0;
+            for (int i = 0; i < text.Length; i++)
             {
-                if (bytes[i] != ' ') continue;
-                var shape = pango_attr_shape_new(new Rect(), space);
-                // PangoAttribute starts with a class pointer, then two UTF-8 byte offsets.
-                Marshal.WriteInt32(shape, IntPtr.Size, i);
-                Marshal.WriteInt32(shape, IntPtr.Size + 4, i + 1);
-                pango_attr_list_insert(attrs, shape);
+                if (text[i] != ' ') continue;
+                if (i > start) layout.AddText(text[start..i], font);
+                layout.AddText(" ", space);
+                start = i + 1;
             }
-            pango_layout_set_attributes(layout, attrs);
-            pango_attr_list_unref(attrs);
+            if (start < text.Length) layout.AddText(text[start..], font);
         }
-        pango_layout_set_text(layout, text, -1);
+        else layout.AddText(text, font);
+        Fonts.Shape(layout, style.Weight);
         return layout;
     }
 
@@ -104,17 +98,47 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         {
             var word = notes[i].Text;
             var piece = Layout(word, style, true);
-            pango_layout_get_pixel_extents(piece, out _, out var logical);
-            g_object_unref(piece);
-            pango_layout_index_to_pos(joined, offset, out var pos);
-            var x = pos.X / (1024d * Quality);
-            double width = logical.Width / (double)Quality;
-            if (pos.Width < 0) x -= width;
+            double width = Math.Round(piece.MeasuredWidth) / Quality;
+            int index = joined.FindFontRunForCodePointIndex(offset);
+            double x = 0;
+            if (index >= 0)
+            {
+                var run = joined.FontRuns[index];
+                x = run.GetXCoordOfCodePointIndex(offset) / Quality;
+                if (run.Direction == TextDirection.RTL) x -= width;
+            }
             result[i] = (x, width + style.Border);
-            offset += Encoding.UTF8.GetByteCount(word);
+            offset += word.EnumerateRunes().Count();
         }
-        g_object_unref(joined);
         return result;
+    }
+
+    // Work with shaped glyph outlines so that the outer stroke, fill and
+    // fine inner stroke match the order used by the original lyric themes.
+    static SKPath Outline(TextBlock layout, out int height)
+    {
+        // The text box uses rounded ascenders and descenders without line gap.
+        var runs = layout.FontRuns.Where(r => r.Style.LetterSpacing == 0).ToArray();
+        int above = (int)Math.Ceiling(runs.Max(r => (float?)-r.Ascent) ?? 0);
+        height = above + (int)Math.Ceiling(runs.Max(r => (float?)r.Descent) ?? 0);
+        using var builder = new SKPathBuilder();
+        foreach (var run in runs)
+        {
+            if (run.Glyphs.Length == 0) continue;
+            using var font = new SKFont(run.Typeface, run.Style.FontSize)
+            {
+                Embolden = run.Style.FontWeight >= 700 && !run.Typeface.IsBold
+            };
+            var glyphs = MemoryMarshal.AsBytes(run.Glyphs.AsSpan());
+            using var path = font.GetTextPath(glyphs, SKTextEncoding.GlyphId, run.GlyphPositions.AsSpan());
+
+            // Simulated bold can produce overlapping paths, even from a system
+            // fallback font. Merge those before the fine outline is stroked.
+            using var merged = run.Style.FontWeight >= 700 ? path.Simplify() : null;
+            float offset = font.Embolden ? run.Style.FontSize / 48 : 0;
+            builder.AddPath(merged ?? path, offset, above - run.Line.BaseLine - offset);
+        }
+        return builder.Detach();
     }
 
     public Glyph Raster(string text, Style style, bool lyric)
@@ -123,52 +147,57 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         if (cache.TryGetValue(key, out var glyph)) return glyph;
 
         var layout = Layout(text, style, lyric);
-        try
+        using var path = Outline(layout, out int height);
+        double width = Math.Round(layout.MeasuredWidth);
+        float stroke = (float)style.Border * Quality;
+        var ink = path.Bounds;
+        double overhang = Math.Max(0, Math.Max(-ink.Left, ink.Right - width));
+        int pad = 2 + (int)Math.Ceiling(stroke * 1.5) + (int)Math.Ceiling(overhang);
+        int w = (int)Math.Ceiling(width + stroke) + 2 * pad;
+        int h = (int)Math.Ceiling(height + stroke) + 2 * pad;
+        if (w <= 0 || h <= 0 || w > 16384 || (long)w * h > 16_000_000) throw new InvalidDataException("Text too large");
+
+        using var bitmap = new SKBitmap(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var dc = new SKCanvas(bitmap);
+        using var paint = new SKPaint { IsAntialias = true };
+        dc.Clear(SKColors.Transparent);
+        dc.Translate(pad + stroke / 2, pad + stroke / 2);
+
+        void DrawPath(Color color, float line = 0)
         {
-            pango_layout_get_pixel_extents(layout, out var ink, out var logical);
-            double stroke = style.Border * Quality;
-            int pad = 2 + (int)Math.Ceiling(stroke * 1.5) + Math.Max(0, Math.Max(-ink.X, ink.X + ink.Width - logical.Width));
-            int w = logical.Width + (int)Math.Ceiling(stroke) + 2 * pad;
-            int h = logical.Height + (int)Math.Ceiling(stroke) + 2 * pad;
-            if (w <= 0 || h <= 0 || w > 16384 || (long)w * h > 16_000_000) throw new InvalidDataException("Text too large");
-
-            using var surface = new Surface(w, h);
-            var dc = surface.Context;
-            void Paint(Color c) => cairo_set_source_rgba(dc, c.R / 255d, c.G / 255d, c.B / 255d, c.A / 255d);
-            cairo_move_to(dc, pad + stroke / 2, pad + stroke / 2);
-            pango_cairo_layout_path(dc, layout);
-            if (stroke > 0 && style.Stroke.A != 0)
-            {
-                Paint(style.Stroke);
-                cairo_set_line_width(dc, stroke);
-                cairo_stroke_preserve(dc);
-            }
-            Paint(style.Fill);
-            cairo_fill_preserve(dc);
-            if (stroke > 0 && style.Stroke.A != 0)
-            {
-                Paint(style.Stroke);
-                cairo_set_line_join(dc, 1);
-                cairo_set_line_width(dc, Math.Min(stroke, style.Size * Quality * Math.Clamp(.075 * style.Size / 40, .03125, .075)));
-                cairo_stroke_preserve(dc);
-            }
-
-            var texture = surface.Upload(canvas.Renderer);
-            glyph = new(texture, (logical.Width + stroke) / Quality, (logical.Height + stroke) / Quality, (double)pad / Quality);
-            cache.Add(key, glyph);
-            order.Enqueue(key);
-            pixels += w * h;
-            while (pixels > 12_000_000 && cache.Count > 1)
-            {
-                var old = order.Dequeue();
-                var item = cache[old].Image;
-                pixels -= item.Width * item.Height;
-                cache.Remove(old);
-                item.Dispose();
-            }
-            return glyph;
+            paint.Color = new SKColor(color.R, color.G, color.B, color.A);
+            paint.Style = line == 0 ? SKPaintStyle.Fill : SKPaintStyle.Stroke;
+            paint.StrokeWidth = line;
+            dc.DrawPath(path, paint);
         }
-        finally { g_object_unref(layout); }
+
+        bool outline = stroke > 0 && style.Stroke.A != 0;
+        if (outline) DrawPath(style.Stroke, stroke);
+        DrawPath(style.Fill);
+        if (outline)
+        {
+            paint.StrokeJoin = SKStrokeJoin.Round;
+            // Skia synthesizes a slightly lighter bold than the theme expects.
+            // Keep the fill visible, especially inside dense CJK characters.
+            float inner = Math.Min(stroke, style.Size * Quality * Math.Clamp(.075f * style.Size / 40, .03125f, .075f));
+            if (style.Weight >= 700 && layout.FontRuns.Any(r => r.Style.LetterSpacing == 0 && !r.Typeface.IsBold)) inner *= .89f;
+            DrawPath(style.Stroke, inner);
+        }
+
+        var texture = Texture.FromBitmap(canvas.Renderer, bitmap);
+        glyph = new(texture, (width + stroke) / Quality, (height + stroke) / Quality, (double)pad / Quality);
+        cache.Add(key, glyph);
+        order.Enqueue(key);
+        pixels += w * h;
+        while (pixels > 12_000_000 && cache.Count > 1)
+        {
+            var old = order.Dequeue();
+            var item = cache[old].Image;
+            pixels -= item.Width * item.Height;
+            cache.Remove(old);
+            item.Dispose();
+        }
+        return glyph;
     }
 
     public double Label(string name, string text, double x, double y, double maxWidth = 1280,
@@ -190,6 +219,6 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     public void Dispose()
     {
         foreach (var item in cache.Values) item.Image.Dispose();
-        measuring.Dispose();
+        Fonts.Dispose();
     }
 }

@@ -27,7 +27,6 @@ internal static class Frames
         silence.WaitForExit();
         if (silence.ExitCode != 0) throw new IOException("Could not make silent fixture");
 
-        Native.Register();
         SDL_SetMainReady();
         SDL_SetHint("SDL_VIDEODRIVER", "dummy");
         SDL_SetHint("SDL_AUDIODRIVER", "dummy");

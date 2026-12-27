@@ -4,6 +4,9 @@ namespace Karaoke;
 
 internal sealed partial class Desktop
 {
+    // The SDL package does not expose the allocator used for drop events.
+    [DllImport("SDL2")] static extern void SDL_free(nint pointer);
+
     int home, option;
     static readonly string[] HomeItems = ["Perform", "Playlist", "Configure", "Quit"];
     static string On(bool value) => value ? "On" : "Off";
@@ -14,7 +17,7 @@ internal sealed partial class Desktop
         if (e.type == SDL_EventType.SDL_DROPFILE)
         {
             var path = Marshal.PtrToStringUTF8(e.drop.file);
-            Native.SDL_free(e.drop.file);
+            SDL_free(e.drop.file);
             if (path == null) return;
             var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
             settings.Folders = settings.Folders.Append(folder).Distinct().ToArray();
