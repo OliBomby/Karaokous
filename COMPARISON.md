@@ -10,7 +10,7 @@ The C# karaoke app has about **88% fewer application lines** than the full Rust 
 | ![Original browser](docs/ref-browser.png) | ![New browser](docs/new-browser.png) |
 | ![Original home](docs/ref-home.png) | ![New home](docs/new-home.png) |
 
-The Karaokous home and browser images show the updated wordmark at a fixed clock. The original Performous captures use a live clock, so the background tint can differ.
+The earlier Karaokous home and browser captures show the updated wordmark at a fixed clock. The browser has since gained angled covers and a playlist popup. The original Performous captures use a live clock, so the background tint can differ.
 
 The two stage images use the same 1366 × 768 display, default theme, fonts, progressive highlight, silent 18-second chart and blue-gray backing image. Both clocks show 00:04. The samples were taken at the same wall-clock offset after pressing Enter, with no registration or color correction. The actual playback positions can differ by a few frames.
 
@@ -21,11 +21,24 @@ The two stage images use the same 1366 × 768 display, default theme, fonts, pro
 | Full song browser | 5.02 |
 | Full home screen | 18.76 |
 
+### Pre-song menus
+
+| Performous, Rust revision `64cad86d1` | Karaokous |
+| --- | --- |
+| ![Performous duet](docs/ref-duet.jpg) | ![Karaokous duet](docs/new-duet.jpg) |
+| ![Performous group](docs/ref-group.jpg) | ![Karaokous group](docs/new-group.jpg) |
+
+Both applications ran at 1366 × 768 with the default theme, the same silent charts and the same background. Across the original lossless screenshots, the mean absolute difference per RGB channel was **0.95 out of 255** for the duet and **1.19** for the four-part song. The previews above are scaled down. Font rasterization, mask blending and image sampling still differ.
+
+In Karaokous, Start keeps all voices. Selecting a name starts just that singer's part. Unattended songs start after five seconds. Moving the cursor stops that timer.
+
 ### Visual regression results
+
+The current Linux suite has 303 fixed captures. Compared with `4f9163d`, 170 existing images matched exactly. The other 81 changed in the menu text, carousel or browser captions. The suite adds 52 captures across four themes for pre-song menus, pause actions and the browser playlist popup.
 
 The desktop refactor matched **219 of 219** fixed Linux x64 images against both the existing reference hashes and captures from `88d91cf`. All 135 rendering samples and 84 menu captures had zero changed RGB pixels. The menu suite starts the real desktop host for each capture.
 
-The current Configure menu restores the original five sections and their backgrounds. Audio Devices is playback-only. Compared with `c44dd7b`, all 135 fixed rendering samples and the 40 menu captures outside Configure matched exactly. The four themes each have three updated captures for Configure and eight new ones for its submenus. The current suite has 219 captures. The timings and package sizes below describe earlier builds.
+The current Configure menu restores the original five sections and their backgrounds. Audio Devices is playback-only. Compared with `c44dd7b`, all 135 fixed rendering samples and the 40 menu captures outside Configure matched exactly. The four themes each have three updated captures for Configure and eight new ones for its submenus. That version had 219 captures. The timings and package sizes below describe earlier builds.
 
 In the wordmark update, compared with `c5436a1`, only the logo area changed in the 52 navigation captures and five additional menu examples. All 130 other captures matched pixel for pixel.
 

@@ -126,12 +126,67 @@ internal static class MenuFrames
 
         SDL_Keycode[] playlist = [SDLK_DOWN, SDLK_RETURN];
         Capture("queued-browser", SDLK_RETURN);
+        Capture("browser-popup", SDLK_RETURN, SDLK_UP, SDLK_RETURN);
+        Capture("browser-view", SDLK_RETURN, SDLK_UP, SDLK_RETURN, SDLK_DOWN, SDLK_DOWN);
         Capture("queued", playlist);
         Capture("queued-actions", [.. playlist, SDLK_DOWN, SDLK_RIGHT]);
         Capture("queued-options", [.. playlist, SDLK_LEFT]);
         Capture("queued-end", [.. playlist, .. Enumerable.Repeat(SDLK_DOWN, 8)]);
 
+        File.Delete(Path.Combine(Storage.Home, "queue.json"));
+        string chart = Path.Combine(library, "song.txt");
+        string solo = File.ReadAllText(chart);
+        WriteParts(chart, "Mira", "Leo");
+        Capture("duet", SDLK_RETURN, SDLK_RETURN);
+        Capture("duet-track", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
+        Capture("duet-quit", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_DOWN);
+
+        WriteParts(chart, "Mira", "Leo", "Sam", "Bea");
+        Capture("group", SDLK_RETURN, SDLK_RETURN);
+        Capture("group-track", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
+        WriteParts(chart, "Mira", "Leo", "Sam", "Sam", "Bea");
+        Capture("group-odd", SDLK_RETURN, SDLK_RETURN);
+        File.WriteAllText(chart, solo);
+
+        CapturePause(folder, theme, prefix, chart);
         CaptureNotices(folder, theme, prefix);
+    }
+
+    static void WriteParts(string chart, params string[] singers)
+    {
+        var lines = new List<string>
+        {
+            "#TITLE:Acceptance Test", "#ARTIST:Studio", "#BPM:120",
+            "#AUDIO:silence.wav", "#BACKGROUND:back.png"
+        };
+        for (int i = 0; i < singers.Length; i++) lines.Add($"#P{i + 1}:{singers[i]}");
+        for (int i = 0; i < singers.Length; i++)
+        {
+            lines.Add($"P {i + 1}");
+            lines.Add(": 0 16 3 Test");
+        }
+        lines.Add("E");
+        File.WriteAllLines(chart, lines);
+    }
+
+    static void CapturePause(string folder, string theme, string prefix, string chart)
+    {
+        var settings = new Settings { Theme = theme };
+        using var canvas = new Canvas(settings);
+        using var stage = new StageView(canvas, settings, Charts.Read(chart).Song);
+        var menu = new PauseMenu(canSkip: true);
+
+        // A fixed clock keeps the progress bar identical across captures.
+        foreach (string name in new[] { "resume", "restart", "skip", "abort", "quit" })
+        {
+            canvas.Begin();
+            stage.DrawBackground(42);
+            stage.DrawClock(42, 120);
+            menu.Draw(canvas);
+            canvas.Screenshot(Path.Combine(folder, $"{prefix}-pause-{name}.png"));
+            canvas.Present();
+            menu.Move(1);
+        }
     }
 
     static void CaptureNotices(string folder, string theme, string prefix)

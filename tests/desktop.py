@@ -153,7 +153,27 @@ def exercise(home, folder):
 
     duet = next(s for s in songs() if s["Title"] == "Duet")
     api("add", dict(duet, RequestedBy="Guest"))
-    key("Up", "Return", "Return", "Escape")
+    key("Up", "Return")
+    api("remove", {"songId": 0, "entryId": queue()[0]["EntryId"]})
+    key("Return")
+    assert not queue(), "a withdrawn request cannot start from the browser popup"
+
+    api("add", dict(duet, RequestedBy="Guest"))
+    key("Up", "Return", "Down", "Down", "Down", "Return")
+    wait(lambda: not queue(), "Clear playlist from the browser popup")
+
+    api("add", dict(duet, RequestedBy="Guest"))
+    key("Up", "Return", "Return")
+    sleep(.8)
+    start_menu = pixels()
+    sleep(.35)
+    assert pixels() == start_menu, "pre-song menu holds the first video frame"
+    key("Down", "Right")
+    assert pixels() != start_menu, "selected duet part should change"
+    key("Down")
+    sleep(5.2)
+    assert len(queue()) == 1, "a highlighted Quit must never auto-start a song"
+    key("Return")
     assert len(queue()) == 1, "cancelled part selection lost the request"
     # The guest can withdraw a request while the host is choosing parts.
     key("Return")
@@ -197,7 +217,8 @@ def capture_menus(library, target):
         ("home", []),
         ("options", ["Down", "Down", "Return"]),
         ("library", ["Escape", "Up", "Up", "Return"]),
-        ("queue", ["Insert", "Up", "Return"]),
+        ("browser-popup", ["Insert", "Up", "Return"]),
+        ("queue", ["Down", "Down", "Return"]),
     ]
     for theme in ("default", "dark-green", "performous+ (Black)", "performous+ (Colors)"):
         prefix = theme.removeprefix("performous+ (").rstrip(")").lower()
