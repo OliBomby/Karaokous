@@ -84,12 +84,12 @@ Use Command for Ctrl on macOS. The selected display is zero-based on the command
 
 ## Guest requests
 
-The default desktop server listens at [localhost on port 8002](http://127.0.0.1:8002). If that port is in use the desktop tries 8003. Set **Phone access** to **Local network** to display a QR code. Guests enter a name, search, add songs and manage the queue. Anyone who can reach the server can change the queue. Use a trusted network.
+The default desktop server listens at [localhost on port 8000](http://127.0.0.1:8000). If that port is in use the desktop tries 8001. Set **Phone access** to **Local network** to display a QR code. Guests enter a name, search, add songs and manage the queue. Anyone who can reach the server can change the queue. Use a trusted network.
 
 ```sh
-./Karaokous --lan --port 8002 "$HOME/Songs"
+./Karaokous --lan --port 8000 "$HOME/Songs"
 ./Karaokous --local --url https://karaokous.example.org "$HOME/Songs"
-./Karaokous --server-only --port 8002 "$HOME/Songs"
+./Karaokous --server-only --port 8000 "$HOME/Songs"
 ```
 
 The event URL changes the QR code and displayed address only. The operator provides any reverse proxy. Use `--port 0` to disable the desktop server. Server-only mode runs a separate headless queue and uses an ephemeral port for zero. Use different profiles for simultaneous instances.
@@ -122,7 +122,7 @@ To bring your own trusted ONNX Runtime and adjacent providers, set `ORT_DYLIB_PA
 
 ## Themes and profiles
 
-The default profile is the platform application data directory under `Karaokous`, usually `~/.config/Karaokous` on Linux. Override it with `KARAOKOUS_HOME`. Settings, library cache, loudness, queue, favorites, play counts and timing corrections are JSON. Karaokous starts with a fresh profile and leaves Performous and the earlier C# player’s `Karaoke` profile untouched. If you copy an older `settings.json`, remove the `Port` field to use the new default.
+The default profile is the platform application data directory under `Karaokous`, usually `~/.config/Karaokous` on Linux. Override it with `KARAOKOUS_HOME`. Settings, library cache, loudness, queue, favorites, play counts and timing corrections are JSON. Karaokous starts with a fresh profile and leaves Performous and the earlier C# player’s `Karaoke` profile untouched. A saved `Port` in `settings.json` overrides the default. Remove that field to return to port 8000.
 
 Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts, backgrounds or `www` files you want to change. Missing files fall back to the installed theme and then the default assets. For example, copy `data/themes/default/sing_lyricshighlight.svg`, change the text fill and run with `--theme MyTheme`. Text uses the first styled SVG text element. Preserve its inline font, fill, stroke and opacity attributes. Custom artwork should specify intrinsic dimensions. `KARAOKOUS_DATA` selects another installed data directory.
 
@@ -144,7 +144,7 @@ dotnet format whitespace Karaokous.slnx --verify-no-changes
 python3 tests/desktop.py src/bin/Release/net11.0/Karaokous
 ```
 
-The desktop test runs under a private Xvfb display and requires Python with Pillow, Xvfb, xauth, setxkbmap and xdotool. It creates silent media, drives the actual player and checks state on disk and over HTTP. For the phone test, install Playwright locally, run the server with an empty temporary profile and the fixture directory, then run `node tests/phone.mjs http://127.0.0.1:8002`. Set `CHROMIUM` to use an existing Chromium executable.
+The desktop test runs under a private Xvfb display and requires Python with Pillow, Xvfb, xauth, setxkbmap and xdotool. It creates silent media, drives the actual player and checks state on disk and over HTTP. For the phone test, install Playwright locally, run the server with an empty temporary profile and the fixture directory, then run `node tests/phone.mjs http://127.0.0.1:8000`. Set `CHROMIUM` to use an existing Chromium executable.
 
 ### Visual regression checks
 

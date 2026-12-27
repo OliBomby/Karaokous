@@ -27,7 +27,7 @@ try
         Frames.Capture(Path.GetFullPath(output), temp.FullName);
         return;
     }
-    Check(new Settings().Port == 8002, "Karaokous has its own guest server port");
+    Check(new Settings().Port == 8000, "The guest server defaults to port 8000");
     CheckHomeMenu();
     CheckGraphics();
     CheckExport();

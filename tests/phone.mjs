@@ -17,7 +17,7 @@ try {
 
     // Even when a host reuses a Performous URL, the two names stay separate.
     await page.addInitScript(() => localStorage.setItem("performous.requesterName", "Other guest"));
-    await page.goto(process.argv[2] ?? "http://127.0.0.1:8002", { waitUntil: "networkidle" });
+    await page.goto(process.argv[2] ?? "http://127.0.0.1:8000", { waitUntil: "networkidle" });
     assert.equal(await page.title(), "Karaokous");
     assert.equal(await page.inputValue("#requester-name"), "");
     await page.fill("#requester-name", "Guest");
