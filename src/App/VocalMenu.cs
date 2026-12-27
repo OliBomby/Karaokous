@@ -23,18 +23,18 @@ internal sealed class VocalMenu(SongSelection selection)
             : $"{part.Name} (P{i + 1})").ToArray();
     }
 
-    public Result HandleKey(SDL_Keycode key, double height)
+    public Result HandleKey(Key key, double height)
     {
         switch (key)
         {
-            case SDLK_ESCAPE: return Result.Cancel;
-            case SDLK_RETURN when cursor == Quit: return Result.Cancel;
-            case SDLK_RETURN:
+            case Key.Escape: return Result.Cancel;
+            case Key.Enter when cursor == Quit: return Result.Cancel;
+            case Key.Enter:
                 if (cursor != 0) selection.PartIndex = Duet ? duetPart : cursor - 1;
                 return Result.Start;
 
-            case SDLK_LEFT or SDLK_RIGHT:
-                int direction = key == SDLK_LEFT ? -1 : 1;
+            case Key.Left or Key.Right:
+                int direction = key == Key.Left ? -1 : 1;
                 if (Duet)
                 {
                     if (cursor == 1) duetPart = (duetPart + direction + names.Length) % names.Length;
@@ -43,9 +43,9 @@ internal sealed class VocalMenu(SongSelection selection)
                 else cursor = Math.Clamp(cursor + direction, 0, Quit);
                 break;
 
-            case SDLK_UP or SDLK_DOWN:
+            case Key.Up or Key.Down:
                 int columns = VoiceGrid.Fit(names.Length, height).Columns;
-                if (key == SDLK_DOWN)
+                if (key == Key.Down)
                     cursor = cursor == 0 ? 1 : Math.Min(Quit, cursor + columns);
                 else
                     cursor = cursor == Quit ? Quit - 1 : Math.Max(0, cursor - columns);

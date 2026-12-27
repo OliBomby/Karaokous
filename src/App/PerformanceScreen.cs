@@ -31,28 +31,28 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
     public Result Update() => playback.Update() ? Result.Next : Result.Stay;
     public void Finish() => playback.Finish();
 
-    public Result HandleKey(SDL_Keycode key, bool ctrl, bool shift)
+    public Result HandleKey(Key key, bool ctrl, bool shift)
     {
         if (pause != null) return PauseKey(key, pause);
 
         var live = playback.Live;
         switch (key)
         {
-            case SDLK_ESCAPE:
+            case Key.Escape:
                 if (live.Position < 1) return Result.Browse;
                 TogglePause();
                 break;
 
-            case SDLK_RETURN:
+            case Key.Enter:
                 if (!live.SkipBreak()) return Result.Next;
                 break;
 
-            case SDLK_F5 or SDLK_F6 or SDLK_F7:
+            case Key.F5 or Key.F6 or Key.F7:
                 int step = shift ? 100 : 10;
                 int? change = key switch
                 {
-                    SDLK_F5 => -step,
-                    SDLK_F6 => step,
+                    Key.F5 => -step,
+                    Key.F6 => step,
                     _ => null // F7 resets the song's timing correction.
                 };
                 live.AdjustGap(change);
@@ -73,14 +73,14 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
         playback.Live.Audio.Pause(pause != null);
     }
 
-    Result PauseKey(SDL_Keycode key, PauseMenu menu)
+    Result PauseKey(Key key, PauseMenu menu)
     {
         switch (key)
         {
-            case SDLK_UP: menu.Move(-1); break;
-            case SDLK_DOWN: menu.Move(1); break;
-            case SDLK_ESCAPE: TogglePause(); break;
-            case SDLK_RETURN: return Activate(menu.Selected);
+            case Key.Up: menu.Move(-1); break;
+            case Key.Down: menu.Move(1); break;
+            case Key.Escape: TogglePause(); break;
+            case Key.Enter: return Activate(menu.Selected);
         }
         return Result.Stay;
     }
@@ -108,47 +108,47 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
 
     static string On(bool value) => value ? "On" : "Off";
 
-    void StageShortcut(Stage live, SDL_Keycode key, bool shift)
+    void StageShortcut(Stage live, Key key, bool shift)
     {
         var audio = live.Audio;
         switch (key)
         {
-            case SDLK_b when shift: jobs.Separate(live.Song); break;
-            case SDLK_b: notifications.Flash(audio.CycleMix()); break;
-            case SDLK_c:
+            case Key.B when shift: jobs.Separate(live.Song); break;
+            case Key.B: notifications.Flash(audio.CycleMix()); break;
+            case Key.C:
                 settings.Suppress = !settings.Suppress;
                 notifications.Flash($"Center suppression {On(settings.Suppress)}");
                 break;
-            case SDLK_v:
+            case Key.V:
                 settings.MutedVocals = !settings.MutedVocals;
                 notifications.Flash($"Vocal track muted {On(settings.MutedVocals)}");
                 break;
-            case SDLK_s:
+            case Key.S:
                 audio.Guide = !audio.Guide;
                 notifications.Flash($"Guide {On(audio.Guide)}");
                 break;
 
-            case SDLK_h:
+            case Key.H:
                 settings.Progressive = !settings.Progressive;
                 notifications.Flash(settings.Progressive ? "Asian mode" : "Western mode");
                 break;
-            case SDLK_l:
+            case Key.L:
                 settings.Shadow = !settings.Shadow;
                 notifications.Flash($"Lyric shadow {On(settings.Shadow)}");
                 break;
-            case SDLK_k:
+            case Key.K:
                 settings.Centered = !settings.Centered;
                 notifications.Flash(settings.Centered ? "Centered lyrics" : "Normal lyrics");
                 break;
 
-            case SDLK_COMMA or SDLK_PERIOD:
-                settings.VideoDelayMs += key == SDLK_COMMA ? -10 : 10;
+            case Key.OemComma or Key.OemPeriod:
+                settings.VideoDelayMs += key == Key.OemComma ? -10 : 10;
                 notifications.Flash($"Video delay {settings.VideoDelayMs} ms");
                 break;
-            case SDLK_LEFT: live.Jump(-1); break;
-            case SDLK_RIGHT: live.Jump(1); break;
-            case SDLK_HOME: live.Seek(0); break;
-            case SDLK_r:
+            case Key.Left: live.Jump(-1); break;
+            case Key.Right: live.Jump(1); break;
+            case Key.Home: live.Seek(0); break;
+            case Key.R:
                 playback.Restart(reload: true, keepPosition: shift);
                 notifications.Clear();
                 break;

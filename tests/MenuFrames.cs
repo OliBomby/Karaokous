@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Karaokous;
 using SkiaSharp;
 using static SDL2.SDL;
-using static SDL2.SDL.SDL_Keycode;
+using Avalonia.Input;
 
 // Drive the same key handlers and screenshot command as a real user.
 // All input is queued before the first frame so the tint always starts at zero.
@@ -53,7 +53,7 @@ internal static class MenuFrames
     static void CaptureTheme(string folder, string library, string theme)
     {
         string prefix = theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();
-        void Capture(string name, params SDL_Keycode[] keys)
+        void Capture(string name, params Key[] keys)
         {
             var settings = new Settings
             {
@@ -73,10 +73,11 @@ internal static class MenuFrames
                     throw new InvalidDataException("Missing menu fixture");
 
                 var desktop = host.Services.GetRequiredService<Desktop>();
-                foreach (var key in keys) Press(key);
-                Press(SDLK_PRINTSCREEN);
-                Push(new SDL_Event { type = SDL_EventType.SDL_QUIT });
-                desktop.Run(openBrowser: false, play: null);
+                desktop.Open(openBrowser: false, play: null);
+                desktop.Update();
+                foreach (var key in keys) desktop.KeyDown(key, KeyModifiers.None, 768);
+                desktop.KeyDown(Key.PrintScreen, KeyModifiers.None, 768);
+                desktop.Draw(Canvas.Width, 768);
             }
             finally { host.StopAsync().GetAwaiter().GetResult(); }
 
@@ -85,37 +86,37 @@ internal static class MenuFrames
         }
 
         Capture("home");
-        Capture("playlist", SDLK_DOWN);
-        Capture("config", SDLK_DOWN, SDLK_DOWN);
-        Capture("quit", SDLK_UP);
-        Capture("wrap", SDLK_UP, SDLK_DOWN);
+        Capture("playlist", Key.Down);
+        Capture("config", Key.Down, Key.Down);
+        Capture("quit", Key.Up);
+        Capture("wrap", Key.Up, Key.Down);
 
-        SDL_Keycode[] configure = [SDLK_DOWN, SDLK_DOWN, SDLK_RETURN];
-        SDL_Keycode[] game = [.. configure, SDLK_RETURN];
-        SDL_Keycode[] audio = [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN];
+        Key[] configure = [Key.Down, Key.Down, Key.Enter];
+        Key[] game = [.. configure, Key.Enter];
+        Key[] audio = [.. configure, Key.Down, Key.Down, Key.Down, Key.Enter];
         Capture("options", configure);
-        Capture("last-option", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN]);
+        Capture("last-option", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down]);
         Capture("game", game);
-        Capture("game-highlight", [.. game, SDLK_DOWN]);
-        Capture("game-last", [.. game, .. Enumerable.Repeat(SDLK_DOWN, 8)]);
-        Capture("graphic", [.. configure, SDLK_DOWN, SDLK_RETURN]);
-        Capture("devices", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN]);
+        Capture("game-highlight", [.. game, Key.Down]);
+        Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 8)]);
+        Capture("graphic", [.. configure, Key.Down, Key.Enter]);
+        Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
         Capture("audio", audio);
-        Capture("audio-last", [.. audio, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN]);
-        Capture("paths", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN]);
+        Capture("audio-last", [.. audio, Key.Down, Key.Down, Key.Down]);
+        Capture("paths", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down, Key.Enter]);
 
         // The real playlist picks a random background on entry. Supply just
         // one image in this temporary profile so every capture is repeatable.
         string art = Directory.CreateDirectory(Path.Combine(Storage.Home, "themes", theme, "backgrounds")).FullName;
         File.Copy(Assets.Find(theme, "backgrounds/blue_band.svg")!, Path.Combine(art, "blue_band.svg"));
         File.Delete(Path.Combine(Storage.Home, "queue.json"));
-        Capture("queue", SDLK_DOWN, SDLK_RETURN);
+        Capture("queue", Key.Down, Key.Enter);
 
-        Capture("browser", SDLK_RETURN);
-        Capture("sort", SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
-        Capture("filter", SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT, SDLK_DOWN, SDLK_RIGHT);
-        Capture("details", SDLK_RETURN, SDLK_UP, SDLK_UP);
-        Capture("request", SDLK_RETURN, SDLK_UP);
+        Capture("browser", Key.Enter);
+        Capture("sort", Key.Enter, Key.Down, Key.Right);
+        Capture("filter", Key.Enter, Key.Down, Key.Right, Key.Down, Key.Right);
+        Capture("details", Key.Enter, Key.Up, Key.Up);
+        Capture("request", Key.Enter, Key.Up);
 
         // These are separate requests for the same recording. Persist them
         // once and let each new host restore the list on startup.
@@ -124,28 +125,28 @@ internal static class MenuFrames
         foreach (string singer in new[] { "Jo", "Lena", "Sam", "Mia", "Max", "Ari", "Rin", "Leo" })
             queue.Add(song, 200, singer);
 
-        SDL_Keycode[] playlist = [SDLK_DOWN, SDLK_RETURN];
-        Capture("queued-browser", SDLK_RETURN);
-        Capture("browser-popup", SDLK_RETURN, SDLK_UP, SDLK_RETURN);
-        Capture("browser-view", SDLK_RETURN, SDLK_UP, SDLK_RETURN, SDLK_DOWN, SDLK_DOWN);
+        Key[] playlist = [Key.Down, Key.Enter];
+        Capture("queued-browser", Key.Enter);
+        Capture("browser-popup", Key.Enter, Key.Up, Key.Enter);
+        Capture("browser-view", Key.Enter, Key.Up, Key.Enter, Key.Down, Key.Down);
         Capture("queued", playlist);
-        Capture("queued-actions", [.. playlist, SDLK_DOWN, SDLK_RIGHT]);
-        Capture("queued-options", [.. playlist, SDLK_LEFT]);
-        Capture("queued-end", [.. playlist, .. Enumerable.Repeat(SDLK_DOWN, 8)]);
+        Capture("queued-actions", [.. playlist, Key.Down, Key.Right]);
+        Capture("queued-options", [.. playlist, Key.Left]);
+        Capture("queued-end", [.. playlist, .. Enumerable.Repeat(Key.Down, 8)]);
 
         File.Delete(Path.Combine(Storage.Home, "queue.json"));
         string chart = Path.Combine(library, "song.txt");
         string solo = File.ReadAllText(chart);
         WriteParts(chart, "Mira", "Leo");
-        Capture("duet", SDLK_RETURN, SDLK_RETURN);
-        Capture("duet-track", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
-        Capture("duet-quit", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_DOWN);
+        Capture("duet", Key.Enter, Key.Enter);
+        Capture("duet-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
+        Capture("duet-quit", Key.Enter, Key.Enter, Key.Down, Key.Down);
 
         WriteParts(chart, "Mira", "Leo", "Sam", "Bea");
-        Capture("group", SDLK_RETURN, SDLK_RETURN);
-        Capture("group-track", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
+        Capture("group", Key.Enter, Key.Enter);
+        Capture("group-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
         WriteParts(chart, "Mira", "Leo", "Sam", "Sam", "Bea");
-        Capture("group-odd", SDLK_RETURN, SDLK_RETURN);
+        Capture("group-odd", Key.Enter, Key.Enter);
         File.WriteAllText(chart, solo);
 
         CapturePause(folder, theme, prefix, chart);
@@ -209,17 +210,5 @@ internal static class MenuFrames
         Draw("guest-qr", lan, home: true);
         Draw("guest-settings", lan, home: false);
         Draw("guest-local", local, home: true);
-    }
-
-    static void Press(SDL_Keycode key)
-    {
-        var input = new SDL_Event { type = SDL_EventType.SDL_KEYDOWN };
-        input.key.keysym.sym = key;
-        Push(input);
-    }
-
-    static void Push(SDL_Event input)
-    {
-        if (SDL_PushEvent(ref input) != 1) throw new IOException(SDL_GetError());
     }
 }

@@ -18,13 +18,13 @@ internal sealed class AudioDevices
         if (selected < 0) selected = Default;
     }
 
-    public void HandleKey(SDL_Keycode key, bool ctrl)
+    public void HandleKey(Key key, bool ctrl)
     {
         switch (key)
         {
-            case SDLK_LEFT or SDLK_UP: selected = selected == 0 ? Default : selected - 1; break;
-            case SDLK_RIGHT or SDLK_DOWN: selected = selected == Default ? 0 : selected + 1; break;
-            case SDLK_r when ctrl: selected = Default; break;
+            case Key.Left or Key.Up: selected = selected == 0 ? Default : selected - 1; break;
+            case Key.Right or Key.Down: selected = selected == Default ? 0 : selected + 1; break;
+            case Key.R when ctrl: selected = Default; break;
         }
     }
 

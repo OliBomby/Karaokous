@@ -2,62 +2,15 @@ using SkiaSharp;
 
 namespace Karaokous;
 
-internal sealed class Texture : IDisposable
-{
-    public nint Handle { get; }
-    public int Width { get; }
-    public int Height { get; }
-    public double Aspect => (double)Width / Height;
-
-    public Texture(nint renderer, int width, int height)
-    {
-        (Width, Height) = (width, height);
-        Handle = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, 1, width, height);
-        if (Handle == 0) throw new IOException(SDL_GetError());
-        SDL_SetTextureBlendMode(Handle, SDL_BlendMode.SDL_BLENDMODE_BLEND);
-    }
-
-    public unsafe void Update(byte[] pixels)
-    {
-        if (pixels.Length != Width * Height * 4) throw new ArgumentException("Unexpected pixel count");
-        fixed (byte* p = pixels) Upload((nint)p);
-    }
-
-    void Upload(nint pixels) => SDL_UpdateTexture(Handle, 0, pixels, Width * 4);
-
-    // SDL blends straight alpha. Skia draws into a premultiplied surface.
-    public static Texture FromBitmap(nint renderer, SKBitmap bitmap, bool overlay = false)
-    {
-        if (bitmap.AlphaType == SKAlphaType.Premul)
-        {
-            var data = bitmap.GetPixelSpan();
-            for (int i = 0; i < data.Length; i += 4)
-            {
-                int alpha = data[i + 3];
-                if (alpha is 0 or 255) continue;
-                // The original black masks were authored for linear-light blending.
-                if (overlay) data[i + 3] = (byte)(255 * (1 - Math.Sqrt(1 - alpha / 255d)));
-                for (int j = i; j < i + 3; j++) data[j] = (byte)Math.Min(255, data[j] * 255 / alpha);
-            }
-        }
-
-        var result = new Texture(renderer, bitmap.Width, bitmap.Height);
-        result.Upload(bitmap.GetPixels());
-        return result;
-    }
-
-    public void Dispose() => SDL_DestroyTexture(Handle);
-}
-
 // Screen coordinates are measured in units of 1/1366 of the window width.
 // Vertical margins follow the actual window aspect just like the SVG themes.
 internal sealed class Canvas : IDisposable
 {
     readonly Dictionary<string, Texture?> images = [];
     readonly Queue<string> imageOrder = [];
-    readonly nint window;
+    public FrameBuffer Frame { get; } = new();
     MenuBackground? menu;
-    public nint Renderer { get; }
+    public nint Renderer => Frame.Renderer;
     public double Scale { get; private set; }
     public double Height { get; private set; }
     public const int Width = 1366;
@@ -67,41 +20,25 @@ internal sealed class Canvas : IDisposable
     public Canvas(Settings settings)
     {
         Theme = settings.Theme;
-        int display = Math.Clamp(settings.Monitor, 0, Math.Max(0, SDL_GetNumVideoDisplays() - 1));
-        var center = SDL_WINDOWPOS_CENTERED | display;
-        window = SDL_CreateWindow("Karaokous", center, center, Width, 768,
-            SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_ALLOW_HIGHDPI);
-        if (window == 0) throw new IOException(SDL_GetError());
-        SDL_SetHint("SDL_RENDER_SCALE_QUALITY", "linear");
-        Renderer = SDL_CreateRenderer(window, -1, 0);
-        if (Renderer == 0) throw new IOException(SDL_GetError());
-        SDL_SetRenderDrawBlendMode(Renderer, SDL_BlendMode.SDL_BLENDMODE_BLEND);
-        Fullscreen(settings.Fullscreen);
         Text = new(this);
     }
 
-    public void Fullscreen(bool enabled) =>
-        SDL_SetWindowFullscreen(window, enabled ? (uint)SDL_WindowFlags.SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-
-    // Input can arrive before the first frame or immediately after a resize.
-    // Always use the current output dimensions for both input and rendering.
-    public (double Scale, double Height) Measure()
+    public void Resize(int width, int height)
     {
-        SDL_GetRendererOutputSize(Renderer, out int w, out int h);
-        double scale = Math.Max(1, w) / (double)Width;
-        return (scale, h / scale);
+        Frame.Resize(width, height);
+        Scale = width / (double)Width;
+        Height = height / Scale;
     }
 
     public void Begin()
     {
-        (Scale, Height) = Measure();
+        if (Frame.Width == 0) Resize(Width, 768);
         SDL_SetRenderDrawColor(Renderer, 0, 0, 0, 255);
         SDL_RenderClear(Renderer);
     }
 
     public void Present()
     {
-        SDL_RenderPresent(Renderer);
         // Never retire a texture until every draw in this frame has finished.
         while (imageOrder.Count > 24)
             if (images.Remove(imageOrder.Dequeue(), out var old)) old?.Dispose();
@@ -118,11 +55,8 @@ internal sealed class Canvas : IDisposable
 
     public void Screenshot(string path)
     {
-        SDL_GetRendererOutputSize(Renderer, out int w, out int h);
-        using var buffer = new SKBitmap(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque);
-        var rect = new SDL_Rect { w = w, h = h };
-        if (SDL_RenderReadPixels(Renderer, ref rect, SDL_PIXELFORMAT_ARGB8888,
-                buffer.GetPixels(), buffer.RowBytes) < 0) throw new IOException(SDL_GetError());
+        using var buffer = new SKBitmap(Frame.Width, Frame.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        Frame.CopyTo(buffer.GetPixels(), buffer.RowBytes);
         using var file = File.Create(path);
         if (!buffer.Encode(file, SKEncodedImageFormat.Png, 100)) throw new IOException(path);
     }
@@ -232,7 +166,6 @@ internal sealed class Canvas : IDisposable
     {
         Text.Dispose();
         ClearImages();
-        SDL_DestroyRenderer(Renderer);
-        SDL_DestroyWindow(window);
+        Frame.Dispose();
     }
 }

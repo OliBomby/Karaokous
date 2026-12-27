@@ -24,28 +24,28 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
         return true;
     }
 
-    public void HandleKey(SDL_Keycode key, bool ctrl)
+    public void HandleKey(Key key, bool ctrl)
     {
         if (option is int index)
         {
             var item = Current.Options[index];
             switch (key)
             {
-                case SDLK_UP: option = Math.Max(0, index - 1); break;
-                case SDLK_DOWN: option = Math.Min(Current.Options.Length - 1, index + 1); break;
-                case SDLK_LEFT: item.Step(-1); break;
-                case SDLK_RIGHT or SDLK_RETURN: item.Step(1); break;
-                case SDLK_r when ctrl: item.Reset(); break;
+                case Key.Up: option = Math.Max(0, index - 1); break;
+                case Key.Down: option = Math.Min(Current.Options.Length - 1, index + 1); break;
+                case Key.Left: item.Step(-1); break;
+                case Key.Right or Key.Enter: item.Step(1); break;
+                case Key.R when ctrl: item.Reset(); break;
             }
             return;
         }
 
         switch (key)
         {
-            case SDLK_LEFT or SDLK_UP: section = Math.Max(0, section - 1); break;
-            case SDLK_RIGHT or SDLK_DOWN: section = Math.Min(sections.Length - 1, section + 1); break;
-            case SDLK_RETURN when Current.Open != null: Current.Open(); break;
-            case SDLK_RETURN:
+            case Key.Left or Key.Up: section = Math.Max(0, section - 1); break;
+            case Key.Right or Key.Down: section = Math.Min(sections.Length - 1, section + 1); break;
+            case Key.Enter when Current.Open != null: Current.Open(); break;
+            case Key.Enter:
                 option = 0;
                 ChangePage();
                 break;

@@ -40,7 +40,7 @@ internal sealed class PlaylistMenu(Playlist queue)
         popup?.Draw(canvas, fullPage: rows.Length + 1 >= PlaylistView.VisibleRows);
     }
 
-    public Result HandleKey(SDL_Keycode key, bool ctrl)
+    public Result HandleKey(Key key, bool ctrl)
     {
         var rows = Rows();
         if (popup != null) return PopupKey(popup, key, rows);
@@ -48,22 +48,22 @@ internal sealed class PlaylistMenu(Playlist queue)
 
         switch (key)
         {
-            case SDLK_ESCAPE: return new(Browse: true);
-            case SDLK_RETURN when entry != null: return new(Play: entry);
-            case SDLK_LEFT:
+            case Key.Escape: return new(Browse: true);
+            case Key.Enter when entry != null: return new(Play: entry);
+            case Key.Left:
                 popup = PlaylistPopup.Options();
                 break;
-            case SDLK_RETURN or SDLK_RIGHT or SDLK_SPACE:
+            case Key.Enter or Key.Right or Key.Space:
                 popup = entry == null ? PlaylistPopup.Options() : PlaylistPopup.Song(entry.Id, Index, rows.Length);
                 break;
-            case SDLK_s when ctrl:
+            case Key.S when ctrl:
                 queue.Shuffle();
                 break;
-            case SDLK_DELETE when entry != null:
+            case Key.Delete when entry != null:
                 queue.Edit(Index, entry.Id);
                 break;
-            case SDLK_UP or SDLK_DOWN:
-                int direction = key == SDLK_UP ? -1 : 1;
+            case Key.Up or Key.Down:
+                int direction = key == Key.Up ? -1 : 1;
                 if (ctrl)
                 {
                     if (entry != null) queue.Edit(Index, entry.Id, Index + direction);
@@ -78,16 +78,16 @@ internal sealed class PlaylistMenu(Playlist queue)
         return default;
     }
 
-    Result PopupKey(PlaylistPopup menu, SDL_Keycode key, Upcoming[] rows)
+    Result PopupKey(PlaylistPopup menu, Key key, Upcoming[] rows)
     {
-        if (key is not (SDLK_RETURN or SDLK_ESCAPE))
+        if (key is not (Key.Enter or Key.Escape))
         {
             menu.Move(key);
             return default;
         }
 
         popup = null;
-        if (key == SDLK_ESCAPE) return default;
+        if (key == Key.Escape) return default;
 
         // A popup belongs to the original request, even if a guest has
         // moved or removed it while the operator was reading the choices.

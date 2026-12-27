@@ -27,7 +27,7 @@ internal static class DesktopHost
 
         // These live for one desktop run. The browser and performance
         // screens own the much shorter lifetimes of previews and songs.
-        services.AddSingleton<DesktopWindow>();
+        services.AddSingleton<Display>();
         services.AddSingleton<SettingsScreen>();
         services.AddSingleton<SongBrowser>();
         services.AddSingleton<BrowserPlayback>();
@@ -36,6 +36,7 @@ internal static class DesktopHost
         services.AddSingleton<PerformanceScreen>();
         services.AddSingleton<Navigation>();
         services.AddSingleton<Desktop>();
+        services.AddSingleton<MainWindow>();
 
         return builder.Build();
     }

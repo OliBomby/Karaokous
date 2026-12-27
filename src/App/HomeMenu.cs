@@ -16,14 +16,14 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
 
     int selected;
 
-    public void HandleKey(SDL_Keycode key)
+    public void HandleKey(Key key)
     {
         switch (key)
         {
-            case SDLK_UP: selected = (selected + items.Length - 1) % items.Length; break;
-            case SDLK_DOWN: selected = (selected + 1) % items.Length; break;
-            case SDLK_RETURN: items[selected].Activate(); break;
-            case SDLK_ESCAPE: quit(); break;
+            case Key.Up: selected = (selected + items.Length - 1) % items.Length; break;
+            case Key.Down: selected = (selected + 1) % items.Length; break;
+            case Key.Enter: items[selected].Activate(); break;
+            case Key.Escape: quit(); break;
         }
     }
 

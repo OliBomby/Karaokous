@@ -2,7 +2,7 @@ using static Karaokous.ConfigurationMenu;
 
 namespace Karaokous;
 
-internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Playlist queue,
+internal sealed class SettingsScreen(Settings settings, Display display, Playlist queue,
     GuestServer guests, BackgroundJobs jobs)
 {
     enum Page { Closed, Options, Devices, Folders }
@@ -32,14 +32,14 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
         }
     }
 
-    public void HandleKey(SDL_Keycode key, bool ctrl)
+    public void HandleKey(Key key, bool ctrl)
     {
-        bool save = ctrl && key == SDLK_s;
+        bool save = ctrl && key == Key.S;
         switch (page)
         {
             case Page.Devices:
-                if (key == SDLK_ESCAPE) page = Page.Options;
-                else if (key == SDLK_RETURN || save)
+                if (key == Key.Escape) page = Page.Options;
+                else if (key == Key.Enter || save)
                 {
                     settings.Output = devices.Output;
                     settings.Save();
@@ -49,7 +49,7 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
                 break;
 
             case Page.Folders:
-                if (key == SDLK_ESCAPE)
+                if (key == Key.Escape)
                 {
                     page = Page.Options;
                     settings.Save();
@@ -60,13 +60,13 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
                 break;
 
             case Page.Options:
-                if (key == SDLK_ESCAPE)
+                if (key == Key.Escape)
                 {
                     if (!Menu.Back()) page = Page.Closed;
                 }
                 else Menu.HandleKey(key, ctrl);
 
-                if (key == SDLK_ESCAPE || save)
+                if (key == Key.Escape || save)
                 {
                     settings.Save();
                     queue.Reconsider();
@@ -113,7 +113,7 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
             s => s.Autoplay, value => settings.Autoplay = value),
 
         new("Theme", "Name of the theme to use.",
-            () => settings.Theme, CycleTheme, () => SetTheme(Defaults.Theme)),
+            () => settings.Theme, CycleTheme, () => display.SetTheme(Defaults.Theme)),
 
         new("Confirm songs ahead (minutes)", "Keep upcoming positions fixed. Choose 0 for a flexible queue or Always for submission order.",
             () => settings.Horizon == 61 ? "Always" : $"{settings.Horizon} min",
@@ -132,10 +132,10 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
     Option[] GraphicOptions() =>
     [
         Toggle("Fullscreen mode", "Switch between fullscreen and windowed mode.",
-            s => s.Fullscreen, window.SetFullscreen),
+            s => s.Fullscreen, display.SetFullscreen),
 
         new("Display", "Choose which display to use for karaoke.",
-            () => (settings.Monitor + 1).ToString(), CycleDisplay, () => SetDisplay(Defaults.Monitor)),
+            () => (settings.Monitor + 1).ToString(), CycleDisplay, () => display.SetMonitor(Defaults.Monitor)),
 
         Toggle("Video playback", "Play background videos when available.",
             s => s.Video, value => settings.Video = value),
@@ -175,15 +175,8 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
 
     void CycleDisplay(int direction)
     {
-        int count = Math.Max(1, SDL_GetNumVideoDisplays());
-        SetDisplay((settings.Monitor + count + direction) % count);
-    }
-
-    void SetDisplay(int monitor)
-    {
-        if (settings.Monitor == monitor) return;
-        settings.Monitor = monitor;
-        window.Reopen();
+        int count = Math.Max(1, display.MonitorCount);
+        display.SetMonitor((settings.Monitor + count + direction) % count);
     }
 
     void CycleAccess(int direction)
@@ -197,13 +190,6 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
     {
         var themes = Assets.Themes();
         int index = Array.IndexOf(themes, settings.Theme);
-        SetTheme(themes[(index + direction + themes.Length) % themes.Length]);
-    }
-
-    void SetTheme(string theme)
-    {
-        if (settings.Theme == theme) return;
-        settings.Theme = theme;
-        window.Reopen();
+        display.SetTheme(themes[(index + direction + themes.Length) % themes.Length]);
     }
 }

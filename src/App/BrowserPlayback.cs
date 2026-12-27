@@ -5,7 +5,7 @@ namespace Karaokous;
 
 // Previews and jukebox tracks share one player. Neither takes a turn in
 // the playlist. The desktop host disposes this player before the window.
-internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, DesktopWindow window) : IDisposable
+internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Display display) : IDisposable
 {
     const double RefreshDelay = .35;
     const double SelectionDelay = .30;
@@ -67,7 +67,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, De
         if (!Jukebox)
             start = song.Preview > 0 ? song.Preview : Math.Min(30, Media.Duration(song) / 3);
 
-        player = new Stage(window.Canvas, settings, song, null, [], start);
+        player = new Stage(display.Canvas, settings, song, null, [], start);
     }
 
     public void TogglePause()

@@ -146,7 +146,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         else if (screen == Screen.Browser) browser.TogglePause();
     }
 
-    public void HandleKey(SDL_Keycode key, bool ctrl, bool shift, double height)
+    public void HandleKey(Key key, bool ctrl, bool shift, double height)
     {
         switch (screen)
         {
@@ -191,7 +191,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         }
     }
 
-    void PartKey(SDL_Keycode key, VocalMenu menu, double height)
+    void PartKey(Key key, VocalMenu menu, double height)
     {
         switch (menu.HandleKey(key, height))
         {

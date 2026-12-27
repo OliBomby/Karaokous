@@ -19,7 +19,6 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         popup = null;
         playback.OpenBrowser();
         browser.FocusSongs();
-        SDL_StartTextInput();
     }
 
     public void ClosePreview() => playback.Stop();
@@ -48,24 +47,24 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         popup?.Draw(canvas);
     }
 
-    public Result HandleKey(SDL_Keycode key, bool ctrl, bool shift)
+    public Result HandleKey(Key key, bool ctrl, bool shift)
     {
         if (popup != null) return PopupKey(popup, key);
 
         var song = browser.Selected;
-        if (ctrl && key == SDLK_r) jobs.Scan();
-        else if (ctrl && shift && key == SDLK_b && song != null) jobs.Separate(song);
-        else if (ctrl && key == SDLK_b && song != null) ToggleBroken(song);
-        else if (ctrl && key == SDLK_f && song != null) ToggleFavorite(song);
-        else if (key == SDLK_F4 && song != null) ToggleJukebox();
+        if (ctrl && key == Key.R) jobs.Scan();
+        else if (ctrl && shift && key == Key.B && song != null) jobs.Separate(song);
+        else if (ctrl && key == Key.B && song != null) ToggleBroken(song);
+        else if (ctrl && key == Key.F && song != null) ToggleFavorite(song);
+        else if (key == Key.F4 && song != null) ToggleJukebox();
         else if (Jukebox) JukeboxKey(key);
         else return PickerKey(key, song);
         return Result.Stay;
     }
 
-    Result PopupKey(PlaylistPopup menu, SDL_Keycode key)
+    Result PopupKey(PlaylistPopup menu, Key key)
     {
-        if (key is not (SDLK_RETURN or SDLK_ESCAPE))
+        if (key is not (Key.Enter or Key.Escape))
         {
             menu.Move(key);
             return Result.Stay;
@@ -73,7 +72,7 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
 
         popup = null;
         browser.FocusSongs();
-        if (key == SDLK_ESCAPE) return Result.Stay;
+        if (key == Key.Escape) return Result.Stay;
 
         switch (menu.Selected)
         {
@@ -108,23 +107,23 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         else playback.StartJukebox();
     }
 
-    void JukeboxKey(SDL_Keycode key)
+    void JukeboxKey(Key key)
     {
         switch (key)
         {
-            case SDLK_ESCAPE: Open(); break;
-            case SDLK_LEFT: playback.Select(browser.Index - 1); break;
-            case SDLK_RIGHT: playback.Select(browser.Index + 1); break;
-            case SDLK_UP: playback.Jump(1); break;
-            case SDLK_DOWN: playback.Jump(-1); break;
+            case Key.Escape: Open(); break;
+            case Key.Left: playback.Select(browser.Index - 1); break;
+            case Key.Right: playback.Select(browser.Index + 1); break;
+            case Key.Up: playback.Jump(1); break;
+            case Key.Down: playback.Jump(-1); break;
         }
     }
 
-    Result PickerKey(SDL_Keycode key, Song? song)
+    Result PickerKey(Key key, Song? song)
     {
         switch (key)
         {
-            case SDLK_ESCAPE:
+            case Key.Escape:
                 if (browser.ClearSearchOrFilter()) Refresh();
                 else
                 {
@@ -132,21 +131,21 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
                     return Result.Home;
                 }
                 break;
-            case SDLK_BACKSPACE:
+            case Key.Back:
                 if (browser.Backspace()) Refresh();
                 break;
-            case SDLK_TAB: ChangeOrder(1); break;
-            case SDLK_F5: ChangeFilter(1); break;
-            case SDLK_HOME: playback.Select(0); break;
-            case SDLK_END: playback.Select(browser.Count - 1); break;
-            case SDLK_PAGEUP: playback.Select(browser.Index - 10); break;
-            case SDLK_PAGEDOWN: playback.Select(browser.Index + 10); break;
-            case SDLK_UP: browser.MoveFocus(-1); break;
-            case SDLK_DOWN: browser.MoveFocus(1); break;
-            case SDLK_LEFT: MoveAcross(-1); break;
-            case SDLK_RIGHT: MoveAcross(1); break;
+            case Key.Tab: ChangeOrder(1); break;
+            case Key.F5: ChangeFilter(1); break;
+            case Key.Home: playback.Select(0); break;
+            case Key.End: playback.Select(browser.Count - 1); break;
+            case Key.PageUp: playback.Select(browser.Index - 10); break;
+            case Key.PageDown: playback.Select(browser.Index + 10); break;
+            case Key.Up: browser.MoveFocus(-1); break;
+            case Key.Down: browser.MoveFocus(1); break;
+            case Key.Left: MoveAcross(-1); break;
+            case Key.Right: MoveAcross(1); break;
 
-            case SDLK_RETURN when browser.Focus == SongBrowser.Row.Playlist:
+            case Key.Enter when browser.Focus == SongBrowser.Row.Playlist:
                 notifications.Clear();
                 if (queue.Count > 0) popup = PlaylistPopup.Browser();
                 else if (song != null)
@@ -156,8 +155,8 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
                 }
                 break;
 
-            case SDLK_INSERT or SDLK_RETURN when song != null:
-                if (key == SDLK_RETURN && queue.Count == 0) return Result.Perform;
+            case Key.Insert or Key.Enter when song != null:
+                if (key == Key.Enter && queue.Count == 0) return Result.Perform;
                 queue.Add(song, Media.Duration(song));
                 notifications.Flash($"Queued {song.Title}");
                 break;

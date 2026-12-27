@@ -141,11 +141,9 @@ internal static class Frames
         canvas.Text.Label("songs_order", "Artist", 683, 556, center: true);
         Save("browser");
 
-        // Exactly one window is alive at a time under the dummy driver.
-        var window = Enumerable.Range(1, 100).Select(i => SDL_GetWindowFromID((uint)i)).First(p => p != 0);
         foreach (var (w, h) in new[] { (960, 540), (1280, 960), (1920, 1080) })
         {
-            SDL_SetWindowSize(window, w, h);
+            canvas.Resize(w, h);
             Sample($"size-{w}", 5.4);
             Sample($"duet-{w}", 5.4, Solo, wide);
         }

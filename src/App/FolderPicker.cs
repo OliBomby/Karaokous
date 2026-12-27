@@ -62,25 +62,25 @@ internal sealed class FolderPicker(Settings settings)
         canvas.DrawMenuFooter(hint);
     }
 
-    public void HandleKey(SDL_Keycode key)
+    public void HandleKey(Key key)
     {
         switch (key)
         {
-            case SDLK_UP: selected = Math.Max(0, selected - 1); break;
-            case SDLK_DOWN: selected = Math.Min(FirstChild + children.Length - 1, selected + 1); break;
-            case SDLK_HOME: selected = Hidden; break;
-            case SDLK_RETURN when selected == Hidden:
+            case Key.Up: selected = Math.Max(0, selected - 1); break;
+            case Key.Down: selected = Math.Min(FirstChild + children.Length - 1, selected + 1); break;
+            case Key.Home: selected = Hidden; break;
+            case Key.Enter when selected == Hidden:
                 settings.ShowHiddenFolders = !settings.ShowHiddenFolders;
                 Open();
                 break;
-            case SDLK_RETURN when selected == Toggle:
+            case Key.Enter when selected == Toggle:
                 ToggleFolder();
                 break;
-            case SDLK_BACKSPACE:
-            case SDLK_RETURN when selected == Parent:
+            case Key.Back:
+            case Key.Enter when selected == Parent:
                 Visit(Directory.GetParent(directory)?.FullName ?? directory);
                 break;
-            case SDLK_RETURN:
+            case Key.Enter:
                 Visit(children[selected - FirstChild]);
                 break;
         }
