@@ -38,8 +38,7 @@ internal static class Media
 
     internal static Process Start(string name, string[] args, bool errors = false)
     {
-        var local = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? name + ".exe" : name);
-        var info = new ProcessStartInfo(File.Exists(local) ? local : name)
+        var info = new ProcessStartInfo(NativePaths.Tool(name))
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,

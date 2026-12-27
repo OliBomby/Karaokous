@@ -1,0 +1,44 @@
+name: Desktop
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - uses: dtolnay/rust-toolchain@stable
+
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libpangocairo-1.0-0 librsvg2-2 libgdk-pixbuf-2.0-0 libfontconfig1
+      - if: runner.os == 'macOS'
+        run: brew install ffmpeg-full pango librsvg gdk-pixbuf fontconfig
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-pango
+            mingw-w64-ucrt-x86_64-fontconfig
+            mingw-w64-ucrt-x86_64-gdk-pixbuf2
+      - if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: echo "KARAOKE_NATIVE=$(cygpath -w /ucrt64/bin)" >> "$GITHUB_ENV"
+
+      - run: dotnet restore --locked-mode
+      - run: dotnet build -c Release --no-restore
+      - run: dotnet run --project tests -c Release --no-build
+      - run: cargo test --release --locked --manifest-path worker/Cargo.toml
+      - run: node --test tests/search.test.js

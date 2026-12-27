@@ -82,6 +82,7 @@ try
     }
 
     Native.Register();
+    SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO) != 0) throw new IOException(SDL_GetError());
     try
     {

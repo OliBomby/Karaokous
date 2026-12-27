@@ -1,3 +1,4 @@
+using static SDL2.SDL;
 using Karaoke;
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Common;
@@ -15,6 +16,8 @@ int checks = 0;
 
 try
 {
+    CheckGraphics();
+
     // Use real containers and decoder processes with no musical content.
     using (var noise = Media.Ffmpeg("-f", "lavfi", "-i", "anoisesrc=d=3:c=pink:a=0.1", "-ac", "2", audio))
     {
@@ -34,7 +37,7 @@ try
         E
         """);
     var (song, chart) = Charts.Read(main);
-    Check(song.Audio == audio && song.Matches("ete") && !song.Matches("no-match"), "Unicode and file lookup");
+    Check(song.Audio.Equals(audio, StringComparison.OrdinalIgnoreCase) && song.Matches("ete") && !song.Matches("no-match"), "Unicode and file lookup");
     var line = chart.Parts.Single().Lines.Single();
     Check(line.Start == .25 && line.End == 1.75 && line.Notes[1].Text == " again", "gap, BPM change and spaces");
     Check(song.Id is > 0 and < 9007199254740992, "safe chart ID");
@@ -59,6 +62,30 @@ void Check(bool ok, string description)
 {
     if (!ok) throw new Exception($"Failed: {description}");
     checks++;
+}
+
+// SDL video must initialize on the main thread, before any async tests.
+void CheckGraphics()
+{
+    Native.Register();
+    SDL_SetMainReady();
+    SDL_SetHint("SDL_VIDEODRIVER", "dummy");
+    SDL_SetHint("SDL_RENDER_DRIVER", "software");
+    Check(SDL_Init(SDL_INIT_VIDEO) == 0, "test video device");
+    try
+    {
+        using var canvas = new Canvas(new());
+        canvas.Begin();
+        var overlay = canvas.Image("sing_bg_top.svg");
+        Check(overlay is { Width: > 0 }, "theme SVG");
+        canvas.Background(overlay);
+        Check(canvas.Text.Label("songs_song", "Karaoke", 50, 50) > 0, "theme font and text layout");
+        var png = Path.Combine(temp.FullName, "stage.png");
+        canvas.Screenshot(png);
+        canvas.Present();
+        Check(canvas.Image(png) is { Width: Canvas.Width, Height: 768 }, "PNG render and reload");
+    }
+    finally { SDL_Quit(); }
 }
 
 void CheckFormats()
@@ -182,10 +209,15 @@ async Task CheckMedia(Song song, Chart chart)
     File.WriteAllText(copy, "user-owned");
     await Separator.Generate(song, true, _ => { }, default);
     Check(File.ReadAllText(copy) == "user-owned", "preserve existing chart");
-    Check(File.Exists(Separator.WorkerPath), "inference worker packaged");
+    using (var worker = Media.Start("karaoke-separate", [], errors: true))
+    {
+        var message = await worker.StandardError.ReadToEndAsync();
+        await worker.WaitForExitAsync();
+        Check(worker.ExitCode != 0 && message.Contains("--separate"), "native worker starts and checks arguments");
+    }
 
-    SDL2.SDL.SDL_SetHint("SDL_AUDIODRIVER", "dummy");
-    Check(SDL2.SDL.SDL_Init(SDL2.SDL.SDL_INIT_AUDIO) == 0, "test audio device");
+    SDL_SetHint("SDL_AUDIODRIVER", "dummy");
+    Check(SDL_Init(SDL_INIT_AUDIO) == 0, "test audio device");
     try
     {
         using var player = new AudioPlayer(new(), song, chart.Parts[0], 0);
@@ -203,7 +235,7 @@ async Task CheckMedia(Song song, Chart chart)
         await Task.Delay(500);
         Check(player.Position > 1.75 && player.Error == null, "switch while playing");
     }
-    finally { SDL2.SDL.SDL_Quit(); }
+    finally { SDL_Quit(); }
 
     // Only the disposable fixture is tagged.
     Loudness.Analyze([song], new Settings { WriteTags = true }, default);

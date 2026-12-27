@@ -76,7 +76,7 @@ internal sealed class Canvas : IDisposable
     public Canvas(Settings settings)
     {
         Theme = settings.Theme;
-        foreach (var file in Assets.Files(Theme, "fonts")) FcConfigAppFontAddFile(0, file);
+        foreach (var file in Assets.Files(Theme, "fonts")) RegisterFont(file);
         int display = Math.Clamp(settings.Monitor, 0, Math.Max(0, SDL_GetNumVideoDisplays() - 1));
         var center = SDL_WINDOWPOS_CENTERED | display;
         window = SDL_CreateWindow("Karaoke", center, center, Width, 768,
@@ -205,7 +205,7 @@ internal sealed class Canvas : IDisposable
     unsafe Texture? Bitmap(string path)
     {
         if (gdk_pixbuf_get_file_info(path, out int width, out int height) == 0) return null;
-        var image = gdk_pixbuf_new_from_file_at_scale(path, Math.Min(width, 1920), Math.Min(height, 1200), 1, 0);
+        var image = LoadBitmap(path, Math.Min(width, 1920), Math.Min(height, 1200));
         if (image == 0) return null;
         try
         {
