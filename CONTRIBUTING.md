@@ -155,6 +155,17 @@ node tests/phone.mjs http://127.0.0.1:8000
 
 Set `CHROMIUM` to use an existing Chromium executable.
 
+### Desktop benchmark
+
+[desktop_benchmark.py](tests/desktop_benchmark.py) compares two Linux builds on the same display. Give each executable its own build directory. Use identical build flags, menu artwork and native tools. Install `python-xlib` alongside the desktop test dependencies. The script starts a local server on port 33821 and creates a fresh CSV file.
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1366x768x24 -noreset" \
+  python3 tests/desktop_benchmark.py /path/to/before/Karaokous /path/to/after/Karaokous desktop.csv
+```
+
+The script generates silent audio and a 30 fps test video. It runs one warmup per build, then five pairs in alternating order. Each launch uses a new profile and records the time to the first visible menu. The five rows for that launch repeat the same startup time. Compare medians within each scene. Avoid running other tests while measuring.
+
 ### Library benchmark
 
 After the Release build above, use a temporary directory on a volume that supports hard links. The generator creates 100,000 folders with a chart and a link to silent audio in each. It refuses to overwrite an existing directory. Allow space for 200,000 files plus the scan cache. Use `--count 10000` for a smaller run.

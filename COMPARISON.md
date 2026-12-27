@@ -1,5 +1,32 @@
 # Karaokous and Performous compared
 
+## Event-driven desktop
+
+A paused song keeps the last picture until something changes. This eliminated repeated full-window updates in all five paused samples. Median CPU during playback fell by 8%. Startup times varied between launches.
+
+The software display recorded 13% fewer full-width updates during playback. That leaves fewer intermediate positions for lyrics and progress animation. The video itself stayed close to 30 fps, with a shorter median P95 gap between visible changes. Physical displays and GPU drivers can produce different frame pacing.
+
+| Linux x64, median of five launches | Before `1a179d8` | After `ca50eb4` |
+| --- | ---: | ---: |
+| First visible menu | 890.2 ms | 877.9 ms |
+| Home CPU | 135.1% | 132.4% |
+| Playlist CPU | 0.8% | 0.0% |
+| Song browser CPU | 112.1% | 110.5% |
+| Playing CPU | 157.7% | 144.4% |
+| Paused CPU | 94.3% | 0.8% |
+| Full-width window updates/s while paused | 59.1 | 0.0 |
+| Full-width window updates/s while playing | 56.4 | 49.0 |
+| Video changes/s on a 30 fps source | 28.99 | 30.19 |
+| P95 gap between video changes | 62.5 ms | 51.8 ms |
+| Home RSS | 267.5 MiB | 268.3 MiB |
+| Playback RSS | 464.3 MiB | 443.3 MiB |
+
+The [reproduction steps](CONTRIBUTING.md#desktop-benchmark) and [raw samples](docs/event-driven-desktop.csv) cover one excluded warmup per build followed by five pairs with alternating launch order. Both builds used .NET 11 Release, shared runtime, pre-rendered menu art, software graphics, a 1366 × 768 Xvfb display and SDL dummy audio. The portable builds further down use ReadyToRun and a different test setup.
+
+Each fresh profile had a single silent chart, a local guest server and previews off. The test samples each scene for 2.5 seconds and active playback for five seconds. CPU includes decoder processes, with 100% equal to one logical core. RSS sums resident memory across the process tree and can count shared pages more than once. The test counts full-width X11 damage events separately from changes in a marker on the 1280 × 720 video. The dummy audio clock and sampling interval can shift the observed video rate slightly.
+
+**Visual checks.** All 135 stage and 176 menu images matched the existing Linux references pixel for pixel. The live test captured five screens per theme. With a still background, the median of the 20 mean absolute channel differences was 0.07767 on a 0–255 scale. All four live playlists matched exactly. Live captures can differ in tint, cover pulse and video position. In the Black theme, the two runs caught opposite sides of the transition from cover art to preview video. Sampling ten points on the Colors theme every 50 ms for 24 seconds showed the same 20-second cycle in both builds.
+
 ## Avalonia on main
 
 Karaokous `d5eef2e` and the preceding AXAML build matched the same **303 fixed screenshots**. The Linux releases also matched exactly in 12 of 20 live comparisons. The eight captures of Home and Configure have a cycling background. Their largest mean absolute channel difference was 0.39 on a 0–255 scale.
