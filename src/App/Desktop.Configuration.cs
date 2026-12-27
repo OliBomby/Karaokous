@@ -136,7 +136,7 @@ internal sealed partial class Desktop
         if (choice == 0) settings.Port = 0;
         else if (settings.Port == 0) settings.Port = Settings.DefaultPort;
 
-        Listen();
+        guests.Restart();
     }
 
     void CycleTheme(int direction)
@@ -172,7 +172,7 @@ internal sealed partial class Desktop
         {
             settings.Save();
             queue.Reconsider();
-            Analyze();
+            jobs.Analyze();
         }
     }
 }

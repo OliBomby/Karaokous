@@ -1,0 +1,29 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Karaokous;
+
+internal static class DesktopHost
+{
+    public static IHost Create(Settings settings)
+    {
+        // The player has already read its command line and profile. Ignore
+        // unrelated appsettings files in the directory it launched from.
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            DisableDefaults = true
+        });
+
+        var services = builder.Services;
+        services.AddSingleton(settings);
+        services.AddSingleton<Catalog>();
+        services.AddSingleton<Playlist>();
+        services.AddSingleton<GuestServer>();
+        services.AddSingleton<Notifications>();
+        services.AddSingleton<BackgroundJobs>();
+        services.AddHostedService(provider => provider.GetRequiredService<BackgroundJobs>());
+        services.AddSingleton<Desktop>();
+
+        return builder.Build();
+    }
+}

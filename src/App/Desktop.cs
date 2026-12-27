@@ -1,8 +1,5 @@
-using Microsoft.AspNetCore.Builder;
-using System.Collections.Concurrent;
+using Microsoft.Extensions.Hosting;
 using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
 
 namespace Karaokous;
 
@@ -10,7 +7,6 @@ internal sealed partial class Desktop : IDisposable
 {
     enum Screen { Home, Configure, Devices, Folders, Browser, Queue, Parts, Stage, Jukebox }
     readonly Settings settings;
-    readonly Catalog catalog;
     readonly Playlist queue;
     readonly SongBrowser browser;
     readonly HomeMenu home;
@@ -20,10 +16,10 @@ internal sealed partial class Desktop : IDisposable
     readonly PlaylistMenu playlistMenu;
 
     readonly Stopwatch clock;
-    readonly ConcurrentQueue<Action> pending = new();
-    readonly CancellationTokenSource closing = new();
-    WebApplication? remote;
-    string? address;
+    readonly BackgroundJobs jobs;
+    readonly GuestServer guests;
+    readonly Notifications notifications;
+    readonly IHostApplicationLifetime lifetime;
 
     Screen screen;
     Canvas canvas;
@@ -34,14 +30,16 @@ internal sealed partial class Desktop : IDisposable
     // Menu timers use wall time. Lyrics follow the audio device instead.
     double Now => clock.Elapsed.TotalSeconds;
     double idle;
-    string notice = "";
-    double expires;
 
-    public Desktop(Settings settings, Catalog catalog, Playlist queue)
+    public Desktop(Settings settings, Catalog catalog, Playlist queue, BackgroundJobs jobs,
+        GuestServer guests, Notifications notifications, IHostApplicationLifetime lifetime)
     {
         this.settings = settings;
-        this.catalog = catalog;
         this.queue = queue;
+        this.jobs = jobs;
+        this.guests = guests;
+        this.notifications = notifications;
+        this.lifetime = lifetime;
 
         canvas = new Canvas(settings);
         clock = Stopwatch.StartNew();
@@ -52,19 +50,18 @@ internal sealed partial class Desktop : IDisposable
         home = new HomeMenu(Browse, OpenQueue, OpenConfiguration, () => running = false);
     }
 
-    public void Run(Task initial, bool openBrowser, string? play)
+    public void Run(bool openBrowser, string? play)
     {
-        scanTask = initial;
+        jobs.LibraryChanged += Refresh;
         if (openBrowser) Browse();
-        Console.CancelKeyPress += Cancel;
 
         const double frameInterval = 1d / 60;
-        while (running && remote?.Lifetime.ApplicationStopping.IsCancellationRequested != true)
+        while (running && !lifetime.ApplicationStopping.IsCancellationRequested && !guests.Stopping)
         {
             double frameStart = Now;
-            if (!loaded && initial.IsCompleted) FinishLoading(initial, play);
+            if (!loaded && jobs.InitialLoad.IsCompleted) FinishLoading(play);
 
-            while (pending.TryDequeue(out var action)) action();
+            jobs.Update();
             ReadInput();
             DrawFrame();
 
@@ -73,13 +70,13 @@ internal sealed partial class Desktop : IDisposable
         }
     }
 
-    void FinishLoading(Task initial, string? play)
+    void FinishLoading(string? play)
     {
-        initial.GetAwaiter().GetResult();
+        jobs.InitialLoad.GetAwaiter().GetResult();
         loaded = true;
-        Analyze();
+        jobs.Analyze();
         Refresh();
-        Listen();
+        guests.Restart();
         if (play != null) Choose(Charts.Read(play).Song);
     }
 
@@ -88,7 +85,7 @@ internal sealed partial class Desktop : IDisposable
         while (SDL_PollEvent(out var e) == 1)
         {
             try { Input(e); }
-            catch (Exception error) { Report(error); }
+            catch (Exception error) { notifications.Report(error); }
         }
     }
 
@@ -104,7 +101,7 @@ internal sealed partial class Desktop : IDisposable
         }
         catch (Exception error) when (stage != null)
         {
-            Report(error);
+            notifications.Report(error);
             Leave(advance: false);
         }
     }
@@ -114,69 +111,16 @@ internal sealed partial class Desktop : IDisposable
         screenshot = false;
         string path = Path.Combine(Storage.Home, $"karaokous-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
         canvas.Screenshot(path);
-        Flash(path);
-    }
-
-    void Cancel(object? sender, ConsoleCancelEventArgs e)
-    {
-        e.Cancel = true;
-        pending.Enqueue(() => running = false);
-    }
-
-    void Listen()
-    {
-        if (remote != null)
-        {
-            remote.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            remote = null;
-        }
-        address = null;
-        if (!loaded || settings.Port == 0) return;
-        try
-        {
-            try { remote = Remote.Start(settings, catalog, queue); }
-            catch (IOException) when (settings.Port == Settings.DefaultPort)
-            {
-                settings.Port++;
-                remote = Remote.Start(settings, catalog, queue);
-            }
-
-            var host = settings.Lan
-                ? Dns.GetHostAddresses(Dns.GetHostName())
-                    .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
-                : null;
-
-            address = settings.Url != "" ? settings.Url : $"http://{host ?? IPAddress.Loopback}:{settings.Port}";
-            Console.WriteLine($"Requests: {address}");
-        }
-        catch (Exception e) { Report(e); }
-    }
-
-    void Report(Exception error)
-    {
-        Console.Error.WriteLine(error);
-        Flash(error.Message.Split('\n')[0]);
-    }
-
-    void Flash(string text)
-    {
-        notice = text.Length > 140 ? text[..140] : text;
-        expires = Now + 3;
+        notifications.Flash(path);
     }
 
     public void Dispose()
     {
-        Console.CancelKeyPress -= Cancel;
-        closing.Cancel();
+        jobs.LibraryChanged -= Refresh;
         stage?.Dispose();
         if (screen == Screen.Stage) queue.Finish();
-        remote?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        separation?.GetAwaiter().GetResult();
-        analysis?.GetAwaiter().GetResult();
-        scanTask?.GetAwaiter().GetResult();
         home.Dispose();
         settings.Save();
         canvas.Dispose();
-        closing.Dispose();
     }
 }

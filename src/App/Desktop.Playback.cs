@@ -61,7 +61,7 @@ internal sealed partial class Desktop
         }
 
         screen = Screen.Stage;
-        expires = 0;
+        notifications.Clear();
         lastProgress = Math.Max(0, stage.Position);
 
         // A restart or chart reload continues the same turn. Only the first
@@ -70,7 +70,7 @@ internal sealed partial class Desktop
         if (!queue.Start(choice.Request, stage.Audio.Duration))
         {
             OpenQueue();
-            Flash("That request was cancelled");
+            notifications.Flash("That request was cancelled");
             return;
         }
 
@@ -102,7 +102,7 @@ internal sealed partial class Desktop
         var audio = stage.Audio;
         if (audio.Error != null)
         {
-            Report(new IOException(audio.Error));
+            notifications.Report(new IOException(audio.Error));
             Leave(advance: false);
             return;
         }
@@ -133,7 +133,7 @@ internal sealed partial class Desktop
         }
         catch (Exception error)
         {
-            Report(error);
+            notifications.Report(error);
             Browse();
         }
 
@@ -145,7 +145,7 @@ internal sealed partial class Desktop
         }
         catch (Exception error)
         {
-            Report(error);
+            notifications.Report(error);
         }
     }
 

@@ -9,8 +9,7 @@ internal sealed partial class Desktop
         switch (screen)
         {
             case Screen.Home:
-                string? guestUrl = settings.Lan || settings.Url.Length > 0 ? address : null;
-                home.Draw(canvas, loaded, guestUrl);
+                home.Draw(canvas, loaded, guests.GuestUrl);
                 break;
             case Screen.Configure: configuration.Draw(canvas, Now); break;
             case Screen.Devices: devices.Draw(canvas); break;
@@ -29,11 +28,7 @@ internal sealed partial class Desktop
         }
 
         if (screen is not (Screen.Stage or Screen.Jukebox)) DrawLogo();
-        if (expires > Now)
-        {
-            canvas.Box(193, 72, 980, 80, 195);
-            canvas.Text.Label("mainmenu_option_selected", notice, 683, 112, 920, .84, center: true);
-        }
+        notifications.Draw(canvas);
     }
 
     void DrawJukeboxCaption()

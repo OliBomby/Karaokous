@@ -1,5 +1,6 @@
 global using static SDL2.SDL;
 global using static SDL2.SDL.SDL_Keycode;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Karaokous;
 using System.Text;
@@ -29,16 +30,8 @@ try
     }
 
     ConfigureLibrary();
-    var catalog = new Catalog();
-    var queue = new Playlist(settings);
-    var scan = Task.Run(() =>
-    {
-        catalog.Scan(settings.Folders);
-        queue.Restore(catalog.Songs);
-    });
-
-    if (serverOnly) RunServer(catalog, queue, scan);
-    else RunDesktop(catalog, queue, scan);
+    if (serverOnly) RunServer();
+    else RunDesktop();
 
     return 0;
 }
@@ -50,9 +43,12 @@ catch (Exception error)
 
 // The headless server needs a complete library before accepting requests.
 // The desktop can show its home screen while the same scan is in progress.
-void RunServer(Catalog catalog, Playlist queue, Task scan)
+void RunServer()
 {
-    scan.GetAwaiter().GetResult();
+    var catalog = new Catalog();
+    var queue = new Playlist(settings);
+    catalog.Scan(settings.Folders);
+    queue.Restore(catalog.Songs);
     var server = Remote.Start(settings, catalog, queue);
     Console.WriteLine($"Requests: {server.Urls.Single()}");
 
@@ -60,14 +56,21 @@ void RunServer(Catalog catalog, Playlist queue, Task scan)
     finally { server.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
 }
 
-void RunDesktop(Catalog catalog, Playlist queue, Task scan)
+void RunDesktop()
 {
     SDL_SetMainReady();
-    if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO) != 0) throw new IOException(SDL_GetError());
     try
     {
-        using var desktop = new Desktop(settings, catalog, queue);
-        desktop.Run(scan, browser, play);
+        using var host = DesktopHost.Create(settings);
+        host.Start();
+        try
+        {
+            // Resolve, run and dispose the window on the entry thread. An
+            // async continuation could move SDL to a different thread.
+            if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO) != 0) throw new IOException(SDL_GetError());
+            host.Services.GetRequiredService<Desktop>().Run(browser, play);
+        }
+        finally { host.StopAsync().GetAwaiter().GetResult(); }
     }
     finally { SDL_Quit(); }
 }

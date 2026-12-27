@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Karaokous;
 using SkiaSharp;
 using static SDL2.SDL;
@@ -10,10 +12,10 @@ internal static class MenuFrames
     public static void Capture(string folder, string library)
     {
         Directory.CreateDirectory(folder);
-        var catalog = CreateLibrary(library);
+        CreateLibrary(library);
 
         // Paths shows the profile's subdirectories. Give it an empty, stable list.
-        Storage.UserProfile = library;
+        Storage.UserProfile = Directory.CreateDirectory(Path.Combine(library, "empty")).FullName;
         SDL_SetMainReady();
         SDL_SetHint("SDL_AUDIODRIVER", "dummy");
         SDL_SetHint("SDL_VIDEODRIVER", "dummy");
@@ -23,12 +25,12 @@ internal static class MenuFrames
         try
         {
             foreach (string theme in Assets.Themes())
-                CaptureTheme(folder, catalog, theme);
+                CaptureTheme(folder, library, theme);
         }
         finally { SDL_Quit(); }
     }
 
-    static Catalog CreateLibrary(string library)
+    static void CreateLibrary(string library)
     {
         // Previews are disabled. The catalog only needs the track to exist.
         File.WriteAllBytes(Path.Combine(library, "silence.wav"), []);
@@ -46,25 +48,37 @@ internal static class MenuFrames
         image.Erase(new SKColor(81, 102, 128));
         using (var file = File.Create(Path.Combine(library, "back.png")))
             image.Encode(file, SKEncodedImageFormat.Png, 100);
-
-        var catalog = new Catalog();
-        catalog.Scan([library]);
-        if (catalog.Songs.Length != 1) throw new InvalidDataException("Missing menu fixture");
-        return catalog;
     }
 
-    static void CaptureTheme(string folder, Catalog catalog, string theme)
+    static void CaptureTheme(string folder, string library, string theme)
     {
         string prefix = theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();
         void Capture(string name, params SDL_Keycode[] keys)
         {
-            var settings = new Settings { Theme = theme, Port = 0, Normalize = false, Preview = false };
-            using var desktop = new Desktop(settings, catalog, new Playlist(settings));
+            var settings = new Settings
+            {
+                Theme = theme,
+                Folders = [library],
+                Port = 0,
+                Normalize = false,
+                Preview = false
+            };
 
-            foreach (var key in keys) Press(key);
-            Press(SDLK_PRINTSCREEN);
-            Push(new SDL_Event { type = SDL_EventType.SDL_QUIT });
-            desktop.Run(Task.CompletedTask, openBrowser: false, play: null);
+            using var host = DesktopHost.Create(settings);
+            host.Start();
+            try
+            {
+                host.Services.GetRequiredService<BackgroundJobs>().InitialLoad.GetAwaiter().GetResult();
+                if (host.Services.GetRequiredService<Catalog>().Songs.Length != 1)
+                    throw new InvalidDataException("Missing menu fixture");
+
+                var desktop = host.Services.GetRequiredService<Desktop>();
+                foreach (var key in keys) Press(key);
+                Press(SDLK_PRINTSCREEN);
+                Push(new SDL_Event { type = SDL_EventType.SDL_QUIT });
+                desktop.Run(openBrowser: false, play: null);
+            }
+            finally { host.StopAsync().GetAwaiter().GetResult(); }
 
             string screenshot = Directory.GetFiles(Storage.Home, "karaokous-*.png").Single();
             File.Move(screenshot, Path.Combine(folder, $"{prefix}-{name}.png"), overwrite: true);

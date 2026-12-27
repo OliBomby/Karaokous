@@ -44,7 +44,7 @@ internal sealed partial class Desktop
         var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
         settings.Folders = settings.Folders.Append(folder).Distinct().ToArray();
         settings.Save();
-        Scan();
+        jobs.Scan();
     }
 
     void KeyDown(SDL_Keycode key, SDL_Keymod modifiers)
@@ -66,7 +66,7 @@ internal sealed partial class Desktop
         {
             int change = key == SDLK_UP ? 5 : -5;
             settings.Volume = Math.Clamp(settings.Volume + change, 0, 100);
-            Flash($"Volume {settings.Volume}%");
+            notifications.Flash($"Volume {settings.Volume}%");
         }
         else Navigate(key, ctrl, shift);
     }
@@ -93,7 +93,7 @@ internal sealed partial class Desktop
                 {
                     screen = Screen.Configure;
                     settings.Save();
-                    Scan();
+                    jobs.Scan();
                 }
                 else if (ctrl && key == SDLK_s) settings.Save();
                 else folders.HandleKey(key);

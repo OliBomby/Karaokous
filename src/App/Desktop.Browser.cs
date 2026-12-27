@@ -42,8 +42,8 @@ internal sealed partial class Desktop
     void BrowserKey(SDL_Keycode key, bool ctrl, bool shift)
     {
         var song = browser.Selected;
-        if (ctrl && key == SDLK_r) Scan();
-        else if (ctrl && shift && key == SDLK_b && song != null) Separate(song);
+        if (ctrl && key == SDLK_r) jobs.Scan();
+        else if (ctrl && shift && key == SDLK_b && song != null) jobs.Separate(song);
         else if (ctrl && key == SDLK_b && song != null) ToggleBroken(song);
         else if (ctrl && key == SDLK_f && song != null) ToggleFavorite(song);
         else if (key == SDLK_F4 && song != null) ToggleJukebox();
@@ -63,7 +63,7 @@ internal sealed partial class Desktop
         if (!added) settings.Favorites.Remove(song.File);
         settings.Save();
 
-        Flash(added ? "Added to favorites" : "Removed from favorites");
+        notifications.Flash(added ? "Added to favorites" : "Removed from favorites");
         Refresh();
     }
 
@@ -127,7 +127,7 @@ internal sealed partial class Desktop
                 else
                 {
                     queue.Add(song, Media.Duration(song));
-                    Flash($"Queued {song.Title}");
+                    notifications.Flash($"Queued {song.Title}");
                 }
                 break;
         }
