@@ -74,7 +74,10 @@ try
     if (serverOnly)
     {
         scan.GetAwaiter().GetResult();
-        Remote.Start(settings, catalog, queue).WaitForShutdownAsync().GetAwaiter().GetResult();
+        var server = Remote.Start(settings, catalog, queue);
+        Console.WriteLine($"Requests: {server.Urls.Single()}");
+        try { server.WaitForShutdownAsync().GetAwaiter().GetResult(); }
+        finally { server.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
         return 0;
     }
 

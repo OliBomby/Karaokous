@@ -35,7 +35,7 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     public double End { get; init; }
     public double Preview { get; init; }
     public int Voices { get; init; }
-    public uint Id { get; init; }
+    public long Id { get; init; }
 
     [JsonIgnore] public string Caption => $"{Artist} - {Title}";
 
@@ -94,7 +94,9 @@ internal static class Charts
 
         // Use the chart path rather than title and artist. Translations and
         // alternate mixes often have identical metadata in the same folder.
-        uint id = BitConverter.ToUInt32(System.Security.Cryptography.SHA256.HashData(Utf8.GetBytes(file)));
+        // Keep the identifier exactly representable in the JavaScript client.
+        var hash = System.Security.Cryptography.SHA256.HashData(Utf8.GetBytes(file));
+        long id = BitConverter.ToInt64(hash) & ((1L << 53) - 1);
         var song = new Song(file, tags["ARTIST"], tags["TITLE"], audio)
         {
             Id = id, Voices = chart.Parts.Length,

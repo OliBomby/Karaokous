@@ -25,7 +25,7 @@ internal static class Midi
         foreach (var track in midi.GetTrackChunks())
         {
             var name = track.Events.OfType<SequenceTrackNameEvent>().FirstOrDefault()?.Text ?? "";
-            var events = track.GetTimedEvents().Where(e => e.Event is BaseTextEvent)
+            var events = track.GetTimedEvents().Where(e => e.Event is TextEvent or LyricEvent)
                 .Select(e => (e.Time, Text: ((BaseTextEvent)e.Event).Text)).ToArray();
             foreach (var e in events.Where(e => e.Text.StartsWith("[section "))) sections.Add(Seconds(e.Time));
             if (!name.Contains("VOCALS") && !name.Contains("HARM")) continue;
@@ -42,7 +42,7 @@ internal static class Midi
                 {
                     var word = words[n.Time].FirstOrDefault()?.TrimEnd('#', '^') ?? "+";
                     var syllable = word == "+" ? "~" : word.EndsWith('-') ? word[..^1] : word + " ";
-                    line.Add(new(Seconds(n.Time), Seconds(n.EndTime), syllable, n.NoteNumber));
+                    line.Add(new(Seconds(n.Time), Seconds(n.EndTime), syllable, n.NoteNumber - 36));
                 }
                 lines.Add(new(line.ToArray()));
             }

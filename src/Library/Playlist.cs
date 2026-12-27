@@ -79,13 +79,43 @@ internal sealed class Playlist(Settings settings)
         }
     }
 
-    public void Start(Request? entry, double duration)
+    public void Shuffle()
     {
         lock (gate)
         {
+            var shuffled = requests.ToArray();
+            Random.Shared.Shuffle(shuffled);
+            requests.Clear();
+            requests.AddRange(shuffled);
+            Save();
+        }
+    }
+
+    public void Reconsider()
+    {
+        lock (gate)
+        {
+            if (Confirm()) Save();
+        }
+    }
+
+    public bool Start(Request? entry, double duration)
+    {
+        lock (gate)
+        {
+            // Leave the request visible while the host selects parts. A phone
+            // can still move or cancel it until playback actually starts.
+            if (entry != null)
+            {
+                int index = requests.FindIndex(r => r.Id == entry.Id);
+                if (index < 0) return false;
+                requests.RemoveAt(index);
+                if (index < confirmed) confirmed--;
+            }
             current = entry?.Singer;
             remaining = duration + settings.Timeout;
             Update();
+            return true;
         }
     }
 
@@ -147,10 +177,17 @@ internal sealed class Playlist(Settings settings)
             foreach (var song in requests.Take(confirmed)) Charge(song.Singer, song.Duration);
             var lines = requests.Skip(confirmed).Where(e => e.Singer != null)
                 .GroupBy(e => e.Singer!).ToDictionary(g => g.Key, g => new Queue<Request>(g));
+            (bool AlreadySang, double Cost, long TieBreaker) Priority(string singer)
+            {
+                var next = lines[singer].Peek();
+                var cost = balances.GetValueOrDefault(singer) + next.Duration / 4;
+                return (sang.Contains(singer), Math.Round(1000 * cost), next.Id);
+            }
+
             for (int i = confirmed; i < requests.Count; i++)
             {
                 if (requests[i].Singer == null) continue;
-                var name = lines.Keys.MinBy(s => (sang.Contains(s), Math.Round(1000 * (balances.GetValueOrDefault(s) + lines[s].Peek().Duration / 4)), lines[s].Peek().Id))!;
+                var name = lines.Keys.MinBy(Priority)!;
                 requests[i] = lines[name].Dequeue();
                 if (lines[name].Count == 0) lines.Remove(name);
                 Charge(name, requests[i].Duration);

@@ -138,7 +138,7 @@ internal sealed class Canvas : IDisposable
     public void VoiceIcons(int voices)
     {
         if (Image("instruments.svg") is not Texture strip) return;
-        var icon = new SDL_Rect { x = strip.Width / 8, w = strip.Width / 8, h = strip.Height };
+        var icon = new SDL_Rect { w = strip.Width / 8, h = strip.Height };
         for (int i = 0; i < Math.Min(voices, 2); i++)
         {
             var dest = Bounds(1175 - 37 * i, 27, 123, 123);

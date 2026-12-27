@@ -18,6 +18,7 @@ internal sealed partial class Desktop
                 List("Configure", Options().Select(o => $"{o.Label}    ‹ {o.Value} ›").ToArray(), option,
                     "← → change     Ctrl+S save     Esc back");
                 break;
+            case Screen.Folders: ShowFolders(); break;
             case Screen.Queue: ShowQueue(); break;
             case Screen.Parts:
                 List(chosen!.Caption, ["All voices", .. chart!.Parts.Select(p => p.Name)], part,
@@ -112,7 +113,7 @@ internal sealed partial class Desktop
         int remaining = Math.Max(0, settings.Timeout - (int)(Now - idle));
         var title = remaining > 0 && rows.Length > 0 ? $"Playlist    ·    Next song in {remaining}s" : "Playlist";
         List(title, rows.Length == 0 ? ["No songs queued"] : rows, queueIndex,
-            "Enter play     Ctrl+↑↓ move     Delete remove     Esc browse");
+            "Enter play     Ctrl+↑↓ move     Ctrl+S shuffle     Delete remove     Esc browse");
     }
 
     void PauseMenu()

@@ -61,11 +61,11 @@ internal sealed partial class Desktop
         stage = new(canvas, settings, song, null, [], start);
     }
 
-    void BrowserKey(SDL_Keycode key, bool ctrl)
+    void BrowserKey(SDL_Keycode key, bool ctrl, bool shift)
     {
         var song = Selected;
         if (ctrl && key == SDLK_r) Scan();
-        else if (ctrl && key == SDLK_b && song != null) Separate(song);
+        else if (ctrl && shift && key == SDLK_b && song != null) Separate(song);
         else if (ctrl && key == SDLK_f && song != null)
         {
             if (!settings.Favorites.Add(song.File)) settings.Favorites.Remove(song.File);

@@ -41,7 +41,12 @@ internal sealed partial class Desktop
         lastProgress = Math.Max(0, stage.Position);
         if (time == null)
         {
-            queue.Start(request, stage.Audio.Duration);
+            if (!queue.Start(request, stage.Audio.Duration))
+            {
+                OpenQueue();
+                Flash("That request was cancelled");
+                return;
+            }
             settings.Plays[song.File] = settings.Plays.GetValueOrDefault(song.File) + 1;
         }
     }
@@ -71,10 +76,7 @@ internal sealed partial class Desktop
             else Browse();
             return;
         }
-        // Confirm that the same request is still in this slot after probing.
-        Media.Probe(entry.Song.Audio);
-        Charts.Read(entry.Song.File);
-        if (queue.Edit(index, entry.Id) != null) Choose(entry.Song, entry);
+        Choose(entry.Song, entry);
     }
 
     void QueueKey(SDL_Keycode key, bool ctrl)
@@ -87,6 +89,7 @@ internal sealed partial class Desktop
         {
             case SDLK_ESCAPE: Browse(); break;
             case SDLK_RETURN: PlayEntry(queueIndex); break;
+            case SDLK_s when ctrl: queue.Shuffle(); break;
             case SDLK_DELETE when entry != null: queue.Edit(queueIndex, entry.Id); break;
             case SDLK_UP or SDLK_DOWN when entry != null:
                 var dest = Math.Clamp(queueIndex + (key == SDLK_UP ? -1 : 1), 0, last);
@@ -105,7 +108,11 @@ internal sealed partial class Desktop
             try { PlayEntry(0); }
             catch (Exception e) { Report(e); Browse(); }
         }
-        if (screen == Screen.Parts && Now - idle >= 5) BeginSong();
+        if (screen == Screen.Parts && Now - idle >= 5)
+        {
+            try { BeginSong(); }
+            catch (Exception e) { Report(e); Browse(); }
+        }
         if (screen == Screen.Browser && Now >= previewAt)
         {
             try { if (settings.Preview) Preview(); else StopStage(); }
@@ -126,7 +133,7 @@ internal sealed partial class Desktop
         }
         if (!audio.Finished) return;
         if (screen == Screen.Stage) Leave(true);
-        else if (screen == Screen.Jukebox) Select((selected + 1) % visible.Length);
+        else if (screen == Screen.Jukebox && visible.Length > 0) Select((selected + 1) % visible.Length);
         else if (screen == Screen.Browser) StopStage();
     }
 
@@ -183,11 +190,8 @@ internal sealed partial class Desktop
             case SDLK_RIGHT: live.Jump(1); break;
             case SDLK_HOME: live.Seek(0); break;
             case SDLK_r:
-                if (shift)
-                {
-                    (chosen, chart) = Charts.Read(live.Song.File);
-                    if (part > chart.Parts.Length) part = 0;
-                }
+                (chosen, chart) = Charts.Read(live.Song.File);
+                if (part > chart.Parts.Length) part = 0;
                 BeginSong(shift ? live.Position : -1);
                 break;
         }

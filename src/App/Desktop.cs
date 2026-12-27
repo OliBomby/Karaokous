@@ -8,7 +8,7 @@ namespace Karaoke;
 
 internal sealed partial class Desktop(Settings settings, Catalog catalog, Playlist queue) : IDisposable
 {
-    enum Screen { Home, Configure, Browser, Queue, Parts, Stage, Jukebox }
+    enum Screen { Home, Configure, Folders, Browser, Queue, Parts, Stage, Jukebox }
     Screen screen;
     Canvas canvas = new(settings);
     Stage? stage;
@@ -17,6 +17,7 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
     readonly ConcurrentQueue<Action> pending = new();
     readonly CancellationTokenSource closing = new();
     Task? separation;
+    string progress = "";
     Task? scanTask;
     bool running = true;
     bool loaded;
@@ -30,7 +31,7 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
     public void Run(Task initial, bool openBrowser, string? play)
     {
         scanTask = initial;
-        if (openBrowser) screen = Screen.Browser;
+        if (openBrowser) Browse();
         Console.CancelKeyPress += Cancel;
         while (running)
         {
@@ -128,15 +129,17 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
     {
         if (separation?.IsCompleted == false)
         {
-            Flash("Already creating an off-vocal mix");
+            Flash(progress);
             return;
         }
         var model = settings.Roformer;
+        progress = "Preparing the off-vocal mix…";
+        Flash(progress);
         separation = Task.Run(async () =>
         {
             try
             {
-                await Separator.Generate(song, model, text => pending.Enqueue(() => Flash(text)), closing.Token);
+                await Separator.Generate(song, model, text => pending.Enqueue(() => Flash(progress = text)), closing.Token);
                 pending.Enqueue(() =>
                 {
                     Scan();
@@ -168,6 +171,7 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
         remote?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         separation?.GetAwaiter().GetResult();
         scanTask?.GetAwaiter().GetResult();
+        code?.Dispose();
         settings.Save();
         canvas.Dispose();
         closing.Dispose();

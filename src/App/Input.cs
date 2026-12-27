@@ -32,6 +32,7 @@ internal sealed partial class Desktop
             return;
         }
         if (e.type != SDL_EventType.SDL_KEYDOWN) return;
+        if (!loaded) return;
         idle = Now;
         var key = e.key.keysym.sym;
         if (key == SDLK_KP_ENTER) key = SDLK_RETURN;
@@ -67,12 +68,13 @@ internal sealed partial class Desktop
                     case 3: running = false; break;
                 }
                 break;
+            case Screen.Folders: FolderKey(key); break;
             case Screen.Configure: Configure(key, ctrl); break;
-            case Screen.Browser or Screen.Jukebox: BrowserKey(key, ctrl); break;
+            case Screen.Browser or Screen.Jukebox: BrowserKey(key, ctrl, shift); break;
             case Screen.Queue: QueueKey(key, ctrl); break;
             case Screen.Parts:
                 int count = chart!.Parts.Length + 1;
-                if (key == SDLK_ESCAPE) Browse();
+                if (key == SDLK_ESCAPE) { if (request == null) Browse(); else OpenQueue(); }
                 if (key is SDLK_LEFT or SDLK_UP) part = (part + count - 1) % count;
                 if (key is SDLK_RIGHT or SDLK_DOWN) part = (part + 1) % count;
                 if (key == SDLK_RETURN) BeginSong();
@@ -101,7 +103,13 @@ internal sealed partial class Desktop
             d => settings.Horizon = Math.Clamp(settings.Horizon + d, 0, 61)),
         new("Off-vocal model", settings.Roformer ? "BS-RoFormer" : "MDX-Net HQ 3", _ => settings.Roformer ^= true),
         new("Phone access", settings.Lan ? "Local network" : "This computer", _ => { settings.Lan ^= true; Listen(); }),
-        new("Song folders", "Drop a folder here", _ => Scan()),
+        new("Song folders", settings.Folders.Length.ToString(), _ => OpenFolders()),
+        new("Display", (settings.Monitor + 1).ToString(), d =>
+        {
+            int count = Math.Max(1, SDL_GetNumVideoDisplays());
+            settings.Monitor = (settings.Monitor + count + d) % count;
+            ReopenWindow();
+        }),
         new("Fullscreen", On(settings.Fullscreen), _ => canvas.Fullscreen(settings.Fullscreen ^= true))
     ];
 
@@ -110,6 +118,11 @@ internal sealed partial class Desktop
         var themes = Assets.Themes();
         int index = Array.IndexOf(themes, settings.Theme);
         settings.Theme = themes[(index + direction + themes.Length) % themes.Length];
+        ReopenWindow();
+    }
+
+    void ReopenWindow()
+    {
         var old = canvas;
         canvas = new(settings);
         old.Dispose();
@@ -122,6 +135,10 @@ internal sealed partial class Desktop
         if (key == SDLK_UP) option = (option + options.Length - 1) % options.Length;
         if (key == SDLK_DOWN) option = (option + 1) % options.Length;
         if (key is SDLK_LEFT or SDLK_RIGHT or SDLK_RETURN) options[option].Step(key == SDLK_LEFT ? -1 : 1);
-        if (key == SDLK_ESCAPE || ctrl && key == SDLK_s) settings.Save();
+        if (key == SDLK_ESCAPE || ctrl && key == SDLK_s)
+        {
+            settings.Save();
+            queue.Reconsider();
+        }
     }
 }

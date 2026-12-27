@@ -34,7 +34,7 @@ internal static class SingStar
             {
                 singer = (string?)sentence.Attribute("Singer") ?? singer;
                 if (sentence.Attribute("Part") != null) sections.Add(t);
-                bool skip = tracks.Length > 1 && (singer == "Solo 1" && i != 0 || singer == "Solo 2" && i != 1);
+                bool skip = source == root && tracks.Length > 1 && (singer == "Solo 1" && i != 0 || singer == "Solo 2" && i != 1);
                 var notes = new List<Syllable>();
                 foreach (var note in sentence.Elements(ns + "NOTE"))
                 {
@@ -44,7 +44,7 @@ internal static class SingStar
                     if (skip || pitch == 0) continue;
                     var word = (string?)note.Attribute("Lyric") ?? "";
                     word = word.EndsWith(" -") ? word[..^2] : word.EndsWith('-') ? word[..^1] + "~" : word + " ";
-                    notes.Add(new(start, t, word, pitch));
+                    notes.Add(new(start, t, word, pitch - 36));
                 }
                 if (notes.Count > 0) lines.Add(new(notes.ToArray()));
             }
