@@ -46,3 +46,8 @@ internal sealed partial class CoversView : ItemsControl
 {
     public CoversView() => InitializeComponent();
 }
+
+internal sealed partial class ChoiceList : UserControl
+{
+    public ChoiceList() => InitializeComponent();
+}

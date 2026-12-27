@@ -6,23 +6,12 @@
     <Grid>
 
         <Panel Margin="{Binding Offset}" VerticalAlignment="Top" Opacity="{Binding Opacity}">
-            <Image Source="{Binding Highlight}" Stretch="Fill" Width="{Binding BarWidth}" Height="{Binding BarHeight}"
-                   HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding Cursor}" />
-            <ItemsControl ItemsSource="{Binding Rows}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="app:MenuRow">
-                        <StackPanel>
-                            <Button Command="{Binding Command}" Height="{Binding Height}" AutomationProperties.Name="{Binding Title}">
-                                <app:ThemeText Text="{Binding Title}" Face="{Binding Face}" Zoom="{Binding Zoom}" Margin="41,0,61,0" />
-                            </Button>
-                            <Panel Height="{Binding Height}" IsVisible="{Binding Gap}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <Grid ColumnDefinitions="Auto,Auto" Margin="{Binding ValueOffset}" Height="{Binding Step}"
+            <app:ChoiceList />
+            <Grid ColumnDefinitions="Auto,Auto" Margin="82,0,0,0" Height="{Binding Step}"
                   HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding Editing}">
+                <Grid.RenderTransform>
+                    <TranslateTransform Y="{Binding ValueY}" />
+                </Grid.RenderTransform>
                 <Button Command="{Binding Previous}" AutomationProperties.Name="Previous value">
                     <app:ThemeText Text="&lt;" Face="mainmenu_option_selected" Zoom="{Binding Zoom}" />
                 </Button>

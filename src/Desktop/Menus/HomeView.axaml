@@ -4,19 +4,8 @@
              x:Class="Karaokous.HomeView" x:ClassModifier="internal"
              x:DataType="app:HomePage" x:CompileBindings="True">
     <Grid>
-        <Panel Margin="{Binding Offset}" Width="306" HorizontalAlignment="Left" VerticalAlignment="Top">
-            <Image Source="{Binding Highlight}" Height="51" Stretch="Fill"
-                   VerticalAlignment="Top" Margin="{Binding Cursor}" />
-            <ItemsControl ItemsSource="{Binding Rows}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="app:MenuRow">
-                        <Button Command="{Binding Command}" Height="{Binding Height}" AutomationProperties.Name="{Binding Title}">
-                            <app:ThemeText Text="{Binding Title}" Face="{Binding Face}" Margin="41,0,0,0" />
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </Panel>
+        <app:ChoiceList Margin="{Binding Offset}" Width="{Binding BarWidth}"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" />
         <app:FooterView DataContext="{Binding Hint}" />
     </Grid>
 </UserControl>

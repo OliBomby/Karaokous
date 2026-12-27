@@ -1,23 +1,17 @@
 using Avalonia;
 using Avalonia.Media.Imaging;
-using CommunityToolkit.Mvvm.ComponentModel;
 using System.Windows.Input;
 
 namespace Karaokous;
 
-internal sealed class OptionsPage : MenuPage
+internal sealed class OptionsPage : ChoicePage
 {
-    public Bitmap? Highlight { get; }
     public Bitmap? ShortBar { get; }
     public string Shortcut => "Ctrl + S to save, Ctrl + R to reset defaults";
     public double ShortWidth { get; }
     public Footer Hint { get; }
-    public MenuRow[] Rows { get; }
 
     public Thickness Offset { get; }
-    public double BarWidth { get; }
-    public double BarHeight => 52 * Zoom;
-    public double Step { get; }
     public double Zoom { get; }
     public int Target { get; }
     public bool Editing { get; }
@@ -26,14 +20,12 @@ internal sealed class OptionsPage : MenuPage
     public ICommand Next { get; }
 
     public double Opacity { get; set => SetProperty(ref field, value); }
-    public Thickness Cursor { get; set => SetProperty(ref field, value); }
-    public Thickness ValueOffset { get; set => SetProperty(ref field, value); }
+    public double ValueY { get; set => SetProperty(ref field, value); }
 
-    public OptionsPage(ConfigurationMenu menu, MenuActions actions, MenuTheme theme, double height)
+    public OptionsPage(ConfigurationMenu menu, MenuActions actions, MenuTheme theme, double height) : base(theme)
     {
         Editing = menu.Editing;
         Background = Editing ? null : theme.Picture("intro_configure.svg");
-        Highlight = theme.Picture("mainmenu_back_highlight.svg");
         ShortBar = theme.Picture("mainmenu_scomment_bg.svg");
         ShortWidth = theme.Label("mainmenu_short_comment", Shortcut).Advance + 89;
         Hint = new Footer(theme, menu.Hint);
@@ -65,6 +57,7 @@ internal sealed class OptionsPage : MenuPage
             widest = Math.Max(widest, theme.Label(row.Face, row.Title).Advance);
         }
         Rows = rows.ToArray();
+        BarHeight = 52 * Zoom;
         BarWidth = Math.Min(widest * Zoom, 1100) + 82;
     }
 }
@@ -94,8 +87,8 @@ internal sealed class OptionAnimation
         }
 
         page.Opacity = Math.Clamp((now - start) * 3, 0, 1);
-        page.Cursor = new Thickness(0, (cursor + .5) * page.Step - page.BarHeight / 2, 0, 0);
-        page.ValueOffset = new Thickness(82, (cursor + 1) * page.Step, 0, 0);
+        page.SelectionY = cursor * page.Step;
+        page.ValueY = (cursor + 1) * page.Step;
         previous = now;
     }
 }
