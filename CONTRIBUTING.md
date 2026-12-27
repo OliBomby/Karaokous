@@ -39,29 +39,29 @@ KARAOKOUS_HOME=$(mktemp -d) dotnet run -c Release --project src -- --play /tmp/k
 
 ## A first change
 
-Want to change the hint under **Perform**? Open [HomeMenu.cs](src/App/HomeMenu.cs) and find the row containing `"Start performing!"`. It also names the artwork and the action to run when the user presses Enter. The arrow keys wrap using the length of that same list.
+Want to change the hint under **Perform**? Open [HomeMenu.cs](src/Screens/Home/HomeMenu.cs) and find the row containing `"Start performing!"`. It also names the artwork and the action to run when the user presses Enter. The arrow keys wrap using the length of that same list.
 
 ## Where to make a change
 
 | I want to change… | Start here | Check the result |
 | --- | --- | --- |
-| Desktop startup and service lifetimes | [DesktopHost](src/App/DesktopHost.cs) and [Program](src/Program.cs) | Start with `--browser`, `--play` and `--server-only` |
+| Desktop startup and service lifetimes | [DesktopHost](src/Desktop/DesktopHost.cs) and [Program](src/Program.cs) | Start with `--browser`, `--play` and `--server-only` |
 | Window, fullscreen or keyboard events | [MainWindow](src/Desktop/MainWindow.axaml.cs) | [Desktop test](tests/desktop.py) |
-| The view for each screen | [MainWindow.axaml](src/Desktop/MainWindow.axaml) and [menu layouts](src/Desktop/Menus) | [Headless captures](tests/MenuFrames.cs) |
-| Which screen opens next | [Navigation](src/App/Navigation.cs) | [Desktop test](tests/desktop.py) |
-| A home menu item or hint | [HomeMenu](src/App/HomeMenu.cs) and [HomeView](src/Desktop/Menus/HomeView.axaml) | `CheckHomeMenu` and the menu screenshots |
-| Settings navigation and layout | [ConfigurationMenu](src/App/ConfigurationMenu.cs), [AudioDevices](src/App/AudioDevices.cs) and [FolderPicker](src/App/FolderPicker.cs) | [Menu frames](tests/MenuFrames.cs) and [desktop test](tests/desktop.py) |
-| A setting or its default | [SettingsScreen](src/App/SettingsScreen.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
-| Search, sort, filters or autoplay eligibility | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` and the [library benchmark](#library-benchmark) |
-| Browser shortcuts and playlist popup actions | [BrowserScreen](src/App/BrowserScreen.cs) | [Desktop test](tests/desktop.py) |
-| Browser motion and cover focus | [BrowserAnimation](src/Desktop/Menus/BrowserAnimation.cs) | [Menu frames](tests/MenuFrames.cs) |
-| Preview timing and jukebox playback | [BrowserPlayback](src/App/BrowserPlayback.cs) | [Desktop test](tests/desktop.py) |
-| Home and Configure music | [MenuMusic](src/App/MenuMusic.cs) | `CheckAudioMixer` and `CheckMedia` |
-| Part selection and group layout | [VocalMenu](src/App/VocalMenu.cs) and [VoiceGrid](src/Graphics/VoiceGrid.cs) | `CheckSongSelection` and the menu screenshots |
-| Popup spacing and cover perspective | [PopupModel](src/Desktop/Menus/PopupModel.cs) and [Cover](src/Desktop/Menus/Cover.cs) | Menu screenshots |
-| Start, restart or finish a guest turn | [PlaybackSession](src/App/PlaybackSession.cs) | Play counts and guest cancellation in the desktop test |
+| The view for each screen | [MainWindow.axaml](src/Desktop/MainWindow.axaml) and [screen folders](src/Screens) | [Headless captures](tests/MenuFrames.cs) |
+| Which screen opens next | [Navigation](src/Desktop/Navigation.cs) | [Desktop test](tests/desktop.py) |
+| A home menu item or hint | [HomeMenu](src/Screens/Home/HomeMenu.cs) and [HomeView](src/Screens/Home/HomeView.axaml) | `CheckHomeMenu` and the menu screenshots |
+| Settings navigation and layout | [ConfigurationMenu](src/Screens/Settings/ConfigurationMenu.cs), [AudioDevices](src/Screens/Settings/AudioDevices/AudioDevices.cs) and [FolderPicker](src/Screens/Settings/FolderPicker/FolderPicker.cs) | [Menu frames](tests/MenuFrames.cs) and [desktop test](tests/desktop.py) |
+| A setting or its default | [SettingsScreen](src/Screens/Settings/SettingsScreen.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
+| Search, sort, filters or autoplay eligibility | [SongBrowser](src/Screens/Browser/SongBrowser.cs) | `CheckBrowser` and the [library benchmark](#library-benchmark) |
+| Browser shortcuts and playlist popup actions | [BrowserScreen](src/Screens/Browser/BrowserScreen.cs) | [Desktop test](tests/desktop.py) |
+| Browser motion and cover focus | [BrowserAnimation](src/Screens/Browser/BrowserAnimation.cs) | [Menu frames](tests/MenuFrames.cs) |
+| Preview timing and jukebox playback | [BrowserPlayback](src/Screens/Browser/BrowserPlayback.cs) | [Desktop test](tests/desktop.py) |
+| Home and Configure music | [MenuMusic](src/Desktop/MenuMusic.cs) | `CheckAudioMixer` and `CheckMedia` |
+| Part selection and group layout | [VocalMenu](src/Screens/VocalSelection/VocalMenu.cs) and [VoiceGrid](src/Graphics/VoiceGrid.cs) | `CheckSongSelection` and the menu screenshots |
+| Popup spacing and cover perspective | [PopupModel](src/Controls/PopupModel.cs) and [Cover](src/Controls/Cover.cs) | Menu screenshots |
+| Start, restart or finish a guest turn | [PlaybackSession](src/Screens/Performance/PlaybackSession.cs) | Play counts and guest cancellation in the desktop test |
 | Effects, vocals or guide tone | [AudioMixer](src/Playback/AudioMixer.cs) | `CheckAudioMixer` |
-| A playback shortcut | [PerformanceScreen](src/App/PerformanceScreen.cs) | [Desktop test](tests/desktop.py) |
+| A playback shortcut | [PerformanceScreen](src/Screens/Performance/PerformanceScreen.cs) | [Desktop test](tests/desktop.py) |
 | Guest priority and the confirmation window | [GuestScheduler](src/Library/GuestScheduler.cs) | `CheckGuestScheduling` and `CheckQueue` |
 | Phone edits and queue persistence | [Playlist](src/Library/Playlist.cs) | `CheckQueue` and `CheckWeb` |
 | Web server access and restarts | [GuestServer](src/Web/GuestServer.cs) | Change access in Game while a phone is connected |
@@ -79,28 +79,28 @@ The named checks live in [tests/Program.cs](tests/Program.cs). The [verification
 
 [Program](src/Program.cs) reads the profile and command line before it starts the desktop. The standalone server and single-file export paths can run without a display.
 
-[DesktopHost](src/App/DesktopHost.cs) registers the long-lived objects with the .NET Generic Host. To use another service in a screen, add it to the constructor. The host resolves the desktop once, and the rest of the app uses ordinary method calls. Create short-lived objects such as a preview, song selection or pause menu where they are used.
+[DesktopHost](src/Desktop/DesktopHost.cs) registers the long-lived objects with the .NET Generic Host. To use another service in a screen, add it to the constructor. The host resolves the desktop once, and the rest of the app uses ordinary method calls. Create short-lived objects such as a preview, song selection or pause menu where they are used.
 
 [BackgroundJobs](src/App/BackgroundJobs.cs) runs the initial scan and restores the queue while the window opens. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
 
-[KaraokeApplication](src/Desktop/KaraokeApplication.cs) opens one Avalonia window and schedules updates on its dispatcher. [Navigation](src/App/Navigation.cs) owns the active `Screen`. Settings has its own `SettingsPage`. Both are C# unions, so adding a destination also points you to the page mappings that need updating. The screen owns its selection and actions.
+[KaraokeApplication](src/Desktop/KaraokeApplication.cs) opens one Avalonia window and schedules updates on its dispatcher. [Navigation](src/Desktop/Navigation.cs) owns the active `Screen`. Settings has its own `SettingsPage`. Both are C# unions, so adding a destination also points you to the page mappings that need updating. The screen owns its selection and actions.
 
 [MenuPresenter](src/Desktop/MenuPresenter.cs) listens for navigation, input, library, preview and playlist changes. A phone edit can arrive on a server thread, so the presenter posts it to the UI dispatcher. It retires the old [button commands](src/Desktop/MenuActions.cs) immediately on invalidation and builds one page on the next frame, even when several things changed together. Idle frames keep the page and update the animations and message.
 
-The six data templates in [MainWindow.axaml](src/Desktop/MainWindow.axaml) select a layout by page type. For example, [HomeMenu](src/App/HomeMenu.cs) defines the four choices, [HomePage](src/Desktop/Menus/HomePage.cs) supplies the labels, images and commands, and [HomeView](src/Desktop/Menus/HomeView.axaml) positions the list. Home and Configure share [ChoiceList](src/Desktop/Menus/ChoiceList.axaml), including the moving selection bar. The browser and queue share [cover buttons](src/Desktop/Menus/CoversView.axaml). The vocal picker, playlist actions and pause menu share [PopupView](src/Desktop/Menus/PopupView.axaml).
+The six data templates in [MainWindow.axaml](src/Desktop/MainWindow.axaml) select a layout by page type. For example, [HomeMenu](src/Screens/Home/HomeMenu.cs) defines the four choices, [HomePage](src/Screens/Home/HomePage.cs) supplies the labels, images and commands, and [HomeView](src/Screens/Home/HomeView.axaml) positions the list. Home and Configure share [ChoiceList](src/Controls/ChoiceList.axaml), including the moving selection bar. The browser and queue share [cover buttons](src/Controls/CoversView.axaml). The vocal picker, playlist actions and pause menu share [PopupView](src/Controls/PopupView.axaml).
 
-[MenuStyles](src/Desktop/MenuStyles.axaml) defines the control templates. Keep keyboard focus on the screen so typing in the browser still reaches the IME. Buttons invoke the same actions as the keyboard. Use [ThemeText](src/Desktop/Controls/ThemeText.cs) for a single SVG-styled label. It shares the stage’s font shaping and outline code. Avalonia handles layout, image transforms, hit testing and compositing. [MenuTheme](src/Desktop/Controls/MenuTheme.cs) caches the pictures and shaped runs.
+[MenuStyles](src/Desktop/MenuStyles.axaml) defines the control templates. Keep keyboard focus on the screen so typing in the browser still reaches the IME. Buttons invoke the same actions as the keyboard. Use [ThemeText](src/Controls/ThemeText.cs) for a single SVG-styled label. It shares the stage’s font shaping and outline code. Avalonia handles layout, image transforms, hit testing and compositing. [MenuTheme](src/Controls/MenuTheme.cs) caches the pictures and shaped runs.
 
-[Display](src/App/Display.cs) creates the playback canvas on demand. The SDL renderer draws the video preview, jukebox or karaoke stage into memory. [StageSurface](src/Desktop/Controls/StageSurface.cs) copies that frame into an Avalonia bitmap at the monitor’s physical resolution. The part picker and pause buttons sit above the stage in the visual tree. Print Screen captures the whole scene including overlays.
+[Display](src/Desktop/Display.cs) creates the playback canvas on demand. The SDL renderer draws the video preview, jukebox or karaoke stage into memory. [StageSurface](src/Controls/StageSurface.cs) copies that frame into an Avalonia bitmap at the monitor’s physical resolution. The part picker and pause buttons sit above the stage in the visual tree. Print Screen captures the whole scene including overlays.
 
 ## Follow one guest request
 
 1. [Remote](src/Web/Remote.cs) validates the phone request and calls [Playlist.Add](src/Library/Playlist.cs). Both the desktop and phone use this queue.
-2. [Desktop](src/App/Desktop.cs) processes completed jobs and input, updates the visible screen and presents the next frame. [Navigation](src/App/Navigation.cs) decides which screen to show.
-3. Enter plays the request selected in [PlaylistMenu](src/App/PlaylistMenu.cs). A timeout plays the first request. [SongSelection](src/App/SongSelection.cs) parses the chart before the browser closes its preview. [VocalMenu](src/App/VocalMenu.cs) displays the duet or group choices over the prepared [StageView](src/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
-4. [PlaybackSession.TryStart](src/App/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
-5. [Stage](src/Graphics/Stage.cs) samples the audio clock. [LyricLayout](src/Graphics/LyricLayout.cs) measures the lines and [Lyrics](src/Graphics/Lyrics.cs) uses the time to animate them. [PerformanceScreen](src/App/PerformanceScreen.cs) handles the pause menu and shortcuts.
-6. When the song ends, navigation finishes the turn and opens the queue or browser. [BrowserPlayback](src/App/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
+2. [Desktop](src/Desktop/Desktop.cs) processes completed jobs and input, updates the visible screen and presents the next frame. [Navigation](src/Desktop/Navigation.cs) decides which screen to show.
+3. Enter plays the request selected in [PlaylistMenu](src/Screens/Playlist/PlaylistMenu.cs). A timeout plays the first request. [SongSelection](src/Screens/Performance/SongSelection.cs) parses the chart before the browser closes its preview. [VocalMenu](src/Screens/VocalSelection/VocalMenu.cs) displays the duet or group choices over the prepared [StageView](src/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
+4. [PlaybackSession.TryStart](src/Screens/Performance/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
+5. [Stage](src/Graphics/Stage.cs) samples the audio clock. [LyricLayout](src/Graphics/LyricLayout.cs) measures the lines and [Lyrics](src/Graphics/Lyrics.cs) uses the time to animate them. [PerformanceScreen](src/Screens/Performance/PerformanceScreen.cs) handles the pause menu and shortcuts.
+6. When the song ends, navigation finishes the turn and opens the queue or browser. [BrowserPlayback](src/Screens/Browser/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
 
 ## Three details worth knowing before editing
 
@@ -108,7 +108,7 @@ The six data templates in [MainWindow.axaml](src/Desktop/MainWindow.axaml) selec
 
 **Two threads can touch the playlist.** Phone requests and desktop controls go through the same locked operations. A row number can become stale while a guest is looking at it. Pass the entry ID when moving or removing a request. Scheduling predicts future turns on a copy of the balances. Only elapsed singing time affects the permanent balance for this session.
 
-**One thread owns the display.** A scan or export posts its result to the pending queue in `BackgroundJobs`. [MenuBackground](src/Desktop/Controls/MenuBackground.cs) prepares tinted pixels in the background. The display thread updates the two background images. Keep Avalonia controls and SDL texture operations on that thread.
+**One thread owns the display.** A scan or export posts its result to the pending queue in `BackgroundJobs`. [MenuBackground](src/Controls/MenuBackground.cs) prepares tinted pixels in the background. The display thread updates the two background images. Keep Avalonia controls and SDL texture operations on that thread.
 
 ## Run the tests
 
