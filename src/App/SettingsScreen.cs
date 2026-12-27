@@ -2,8 +2,79 @@ using static Karaokous.ConfigurationMenu;
 
 namespace Karaokous;
 
-internal sealed partial class Desktop
+internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Playlist queue,
+    GuestServer guests, BackgroundJobs jobs)
 {
+    enum Page { Closed, Options, Devices, Folders }
+
+    Page page;
+    readonly AudioDevices devices = new();
+    readonly FolderPicker folders = new(settings);
+    ConfigurationMenu? menu;
+    ConfigurationMenu Menu => menu ??= CreateConfiguration();
+
+    public bool IsOpen => page != Page.Closed;
+
+    public void Open()
+    {
+        Menu.Open();
+        page = Page.Options;
+    }
+
+    public void Draw(Canvas canvas, double now)
+    {
+        switch (page)
+        {
+            case Page.Options: Menu.Draw(canvas, now); break;
+            case Page.Devices: devices.Draw(canvas); break;
+            case Page.Folders: folders.Draw(canvas); break;
+        }
+    }
+
+    public void HandleKey(SDL_Keycode key, bool ctrl)
+    {
+        bool save = ctrl && key == SDLK_s;
+        switch (page)
+        {
+            case Page.Devices:
+                if (key == SDLK_ESCAPE) page = Page.Options;
+                else if (key == SDLK_RETURN || save)
+                {
+                    settings.Output = devices.Output;
+                    settings.Save();
+                    page = Page.Options;
+                }
+                else devices.HandleKey(key, ctrl);
+                break;
+
+            case Page.Folders:
+                if (key == SDLK_ESCAPE)
+                {
+                    page = Page.Options;
+                    settings.Save();
+                    jobs.Scan();
+                }
+                else if (save) settings.Save();
+                else folders.HandleKey(key);
+                break;
+
+            case Page.Options:
+                if (key == SDLK_ESCAPE)
+                {
+                    if (!Menu.Back()) page = Page.Closed;
+                }
+                else Menu.HandleKey(key, ctrl);
+
+                if (key == SDLK_ESCAPE || save)
+                {
+                    settings.Save();
+                    queue.Reconsider();
+                    jobs.Analyze();
+                }
+                break;
+        }
+    }
+
     static readonly Settings Defaults = new();
     static readonly string[] BarLabels = ["Black", "Background", "Darkened background", "Blurred video"];
     static readonly string[] PhoneModes = ["Off", "This computer", "Local network"];
@@ -62,7 +133,7 @@ internal sealed partial class Desktop
     Option[] GraphicOptions() =>
     [
         Toggle("Fullscreen mode", "Switch between fullscreen and windowed mode.",
-            s => s.Fullscreen, SetFullscreen),
+            s => s.Fullscreen, window.SetFullscreen),
 
         new("Display", "Choose which display to use for karaoke.",
             () => (settings.Monitor + 1).ToString(), CycleDisplay, () => SetDisplay(Defaults.Monitor)),
@@ -91,28 +162,16 @@ internal sealed partial class Desktop
             s => s.WriteTags, value => settings.WriteTags = value)
     ];
 
-    void OpenConfiguration()
-    {
-        configuration.Open();
-        screen = Screen.Configure;
-    }
-
     void OpenDevices()
     {
         devices.Open(settings.Output);
-        screen = Screen.Devices;
+        page = Page.Devices;
     }
 
     void OpenFolders()
     {
         folders.Open();
-        screen = Screen.Folders;
-    }
-
-    void SetFullscreen(bool enabled)
-    {
-        settings.Fullscreen = enabled;
-        canvas.Fullscreen(enabled);
+        page = Page.Folders;
     }
 
     void CycleDisplay(int direction)
@@ -125,7 +184,7 @@ internal sealed partial class Desktop
     {
         if (settings.Monitor == monitor) return;
         settings.Monitor = monitor;
-        ReopenWindow();
+        window.Reopen();
     }
 
     int PhoneMode => settings.Port == 0 ? 0 : settings.Lan ? 2 : 1;
@@ -150,29 +209,6 @@ internal sealed partial class Desktop
     {
         if (settings.Theme == theme) return;
         settings.Theme = theme;
-        ReopenWindow();
-    }
-
-    void ReopenWindow()
-    {
-        var old = canvas;
-        canvas = new(settings);
-        old.Dispose();
-    }
-
-    void Configure(SDL_Keycode key, bool ctrl)
-    {
-        if (key == SDLK_ESCAPE)
-        {
-            if (!configuration.Back()) screen = Screen.Home;
-        }
-        else configuration.HandleKey(key, ctrl);
-
-        if (key == SDLK_ESCAPE || (ctrl && key == SDLK_s))
-        {
-            settings.Save();
-            queue.Reconsider();
-            jobs.Analyze();
-        }
+        window.Reopen();
     }
 }

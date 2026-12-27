@@ -1,37 +1,4 @@
-using System.Text.Json;
-
 namespace Karaokous;
-
-internal static class Storage
-{
-    public static string UserProfile { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-    public static string Home { get; set; } = Environment.GetEnvironmentVariable("KARAOKOUS_HOME") ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Karaokous");
-
-    public static T Load<T>(string file) where T : new()
-    {
-        try
-        {
-            using var stream = File.OpenRead(Path.Combine(Home, file));
-            return JsonSerializer.Deserialize<T>(stream) ?? new();
-        }
-        catch (Exception e) when (e is IOException or JsonException)
-        {
-            if (e is JsonException) Console.Error.WriteLine($"{file}: {e.Message}");
-            return new();
-        }
-    }
-
-    public static void Save<T>(string file, T contents)
-    {
-        Directory.CreateDirectory(Home);
-        var path = Path.Combine(Home, file);
-        var temp = path + ".tmp";
-        using (var stream = File.Create(temp)) JsonSerializer.Serialize(stream, contents);
-        File.Move(temp, path, true);
-    }
-}
 
 // These numbers are part of settings.json. Keep existing values stable.
 internal enum VideoBars { Black = 0, Background = 1, Darkened = 2, Blurred = 3 }
@@ -81,35 +48,4 @@ internal sealed class Settings
     public HashSet<string> Favorites { get; set; } = [];
 
     public void Save() => Storage.Save("settings.json", this);
-}
-
-internal static class Assets
-{
-    static readonly string Root = Environment.GetEnvironmentVariable("KARAOKOUS_DATA") ??
-        Path.Combine(AppContext.BaseDirectory, "data");
-
-    // Look up each asset separately so a custom theme can replace just one file.
-    public static IEnumerable<string> Folders(string theme)
-    {
-        if (Path.GetFileName(theme) == theme && theme is not ("." or ".."))
-        {
-            yield return Path.Combine(Storage.Home, "themes", theme);
-            yield return Path.Combine(Root, "themes", theme);
-        }
-
-        yield return Path.Combine(Root, "themes", "default");
-        yield return Root;
-    }
-
-    public static string[] Themes() => new[] { Storage.Home, Root }
-        .Select(p => Path.Combine(p, "themes")).Where(Directory.Exists)
-        .SelectMany(p => Directory.GetDirectories(p)).Select(p => Path.GetFileName(p))
-        .Distinct().Order().ToArray();
-
-    public static string? Find(string theme, string name) =>
-        Folders(theme).Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
-
-    public static IEnumerable<string> Files(string theme, string folder) =>
-        Folders(theme).Select(d => Path.Combine(d, folder)).Where(Directory.Exists)
-            .SelectMany(d => Directory.GetFiles(d)).Distinct();
 }

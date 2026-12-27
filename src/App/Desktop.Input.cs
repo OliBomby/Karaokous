@@ -54,7 +54,7 @@ internal sealed partial class Desktop
         bool alt = (modifiers & SDL_Keymod.KMOD_ALT) != 0;
 
         if (key == SDLK_F11 || (alt && key == SDLK_RETURN))
-            SetFullscreen(!settings.Fullscreen);
+            window.SetFullscreen(!settings.Fullscreen);
         else if (key == SDLK_PRINTSCREEN || (ctrl && key == SDLK_F12))
             screenshot = true;
         else if ((key == SDLK_PAUSE || (ctrl && key == SDLK_p)) && stage != null)
@@ -76,27 +76,9 @@ internal sealed partial class Desktop
         switch (screen)
         {
             case Screen.Home: home.HandleKey(key); break;
-            case Screen.Configure: Configure(key, ctrl); break;
-            case Screen.Devices:
-                if (key == SDLK_ESCAPE) screen = Screen.Configure;
-                else if (key == SDLK_RETURN || (ctrl && key == SDLK_s))
-                {
-                    settings.Output = devices.Output;
-                    settings.Save();
-                    screen = Screen.Configure;
-                }
-                else devices.HandleKey(key, ctrl);
-                break;
-
-            case Screen.Folders:
-                if (key == SDLK_ESCAPE)
-                {
-                    screen = Screen.Configure;
-                    settings.Save();
-                    jobs.Scan();
-                }
-                else if (ctrl && key == SDLK_s) settings.Save();
-                else folders.HandleKey(key);
+            case Screen.Configure:
+                configuration.HandleKey(key, ctrl);
+                if (!configuration.IsOpen) screen = Screen.Home;
                 break;
 
             case Screen.Browser or Screen.Jukebox: BrowserKey(key, ctrl, shift); break;

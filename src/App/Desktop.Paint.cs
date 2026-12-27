@@ -12,8 +12,6 @@ internal sealed partial class Desktop
                 home.Draw(canvas, loaded, guests.GuestUrl);
                 break;
             case Screen.Configure: configuration.Draw(canvas, Now); break;
-            case Screen.Devices: devices.Draw(canvas); break;
-            case Screen.Folders: folders.Draw(canvas); break;
             case Screen.Browser: browser.Draw(canvas, stage, queue.Count); break;
             case Screen.Queue:
                 int remaining = Math.Max(0, settings.Timeout - (int)(Now - idle));

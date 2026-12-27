@@ -5,14 +5,13 @@ namespace Karaokous;
 
 internal sealed partial class Desktop : IDisposable
 {
-    enum Screen { Home, Configure, Devices, Folders, Browser, Queue, Parts, Stage, Jukebox }
+    enum Screen { Home, Configure, Browser, Queue, Parts, Stage, Jukebox }
     readonly Settings settings;
     readonly Playlist queue;
     readonly SongBrowser browser;
     readonly HomeMenu home;
-    readonly ConfigurationMenu configuration;
-    readonly AudioDevices devices = new();
-    readonly FolderPicker folders;
+    readonly SettingsScreen configuration;
+    readonly DesktopWindow window;
     readonly PlaylistMenu playlistMenu;
 
     readonly Stopwatch clock;
@@ -22,7 +21,7 @@ internal sealed partial class Desktop : IDisposable
     readonly IHostApplicationLifetime lifetime;
 
     Screen screen;
-    Canvas canvas;
+    Canvas canvas => window.Canvas;
     bool running = true;
     bool loaded;
     bool screenshot;
@@ -32,7 +31,8 @@ internal sealed partial class Desktop : IDisposable
     double idle;
 
     public Desktop(Settings settings, Catalog catalog, Playlist queue, BackgroundJobs jobs,
-        GuestServer guests, Notifications notifications, IHostApplicationLifetime lifetime)
+        GuestServer guests, Notifications notifications, IHostApplicationLifetime lifetime,
+        DesktopWindow window, SettingsScreen configuration)
     {
         this.settings = settings;
         this.queue = queue;
@@ -41,13 +41,18 @@ internal sealed partial class Desktop : IDisposable
         this.notifications = notifications;
         this.lifetime = lifetime;
 
-        canvas = new Canvas(settings);
+        this.window = window;
+        this.configuration = configuration;
         clock = Stopwatch.StartNew();
         browser = new SongBrowser(catalog, settings);
-        folders = new FolderPicker(settings);
-        configuration = CreateConfiguration();
         playlistMenu = new PlaylistMenu(queue);
         home = new HomeMenu(Browse, OpenQueue, OpenConfiguration, () => running = false);
+    }
+
+    void OpenConfiguration()
+    {
+        configuration.Open();
+        screen = Screen.Configure;
     }
 
     public void Run(bool openBrowser, string? play)
@@ -121,6 +126,5 @@ internal sealed partial class Desktop : IDisposable
         if (screen == Screen.Stage) queue.Finish();
         home.Dispose();
         settings.Save();
-        canvas.Dispose();
     }
 }
