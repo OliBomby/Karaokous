@@ -130,13 +130,32 @@ def configure(home, folder):
     wait(lambda: len(songs()) == 2, "rescan after leaving Paths")
 
 
+def check_menu_tint():
+    # A single still cannot catch a flash of the previous shade when one
+    # crossfade ends and the next begins. Sample across several handoffs.
+    def distance(a, b):
+        return max(abs(x - y) for x, y in zip(a, b))
+
+    start = ImageGrab.grab()
+    colors = [start.getpixel((430, 290))]
+    deadline = monotonic() + 3.2
+    while monotonic() < deadline:
+        sleep(.025)
+        image = ImageGrab.grab()
+        assert image.getpixel((1000, 355)) == start.getpixel((1000, 355)), "singer keeps its color"
+        colors.append(image.getpixel((430, 290)))
+
+    assert any(abs(c[0] - colors[0][0]) > 10 for c in colors), "cycling menu tint"
+    for step in (1, 2):
+        for a, b, c in zip(colors, colors[step:], colors[2 * step:]):
+            jump = min(distance(a, b), distance(b, c)) - distance(a, c)
+            assert jump < 10, "tint jumped back to an earlier shade"
+
+
 def exercise(home, folder):
     wait(lambda: len(songs()) == 2, "server did not start")
     wait(lambda: max(ImageGrab.grab().getpixel((430, 290))) > 20, "home screen")
-    home_screen = ImageGrab.grab()
-    background = home_screen.getpixel((430, 290))
-    wait(lambda: abs(ImageGrab.grab().getpixel((430, 290))[0] - background[0]) > 10, "cycling menu tint")
-    assert ImageGrab.grab().getpixel((1000, 355)) == home_screen.getpixel((1000, 355)), "singer keeps its color"
+    check_menu_tint()
     configure(home, folder)
     # KeyDown must leave printable input for Avalonia's TextInput event.
     # With no filtering, Home would select the duet instead of the solo.

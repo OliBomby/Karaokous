@@ -80,6 +80,8 @@ internal sealed class MenuBackground : Panel
         var clock = Stopwatch.StartNew();
         var fade = new Animation
         {
+            // Hold the final opacity until the next image takes its place.
+            FillMode = FillMode.Forward,
             Children =
             {
                 new KeyFrame { Cue = new Cue(0), Setters = { new Setter(OpacityProperty, 0d) } },
@@ -88,24 +90,30 @@ internal sealed class MenuBackground : Panel
         };
 
         current.Source = MenuTheme.Copy(source);
+        Task fading = Task.CompletedTask;
+        long target = Step;
         try
         {
             while (!run.IsCancellationRequested)
             {
-                // Allow for the time spent filtering and uploading so a full
-                // cycle still takes 20 seconds on a slower computer.
-                long target = (clock.ElapsedMilliseconds / Step + 1) * Step;
+                // Filter the following shade during the current transition.
                 using var shade = await Task.Run(() => Shade(source, target));
+                await fading;
                 if (run.IsCancellationRequested) return;
 
+                if (next.Source != null)
+                {
+                    Clear(current);
+                    current.Source = next.Source;
+                }
+                next.Opacity = 0;
                 next.Source = MenuTheme.Copy(shade);
-                fade.Duration = TimeSpan.FromMilliseconds(Math.Max(1, target - clock.ElapsedMilliseconds));
-                await fade.RunAsync(next, run.Token);
-                if (run.IsCancellationRequested) return;
 
-                Clear(current);
-                current.Source = next.Source;
-                next.Source = null;
+                // Keep the 20-second cycle aligned after a slow frame.
+                long now = clock.ElapsedMilliseconds;
+                fade.Duration = TimeSpan.FromMilliseconds(Math.Max(1, target - now));
+                fading = fade.RunAsync(next, run.Token);
+                target = Math.Max(target + Step, (now / Step + 1) * Step);
             }
         }
         catch (OperationCanceledException) when (run.IsCancellationRequested) { }
