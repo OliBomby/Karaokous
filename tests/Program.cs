@@ -77,6 +77,7 @@ try
     Check(catalog.Songs.Single(s => s.File == main) == song, "catalog cache round trip");
     CheckBrowser(catalog, song);
     CheckSongSelection(song);
+    CheckGuestScheduling(song);
     CheckQueue(song);
     await CheckWeb(catalog, song);
     await CheckMedia(song, chart);
@@ -383,6 +384,39 @@ void CheckSongSelection(Song song)
     menu.HandleKey(SDLK_RETURN);
     Check(choice.Voices.Single() == choice.Chart.Parts[3], "group navigation follows the lyric grid");
     File.Delete(file);
+}
+
+void CheckGuestScheduling(Song song)
+{
+    var scheduler = new GuestScheduler();
+    List<Request> requests =
+    [
+        new(1, song, "Alex", 120), // already confirmed
+        new(2, song, "Alex", 30),
+        new(3, song, null, 45),    // the host holds this slot
+        new(4, song, "Bea", 90),
+        new(5, song, "Chris", 30),
+        new(6, song, " bea ", 10),
+        new(7, song, "Dana", 180)
+    ];
+
+    scheduler.Arrange(requests, confirmedCount: 1, currentSinger: "CHRIS", remainingSeconds: 60);
+    long[] expected = [1, 4, 3, 7, 5, 6, 2];
+    Check(requests.Select(r => r.Id).SequenceEqual(expected),
+        "first turns, host slots, promised turns and per-singer order");
+    scheduler.Arrange(requests, 1, "CHRIS", 60);
+    Check(requests.Select(r => r.Id).SequenceEqual(expected), "forecasting twice leaves the order intact");
+
+    // A previous forecast alone cannot push a guest behind a first-time singer.
+    List<Request> tied = [new(9, song, "New", 60), new(8, song, "Alex", 60.0001)];
+    scheduler.Arrange(tied, 0, null, 0);
+    Check(tied[0].Id == 8, "request ID decides a tie within a millisecond");
+    scheduler.RecordSingingTime("ALEX", 15, tied);
+    scheduler.Arrange(tied, 0, null, 0);
+    Check(tied[0].Id == 9, "actual singing time changes future priority");
+
+    Check(GuestScheduler.CountConfirmed(tied, 45, 15, 2) == 2, "include a turn starting exactly at the horizon");
+    Check(GuestScheduler.CountConfirmed(tied, 45.01, 15, 2) == 1, "include the inter-song delay in confirmations");
 }
 
 void CheckQueue(Song song)

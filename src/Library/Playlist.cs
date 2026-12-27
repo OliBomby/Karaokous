@@ -15,8 +15,7 @@ internal sealed class Playlist(Settings settings)
     // holds the lock through persistence, or returns a snapshot for display.
     readonly Lock gate = new();
     readonly List<Request> requests = [];
-    readonly Dictionary<string, double> history = [];
-    readonly HashSet<string> performed = [];
+    readonly GuestScheduler scheduler = new();
     long nextId;
     // The first confirmedCount entries keep their slots during automatic scheduling.
     int confirmedCount;
@@ -157,27 +156,10 @@ internal sealed class Playlist(Settings settings)
         lock (gate)
         {
             secondsUntilNext = left + settings.Timeout;
-            if (currentSinger != null && elapsed > 0) RecordSingingTime(currentSinger, elapsed);
+            if (currentSinger != null && elapsed > 0)
+                scheduler.RecordSingingTime(currentSinger, elapsed, requests);
             if (Confirm()) Save();
         }
-    }
-
-    void RecordSingingTime(string singer, double elapsed)
-    {
-        // Everyone waiting earns the same share of the elapsed time. The
-        // person on stage also spends the full duration of their turn.
-        var participants = requests.Select(entry => entry.Singer)
-            .OfType<string>()
-            .Append(singer)
-            .Distinct()
-            .ToArray();
-
-        double share = elapsed / participants.Length;
-        foreach (string name in participants)
-            history[name] = history.GetValueOrDefault(name) - share;
-
-        history[singer] += elapsed;
-        performed.Add(singer);
     }
 
     public void Finish()
@@ -192,72 +174,23 @@ internal sealed class Playlist(Settings settings)
 
     bool Confirm()
     {
-        // The setting is in minutes. Zero disables new confirmations and
-        // the final choice (61) promises every turn regardless of wait time.
-        if (settings.Horizon <= 0) return false;
-        int before = confirmedCount;
-        double start = secondsUntilNext;
+        int count = GuestScheduler.CountConfirmed(requests, secondsUntilNext, settings.Timeout, settings.Horizon);
+        if (count <= confirmedCount) return false; // Never revoke a promised turn.
 
-        for (int i = 0; i < requests.Count; i++)
-        {
-            if (settings.Horizon <= 60 && start > settings.Horizon * 60) break;
-            confirmedCount = Math.Max(confirmedCount, i + 1);
-            start += requests[i].Duration + settings.Timeout;
-        }
-
-        return confirmedCount != before;
+        confirmedCount = count;
+        return true;
     }
 
     void Update(bool reorder = true)
     {
-        if (reorder && confirmedCount < requests.Count) ScheduleGuests();
+        if (reorder && confirmedCount < requests.Count)
+        {
+            double remaining = Math.Max(0, secondsUntilNext - settings.Timeout);
+            scheduler.Arrange(requests, confirmedCount, currentSinger, remaining);
+        }
+
         Confirm();
         Save();
-    }
-
-    void ScheduleGuests()
-    {
-        // Forecast the cost of the current and promised turns on copies.
-        // Only actual playback changes the singer's long-term balance.
-        var balances = new Dictionary<string, double>(history);
-        var hasSung = new HashSet<string>(performed);
-
-        void Charge(string? singer, double seconds)
-        {
-            if (singer == null) return;
-            balances[singer] = balances.GetValueOrDefault(singer) + seconds;
-            hasSung.Add(singer);
-        }
-
-        Charge(currentSinger, Math.Max(0, secondsUntilNext - settings.Timeout));
-        foreach (var request in requests.Take(confirmedCount))
-            Charge(request.Singer, request.Duration);
-
-        // A singer's requests keep their relative order. Only the next one
-        // competes for a slot. Host requests have no singer and stay put.
-        var waiting = requests.Skip(confirmedCount)
-            .Where(request => request.Singer != null)
-            .GroupBy(request => request.Singer!)
-            .ToDictionary(group => group.Key, group => new Queue<Request>(group));
-
-        // First turns win. Then prefer lower balances, including a quarter
-        // of the upcoming song. Break millisecond ties by request order.
-        (bool HasSung, double CostMs, long RequestId) Priority(string singer)
-        {
-            var next = waiting[singer].Peek();
-            double cost = balances.GetValueOrDefault(singer) + next.Duration / 4;
-            return (hasSung.Contains(singer), Math.Round(1000 * cost), next.Id);
-        }
-
-        for (int i = confirmedCount; i < requests.Count; i++)
-        {
-            if (requests[i].Singer == null) continue;
-
-            string singer = waiting.Keys.MinBy(Priority)!;
-            requests[i] = waiting[singer].Dequeue();
-            if (waiting[singer].Count == 0) waiting.Remove(singer);
-            Charge(singer, requests[i].Duration);
-        }
     }
 
     void Save() => Storage.Save("queue.json", requests.Select((r, i) =>
