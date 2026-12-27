@@ -16,6 +16,11 @@ int checks = 0;
 
 try
 {
+    if (args is ["--frames", var output])
+    {
+        Frames.Capture(Path.GetFullPath(output), temp.FullName);
+        return;
+    }
     CheckGraphics();
 
     // Use real containers and decoder processes with no musical content.
