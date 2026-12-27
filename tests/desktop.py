@@ -1,0 +1,132 @@
+"""Drive the actual SDL window on an isolated X display with silent media."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+from time import sleep, monotonic
+import urllib.request
+
+from PIL import ImageGrab
+
+if os.environ.get("KARAOKE_TEST_DISPLAY") != "1":
+    os.environ["KARAOKE_TEST_DISPLAY"] = "1"
+    os.execvp("xvfb-run", ["xvfb-run", "-a", "-s", "-screen 0 1366x768x24 -noreset", sys.executable, *sys.argv])
+
+sp.run(["setxkbmap", "-option", "srvrkeys:none"], check=True)
+app = Path(sys.argv[1]).resolve()
+os.environ.update(SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="x11")
+base = "http://127.0.0.1:32891/api/"
+
+
+def key(*keys):
+    for k in keys:
+        sp.run(["xdotool", "key", k], check=True)
+        sleep(.13)
+
+
+def wait(condition, message):
+    deadline = monotonic() + 6
+    while monotonic() < deadline:
+        if condition():
+            return
+        sleep(.08)
+    raise AssertionError(message)
+
+
+def pixels():
+    return ImageGrab.grab().tobytes()
+
+
+def api(path, body=None):
+    data = json.dumps(body).encode() if body else None
+    with urllib.request.urlopen(base + path, data, timeout=3) as response:
+        return response.read()
+
+
+def songs():
+    try:
+        return json.loads(api("getDataBase.json"))
+    except OSError:
+        return []
+
+
+def queue():
+    return json.loads(api("getCurrentPlaylist.json"))
+
+
+def create_fixture(folder):
+    folder.mkdir()
+    track = folder / "test.ogg"
+    sp.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+            "-t", "24", track], check=True)
+    shutil.copyfile(track, folder / "off-vocal.ogg")
+    sp.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=20",
+            "-t", "24", "-c:v", "mpeg4", folder / "test.mp4"], check=True)
+    headers = "#ARTIST:Demo\n#AUDIO:test.ogg\n#VIDEO:test.mp4\n#BPM:120\n"
+    lyrics = ": 0 56 3 Light\n: 56 32 4  up\n- 88\n: 140 30 3 Again\n"
+    (folder / "test.txt").write_text(headers + "#TITLE:Solo\n" + lyrics + "E\n")
+    (folder / "duet.txt").write_text(headers + "#TITLE:Duet\nP 1\n" + lyrics + "P 2\n" + lyrics + "E\n")
+
+
+def exercise(home, folder):
+    wait(lambda: len(songs()) == 2, "server did not start")
+    wait(lambda: max(ImageGrab.grab().getpixel((430, 290))) > 20, "home screen")
+    key("Return", "End", "ctrl+f", "Return")
+    sleep(2)
+    first = pixels()
+    sleep(.4)
+    assert first != pixels(), "moving video"
+    key("ctrl+p")
+    sleep(.4)
+    paused = pixels()
+    sleep(.4)
+    assert paused == pixels(), "pause freezes video"
+    key("Print")
+    wait(lambda: list(home.glob("karaoke-*.png")), "screenshot")
+    key("ctrl+p", "ctrl+F6", "ctrl+shift+F6")
+    settings = home / "settings.json"
+    assert json.loads(settings.read_text())["Gaps"][str(folder / "test.txt")] == 110
+    key("ctrl+F7", "ctrl+F5", "ctrl+b", "ctrl+s", "ctrl+c", "ctrl+v", "ctrl+h", "ctrl+k", "ctrl+l")
+    key("ctrl+Right", "ctrl+Left", "ctrl+Home", "ctrl+shift+r")
+    sleep(.5)
+    key("ctrl+r", "Escape")
+    sleep(.4)
+    key("F4", "Up", "Down", "F4", "ctrl+r")
+    sleep(.5)
+    assert json.loads(settings.read_text())["Gaps"][str(folder / "test.txt")] == -10
+
+    duet = next(s for s in songs() if s["Title"] == "Duet")
+    api("add", dict(duet, RequestedBy="Guest"))
+    key("Up", "Return", "Return", "Escape")
+    assert len(queue()) == 1, "cancelled part selection lost the request"
+    key("Return", "Return")
+    wait(lambda: not queue(), "start duet")
+    sleep(2)
+    key("Escape", "Up", "Return", "Escape", "Escape")
+
+
+with tempfile.TemporaryDirectory() as temp:
+    home = Path(temp)
+    os.environ["KARAOKE_HOME"] = temp
+    folder = home / "songs"
+    create_fixture(folder)
+    with sp.Popen([app, "--port", "32891", folder], stderr=sp.PIPE, text=True) as game:
+        try:
+            exercise(home, folder)
+            game.wait(timeout=5)
+        finally:
+            if game.poll() is None:
+                game.kill()
+            errors = game.stderr.read()
+            if errors:
+                print(errors)
+    assert game.returncode == 0 and not errors
+    profile = json.loads((home / "settings.json").read_text())
+    assert len(profile["Favorites"]) == 1 and len(profile["Plays"]) == 2
+    assert profile["Centered"] and not profile["Shadow"] and not profile["Progressive"]
+    assert profile["MutedVocals"] and profile["Suppress"]
+    print("Desktop playback, video, pause, controls, persistence and guest duet passed.")
