@@ -52,7 +52,6 @@ internal sealed class Settings
     public int VideoDelayMs { get; set; }
     public bool Video { get; set; } = true;
     public int Bars { get; set; } = 3;
-    public string Camera { get; set; } = "";
     public bool Roformer { get; set; }
     public int Port { get; set; } = 8000;
     public bool Lan { get; set; }

@@ -191,7 +191,6 @@ internal sealed partial class Desktop
             case SDLK_h: Flash((settings.Progressive ^= true) ? "Asian mode" : "Western mode"); break;
             case SDLK_l: Flash($"Lyric shadow {On(settings.Shadow ^= true)}"); break;
             case SDLK_k: Flash((settings.Centered ^= true) ? "Centered lyrics" : "Normal lyrics"); break;
-            case SDLK_a: live.ToggleCamera(); break;
             case SDLK_COMMA or SDLK_PERIOD:
                 settings.VideoDelayMs += key == SDLK_COMMA ? -10 : 10;
                 Flash($"Video delay {settings.VideoDelayMs} ms");

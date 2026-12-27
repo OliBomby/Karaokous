@@ -13,34 +13,26 @@ internal sealed class Video : IDisposable
     readonly CancellationTokenSource cancel = new();
     readonly Process process;
     readonly Task decoder;
-    readonly bool camera;
     double next;
 
     public int Width { get; }
     public int Height { get; }
     public Texture? Frame { get; private set; }
 
-    public Video(string path, double position, bool camera = false)
+    public Video(string path, double position)
     {
-        this.camera = camera;
         next = Math.Max(0, position);
-        var info = camera ? new Media.Info(0, 1280, 720) : Media.Probe(path);
+        var info = Media.Probe(path);
         if (info.Width < 1 || info.Height < 1) throw new InvalidDataException("No video stream");
         double scale = Math.Min(1, Math.Min(3840d / info.Width, 2160d / info.Height));
         Width = (int)(info.Width * scale);
         Height = (int)(info.Height * scale);
 
-        string[] input = camera ? CameraInput(path) : ["-ss", Media.Seconds(next), "-i", path];
-        process = Media.Ffmpeg([.. input, "-an", "-vf", $"fps={Fps},scale={Width}:{Height}",
-            "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1"]);
+        process = Media.Ffmpeg("-ss", Media.Seconds(next), "-i", path, "-an",
+            "-vf", $"fps={Fps},scale={Width}:{Height}", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1");
         for (int i = 0; i < 3; i++) free.Writer.TryWrite(new byte[Width * Height * 4]);
         decoder = Task.Run(Decode);
     }
-
-    static string[] CameraInput(string path) =>
-        OperatingSystem.IsWindows() ? ["-f", "dshow", "-i", $"video={path}"] :
-        OperatingSystem.IsMacOS() ? ["-f", "avfoundation", "-i", $"{path}:none"] :
-        ["-f", "v4l2", "-i", path];
 
     async Task Decode()
     {
@@ -59,10 +51,10 @@ internal sealed class Video : IDisposable
 
     public void Update(Canvas canvas, double time)
     {
-        while ((camera || next <= time) && ready.Reader.TryRead(out var pixels))
+        while (next <= time && ready.Reader.TryRead(out var pixels))
         {
             next += 1d / Fps;
-            if (camera || next > time || !ready.Reader.TryPeek(out _))
+            if (next > time || !ready.Reader.TryPeek(out _))
             {
                 Frame ??= new Texture(canvas.Renderer, Width, Height);
                 Frame.Update(pixels);

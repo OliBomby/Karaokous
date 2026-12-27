@@ -25,7 +25,6 @@ try
             case "--monitor": settings.Monitor = int.Parse(args[++i]); break;
             case "--fullscreen": settings.Fullscreen = true; break;
             case "--windowed": settings.Fullscreen = false; break;
-            case "--camera": settings.Camera = args[++i]; break;
             case "--play": play = Path.GetFullPath(args[++i]); break;
             case "--separate": separate = args[++i]; break;
             case "--roformer": settings.Roformer = true; break;
@@ -37,7 +36,7 @@ try
                 Console.WriteLine("""
                     Karaoke [folders...] [--browser | --play chart.txt | --server-only]
                       --theme NAME   --monitor N   --fullscreen   --windowed
-                      --local | --lan   --port N   --url URL   --camera DEVICE
+                      --local | --lan   --port N   --url URL
                       --separate chart.txt [--roformer | --mdx]
                     """);
                 return 0;

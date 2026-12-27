@@ -12,7 +12,6 @@ internal sealed class Stage : IDisposable
     readonly double contrast;
     readonly Lyrics? lyrics;
     Video? video;
-    bool camera;
     nint blur;
 
     public Song Song { get; }
@@ -47,22 +46,10 @@ internal sealed class Stage : IDisposable
         video = null;
         try
         {
-            if (camera)
-            {
-                string device = settings.Camera.Length > 0 ? settings.Camera :
-                    OperatingSystem.IsLinux() ? "/dev/video0" : "0";
-                video = new Video(device, 0, true);
-            }
-            else if (settings.Video && Song.Video != null)
+            if (settings.Video && Song.Video != null)
                 video = new Video(Song.Video, Position + Song.VideoGap);
         }
         catch (Exception e) { Console.Error.WriteLine(e.Message); }
-    }
-
-    public void ToggleCamera()
-    {
-        camera = !camera;
-        OpenVideo();
     }
 
     public void AdjustGap(int? change)
@@ -75,7 +62,7 @@ internal sealed class Stage : IDisposable
     public void Seek(double t)
     {
         Audio.Seek(Math.Max(0, t));
-        if (!camera) OpenVideo();
+        OpenVideo();
     }
 
     public void Jump(int direction)

@@ -67,7 +67,6 @@ Use Command for Ctrl on macOS. The selected display is zero-based on the command
 | Performance | Ctrl+F5 / F6, Ctrl+F7 | Move lyrics by −10 / +10 ms or reset. Add Shift for 100 ms steps |
 | Performance | Ctrl+, / Ctrl+. | Adjust audio to video delay |
 | Performance | Ctrl+K, Ctrl+H, Ctrl+L | Center lyrics, switch Asian or Western highlighting, toggle shadow |
-| Performance | Ctrl+A | Toggle the camera background |
 | Performance | Ctrl+S, Ctrl+V, Ctrl+C | Guide tone, vocal stem mute, stereo center suppression |
 | Performance | Ctrl+B | Cycle synchronized mixes |
 | Browser or performance | Ctrl+Shift+B | Create or check an off-vocal mix |
@@ -100,7 +99,6 @@ Place a full alternate mix ending in `off-vocal`, `instrumental`, `no-vocals` or
 
 A matching mix is reused. Otherwise the first run downloads ONNX Runtime and the chosen model, verifies the pinned SHA-256 digests and caches them under `models/`. Audio stays local. The MDX-Net HQ 3 model is about 67 MB. BS-RoFormer EP317 is about 645 MB and needs several GB of RAM. Both run on CPU. The output is a sibling `.off-vocal.ogg`. UltraStar also gets an `.off-vocal.txt` edition. Existing files are preserved. See [model sources and credits](NOTICE.md).
 
-To choose the camera pass `--camera /dev/video0` on Linux, a DirectShow device name on Windows or an AVFoundation video index on macOS. The camera path requests video only.
 
 ## Themes and profiles
 
