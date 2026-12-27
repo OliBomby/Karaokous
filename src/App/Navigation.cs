@@ -173,6 +173,11 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         {
             case BrowserScreen.Result.Home: screen = Screen.Home; break;
             case BrowserScreen.Result.Queue: OpenQueue(); break;
+            case BrowserScreen.Result.PlayQueue:
+                // The queue may have emptied while the popup was open.
+                if (queue.Snapshot(limit: 1).FirstOrDefault()?.Entry is Request request)
+                    Choose(request.Song.File, request);
+                break;
             case BrowserScreen.Result.Perform when browser.Selected is Song song: Choose(song.File); break;
         }
     }

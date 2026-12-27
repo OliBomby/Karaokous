@@ -1,4 +1,3 @@
-using System.Drawing;
 using static Karaokous.Canvas;
 
 namespace Karaokous;
@@ -59,15 +58,6 @@ internal static class PlaylistView
     {
         var text = canvas.Text;
         var style = text.StyleFor(selected ? "mainmenu_option_selected" : "mainmenu_option");
-        // Performous blends in linear light. SDL blends in display space,
-        // which otherwise makes the translucent, unselected rows too faint.
-        if (style.Fill.A is > 0 and < 255)
-        {
-            double alpha = style.Fill.A / 255d;
-            int opacity = (int)Math.Round(255 * Math.Sqrt(alpha));
-            style = style with { Fill = Color.FromArgb(opacity, style.Fill) };
-        }
-
         var glyph = text.Raster(value, style, false);
         double width = (time ? .18 : .675) * Width;
         double scale = Math.Min(width / glyph.Advance, height / glyph.Height);

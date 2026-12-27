@@ -35,6 +35,16 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
 
         string path = Assets.Find(canvas.Theme, name + ".svg")!;
         style = Style.Load(path);
+
+        // Performous blends in linear light. SDL blends in display space,
+        // which otherwise makes the translucent, unselected rows too faint.
+        if (name is ("mainmenu_option" or "mainmenu_option_selected") && style.Fill.A is > 0 and < 255)
+        {
+            double alpha = style.Fill.A / 255d;
+            int opacity = (int)Math.Round(255 * Math.Sqrt(alpha));
+            style = style with { Fill = Color.FromArgb(opacity, style.Fill) };
+        }
+
         styles[name] = style;
         return style;
     }

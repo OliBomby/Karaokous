@@ -114,7 +114,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
         if (song != null)
         {
-            DrawCovers(canvas);
+            CoverCarousel.Draw(canvas, visible, Index, Focus == Row.Songs);
             canvas.VoiceIcons(song.Voices);
         }
 
@@ -136,39 +136,17 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     string Caption(Song? song, int queueCount)
     {
-        string query = search == "" ? "<type to search>" : search;
         return Focus switch
         {
-            Row.Playlist => $"Playlist ({queueCount})   ↵ open",
-            Row.Sort => $"←  Sort by {orders[order].Label}  →",
-            Row.Filter => $"←  {filters[filter].Label}  →",
+            Row.Playlist when queueCount == 0 => "↵ start a playlist with this song!",
+            Row.Playlist => "↵ open the playlist menu",
+            Row.Sort => $"↔ sort order:  {orders[order].Label}",
+            Row.Filter => $"↔ type filter:  {filters[filter].Label}",
             Row.Details => $"{song?.Genre}   {song?.Year}   {song?.Language}   {song?.Creator}",
-            _ => $"{query}  ↔ songs   ↕ options"
+            _ when search != "" => search,
+            _ when filter != 0 => filters[filter].Label,
+            _ when order != 0 => orders[order].Label,
+            _ => "<type in to search>   ↔ songs    ↕ options"
         };
-    }
-
-    void DrawCovers(Canvas canvas)
-    {
-        const int center = 562;
-        const int spacing = 204;
-        double baseline = canvas.Height - 47;
-
-        // Keep two covers to the left and four to the right of the selection.
-        int first = Math.Max(0, Index - 2);
-        int last = Math.Min(Count - 1, Index + 4);
-        for (int i = first; i <= last; i++)
-        {
-            var song = visible[i];
-            var cover = canvas.Image(song.Cover ?? song.Background ?? "no_cover.svg");
-            if (cover == null) continue;
-
-            bool selected = i == Index;
-            double width = (selected ? 198 : 172) * Math.Min(1, cover.Aspect);
-            double height = width / cover.Aspect;
-            double left = center + (i - Index) * spacing - width / 2;
-
-            canvas.Draw(cover, left, baseline - height, width, height, selected ? 1 : .72);
-            canvas.Draw(cover, left, baseline, width, height, .32);
-        }
     }
 }

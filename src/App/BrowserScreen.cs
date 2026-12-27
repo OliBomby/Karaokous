@@ -8,12 +8,13 @@ namespace Karaokous;
 internal sealed class BrowserScreen(SongBrowser browser, Settings settings, DesktopWindow window,
     Playlist queue, BackgroundJobs jobs, Notifications notifications) : IDisposable
 {
-    public enum Result { Stay, Home, Queue, Perform }
+    public enum Result { Stay, Home, Queue, PlayQueue, Perform }
 
     readonly Stopwatch clock = Stopwatch.StartNew();
     double Now => clock.Elapsed.TotalSeconds;
     double previewAt;
     Stage? preview;
+    PlaylistPopup? popup;
 
     public bool HasPreview => preview != null;
     public bool Jukebox { get; private set; }
@@ -23,6 +24,7 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
     public void Open()
     {
         ClosePreview();
+        popup = null;
         Jukebox = false;
         previewAt = Now + .35;
         browser.FocusSongs();
@@ -42,7 +44,7 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
 
     public void Type(string? text)
     {
-        if (Jukebox) return;
+        if (Jukebox || popup != null) return;
         browser.Type(text);
         Refresh();
     }
@@ -69,6 +71,7 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
         if (!Jukebox)
         {
             browser.Draw(canvas, preview, queue);
+            popup?.Draw(canvas);
             return;
         }
 
@@ -106,6 +109,8 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
 
     public Result HandleKey(SDL_Keycode key, bool ctrl, bool shift)
     {
+        if (popup != null) return PopupKey(popup, key);
+
         var song = browser.Selected;
         if (ctrl && key == SDLK_r) jobs.Scan();
         else if (ctrl && shift && key == SDLK_b && song != null) jobs.Separate(song);
@@ -114,6 +119,30 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
         else if (key == SDLK_F4 && song != null) ToggleJukebox();
         else if (Jukebox) JukeboxKey(key);
         else return PickerKey(key, song);
+        return Result.Stay;
+    }
+
+    Result PopupKey(PlaylistPopup menu, SDL_Keycode key)
+    {
+        if (key is not (SDLK_RETURN or SDLK_ESCAPE))
+        {
+            menu.Move(key);
+            return Result.Stay;
+        }
+
+        popup = null;
+        browser.FocusSongs();
+        if (key == SDLK_ESCAPE) return Result.Stay;
+
+        switch (menu.Selected)
+        {
+            case PlaylistPopup.Action.Next: return Result.PlayQueue;
+            case PlaylistPopup.Action.View:
+                ClosePreview();
+                return Result.Queue;
+            case PlaylistPopup.Action.Shuffle: queue.Shuffle(); break;
+            case PlaylistPopup.Action.Clear: queue.Clear(); break;
+        }
         return Result.Stay;
     }
 
@@ -183,9 +212,14 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
             case SDLK_RIGHT: MoveAcross(1); break;
 
             case SDLK_RETURN when browser.Focus == SongBrowser.Row.Playlist:
-                if (queue.Count == 0 && song != null) queue.Add(song, Media.Duration(song));
-                ClosePreview();
-                return Result.Queue;
+                notifications.Clear();
+                if (queue.Count > 0) popup = PlaylistPopup.Browser();
+                else if (song != null)
+                {
+                    queue.Add(song, Media.Duration(song));
+                    browser.FocusSongs();
+                }
+                break;
 
             case SDLK_INSERT or SDLK_RETURN when song != null:
                 if (key == SDLK_RETURN && queue.Count == 0) return Result.Perform;

@@ -2,7 +2,7 @@ namespace Karaokous;
 
 internal sealed class PlaylistPopup
 {
-    internal enum Action { Next, Add, Shuffle, Clear, Play, Remove, Up, Down, Back }
+    internal enum Action { Next, Add, View, Shuffle, Clear, Play, Remove, Up, Down, Back }
 
     record Choice(Action Action, string Name, string Hint);
 
@@ -13,13 +13,21 @@ internal sealed class PlaylistPopup
     public long? Target { get; }
     public Action Selected => choices[index].Action;
 
-    PlaylistPopup(long? target, List<Choice> items)
+    PlaylistPopup(long? target, List<Choice> items, string backHint = "Back to playlist viewer")
     {
         Target = target;
-        items.Add(new(Action.Back, "Back", "Back to playlist viewer"));
+        items.Add(new(Action.Back, "Back", backHint));
         choices = items.ToArray();
         labels = choices.Select(item => item.Name).ToArray();
     }
+
+    public static PlaylistPopup Browser() => new(null,
+    [
+        new(Action.Next, "Play", ""),
+        new(Action.Shuffle, "Shuffle", ""),
+        new(Action.View, "View playlist", ""),
+        new(Action.Clear, "Clear playlist", "")
+    ], backHint: "");
 
     public static PlaylistPopup Options() => new(null,
     [
@@ -50,7 +58,7 @@ internal sealed class PlaylistPopup
         if (key is SDLK_DOWN or SDLK_RIGHT) index = Math.Min(choices.Length - 1, index + 1);
     }
 
-    public void Draw(Canvas canvas, bool fullPage)
+    public void Draw(Canvas canvas, bool fullPage = false)
     {
         // Leave the last song readable when all seven rows are occupied.
         MenuOverlay.Draw(canvas, labels, index, choices[index].Hint, bottomMargin: fullPage ? .105 : .12);
