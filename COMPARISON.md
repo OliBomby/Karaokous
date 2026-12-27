@@ -1,10 +1,10 @@
-# Karaoke and Performous compared
+# Karaokous and Performous compared
 
 The C# karaoke app has about **89% fewer application lines** than the full Rust game. The self-contained Linux release carries its own media tools, graphics libraries, fallback fonts and .NET runtimes. This simplifies setup and increases the download. On the Linux test host, the menu opened sooner and the software-rendered stage used less CPU. The C# player used more resident memory.
 
 ## What the stage looks like
 
-| Performous, Rust revision `64cad86d1` | Karaoke, .NET 11 |
+| Performous, Rust revision `64cad86d1` | Karaokous, .NET 11 |
 | --- | --- |
 | ![Original stage](docs/ref-stage.png) | ![New stage](docs/new-stage.png) |
 | ![Original browser](docs/ref-browser.png) | ![New browser](docs/new-browser.png) |
@@ -49,20 +49,20 @@ The [custom highlight](docs/custom.png) uses one overridden SVG and the default 
 | Source measure | Rust project | C# app and Rust worker |
 | --- | ---: | ---: |
 | Application source files before filtering tests | 287 | 53 |
-| Physical source lines including embedded tests | 75,872 | 6,861 |
-| Estimated application lines excluding tests | 58,309 | 6,544 |
+| Physical source lines including embedded tests | 75,872 | 6,863 |
+| Estimated application lines excluding tests | 58,309 | 6,546 |
 | Median lines per application file after filtering | 164 | 103 |
 | Largest application file after filtering | 863 | 329 |
 
-This is about **88.8% fewer application lines**. The baseline counts tracked Rust in `src`, the native helpers and `build.rs`. The estimate drops files ending in `tests.rs` and blocks marked with test or conditional test attributes, using the closing brace at the same indentation. It is an approximation. The new count covers 4,827 C# lines under `src` and 2,034 Rust lines under `worker/src` before filtering. The same test filter applies to both projects. Both counts include blank lines and comments and exclude standalone tests, packaging tools, assets, the shared phone client and dependency sources. The raw reduction is 91.0% including embedded tests.
+This is about **88.8% fewer application lines**. The baseline counts tracked Rust in `src`, the native helpers and `build.rs`. The estimate drops files ending in `tests.rs` and blocks marked with test or conditional test attributes, using the closing brace at the same indentation. It is an approximation. The new count covers 4,829 C# lines under `src` and 2,034 Rust lines under `worker/src` before filtering. The same test filter applies to both projects. Both counts include blank lines and comments and exclude standalone tests, packaging tools, assets, the shared phone client and dependency sources. The raw reduction is 91.0% including embedded tests.
 
 The baseline is the complete game. There is no equivalent stripped Rust build in this comparison. Removing game modes, sharing original assets, narrowing platform integrations and using existing libraries all contribute. The result says little about the relative expressiveness of Rust and C#.
 
-The easiest changes should be to parsing, lyric timing and scheduling. A chart becomes immutable timed phrases, the stage samples one playback clock, and the phones and desktop call the same queue. FFmpeg owns codec state, DryWetMIDI owns MIDI decoding, ASP.NET Core owns HTTP, and RichTextKit shapes text with HarfBuzz. SkiaSharp and Svg.Skia replace the former Pango, Cairo, GdkPixbuf, Fontconfig and librsvg bindings. SDL2, Skia and HarfBuzz still contain native code supplied through NuGet. The main implementation risks are synchronization, fallback font handling, process cancellation, FFT layouts and model formats. The desktop coordinates playback and navigation across partial files. The home menu, playlist menu, folder picker, song browser and part selection now own their local state. The refactor added 936 C# lines for named calculations, explicit branches, comments and spacing. No library dependency changed. The optional inference process keeps the original hardware-specific algorithms, at the cost of a second build toolchain and temporary PCM files. The original has broader automated coverage and more mature native packaging. Fewer lines alone do not prove reliability or lower maintenance cost.
+The easiest changes should be to parsing, lyric timing and scheduling. A chart becomes immutable timed phrases, the stage samples one playback clock, and the phones and desktop call the same queue. FFmpeg owns codec state, DryWetMIDI owns MIDI decoding, ASP.NET Core owns HTTP, and RichTextKit shapes text with HarfBuzz. SkiaSharp and Svg.Skia replace the former Pango, Cairo, GdkPixbuf, Fontconfig and librsvg bindings. SDL2, Skia and HarfBuzz still contain native code supplied through NuGet. The main implementation risks are synchronization, fallback font handling, process cancellation, FFT layouts and model formats. The desktop coordinates playback and navigation across partial files. The home menu, playlist menu, folder picker, song browser and part selection now own their local state. The earlier readability refactor added 936 C# lines for named calculations, explicit branches, comments and spacing. No library dependency changed. The optional inference process keeps the original hardware-specific algorithms, at the cost of a second build toolchain and temporary PCM files. The original has broader automated coverage and more mature native packaging. Fewer lines alone do not prove reliability or lower maintenance cost.
 
 ## Performance
 
-The following timings and memory numbers predate the readability refactor. Release builds were tested on the same Linux x64 host using Xvfb, software OpenGL, a warmed PulseAudio null sink, a cached one-chart library and normalization disabled. The original was rebuilt from the checkout with Cargo in release mode. Karaoke used .NET SDK 11.0.101 and its self-contained release build. Both used the same menu, browser and stage sequence. The C# desktop normally targets 60 frames per second.
+The following timings and memory numbers predate the readability refactor. Release builds were tested on the same Linux x64 host using Xvfb, software OpenGL, a warmed PulseAudio null sink, a cached one-chart library and normalization disabled. The original was rebuilt from the checkout with Cargo in release mode. Karaokous used .NET SDK 11.0.101 and its self-contained release build. Both used the same menu, browser and stage sequence. The C# desktop normally targets 60 frames per second.
 
 | Median of three launches per player | Rust | C# |
 | --- | ---: | ---: |
@@ -70,7 +70,7 @@ The following timings and memory numbers predate the readability refactor. Relea
 | Stage CPU, 100% equals one logical core | 433.7% | 98.6% |
 | Stage resident memory, MiB | 243.3 | 339.8 |
 
-Each run sampled an interior menu pixel every roughly 25 ms plus capture time. The median launch difference was 185 ms in favor of Karaoke. The three Rust times ranged from 467 to 694 ms and the C# times from 388 to 430 ms. The playback interval began 2.35 seconds after Enter and lasted three seconds. CPU is the process tree's CPU time divided by wall time. Memory is the average of two summed RSS samples, including FFmpeg children, and may count shared pages more than once. The display and sound servers are outside both totals. C# used about 97 MiB more resident memory. Different frame pacing and rendering paths account for part of the CPU difference. These figures do not predict frame rate, hardware video decode, latency on real speakers, large-library startup or battery life.
+Each run sampled an interior menu pixel every roughly 25 ms plus capture time. The median launch difference was 185 ms in favor of Karaokous. The three Rust times ranged from 467 to 694 ms and the C# times from 388 to 430 ms. The playback interval began 2.35 seconds after Enter and lasted three seconds. CPU is the process tree's CPU time divided by wall time. Memory is the average of two summed RSS samples, including FFmpeg children, and may count shared pages more than once. The display and sound servers are outside both totals. C# used about 97 MiB more resident memory. Different frame pacing and rendering paths account for part of the CPU difference. These figures do not predict frame rate, hardware video decode, latency on real speakers, large-library startup or battery life.
 
 ### Startup changes
 
@@ -89,10 +89,10 @@ The new release reached the menu **364 ms earlier (47%)**. Packaging renders sev
 | Distribution | Approximate download | Approximate extracted size |
 | --- | ---: | ---: |
 | Performous 2.0.0 Ubuntu 24.04 deb | 49.8 MiB | 70.4 MiB |
-| Karaoke Linux x64 | 134 MiB | 280 MiB |
-| Karaoke Windows x64 | 141 MiB | 295 MiB |
-| Karaoke macOS Apple Silicon | 125 MiB | 266 MiB |
-| Karaoke macOS Intel | 131 MiB | 271 MiB |
+| Karaokous Linux x64 | 134 MiB | 280 MiB |
+| Karaokous Windows x64 | 141 MiB | 295 MiB |
+| Karaokous macOS Apple Silicon | 125 MiB | 266 MiB |
+| Karaokous macOS Intel | 131 MiB | 271 MiB |
 
 The faster Linux archive grew by about 8.6 MiB over the previous 125.3 MiB build. Sizes use the existing Ubuntu release package and local zip or gzip archives. Compression, features and system dependencies differ. For context the earlier self-contained C# Linux archive was 64.7 MiB and depended on installed media and graphics libraries. The releases now include FFmpeg, ffprobe, the worker, SDL2, Skia, HarfBuzz, .NET, ASP.NET Core, four themes, fonts including Noto Sans CJK, guest website and documentation. No music, model weights, optional AI runtime downloads, GPU drivers or SDKs are included. No native Windows or Mac performance results are available.
 
@@ -117,7 +117,7 @@ The app starts a fresh worker per export and exchanges temporary PCM files. It d
 
 ## Acceptance evidence
 
-- The release build completed with zero warnings and errors. With packaged menu art present the test executable passed 83 checks covering native rendering and worker startup, chart formats, Unicode and tempo, layout, persistence, confirmation boundaries, stale requests, real HTTP calls, decoding, pause, mix transitions, seeking, off-vocal reuse, non-overwrite, tag read-back and Vorbis duration and sample alignment.
+- The release build completed with zero warnings and errors. With packaged menu art present the test executable passed 84 checks covering native rendering and worker startup, chart formats, Unicode and tempo, layout, persistence, confirmation boundaries, stale requests, real HTTP calls, decoding, pause, mix transitions, seeking, off-vocal reuse, non-overwrite, tag read-back and Vorbis duration and sample alignment.
 - Replaying the same 1,800 scheduling operations before and after the refactor produced identical request IDs, start estimates and confirmation flags at every step.
 - Both Node search tests passed. A 390 × 844 Chromium session loaded the original client, entered a name, searched the library, requested a song, saw the named playlist entry and removed it.
 - A separate SDL test used FFmpeg-generated moving video and silence. It checked the changing tint and fixed foreground, then exercised browser selection, screenshots, pause stability, timing adjustments, vocal controls, mix changes, seeking, reloads, jukebox, rescan, remote requests, cancellation and playback of a duet, then checked the saved settings and history. These checks cover state and rendered activity. They do not measure perceived audio quality.

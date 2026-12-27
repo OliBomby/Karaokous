@@ -1,4 +1,4 @@
-# A first change to Karaoke
+# A first change to Karaokous
 
 Want to change the hint under **Perform**? Open [HomeMenu.cs](src/App/HomeMenu.cs) and find the row containing `"Start performing!"`. It also names the artwork and the action to run when the user presses Enter. The arrow keys wrap using the length of that same list.
 
