@@ -24,6 +24,11 @@ internal static class DesktopHost
         services.AddHostedService(provider => provider.GetRequiredService<BackgroundJobs>());
         services.AddSingleton<DesktopWindow>();
         services.AddSingleton<SettingsScreen>();
+        services.AddSingleton<SongBrowser>();
+        services.AddSingleton<BrowserScreen>();
+        services.AddSingleton<PlaybackSession>();
+        services.AddSingleton<PerformanceScreen>();
+        services.AddSingleton<Navigation>();
         services.AddSingleton<Desktop>();
 
         return builder.Build();

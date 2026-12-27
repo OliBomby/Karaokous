@@ -47,5 +47,12 @@ internal sealed class Settings
     public HashSet<string> Broken { get; set; } = [];
     public HashSet<string> Favorites { get; set; } = [];
 
+    public void MarkBroken(Song song, bool broken)
+    {
+        if (broken) Broken.Add(song.File);
+        else Broken.Remove(song.File);
+        Save();
+    }
+
     public void Save() => Storage.Save("settings.json", this);
 }

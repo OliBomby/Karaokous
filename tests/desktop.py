@@ -155,10 +155,40 @@ def exercise(home, folder):
     api("add", dict(duet, RequestedBy="Guest"))
     key("Up", "Return", "Return", "Escape")
     assert len(queue()) == 1, "cancelled part selection lost the request"
+    # The guest can withdraw a request while the host is choosing parts.
+    key("Return")
+    api("remove", {"songId": 0, "entryId": queue()[0]["EntryId"]})
+    key("Return")
+    assert not queue(), "cancelled guest should be gone"
+    api("add", dict(duet, RequestedBy="Guest"))
     key("Return", "Return")
-    wait(lambda: not queue(), "start duet")
+    wait(lambda: not queue(), "start duet after a guest cancellation")
     sleep(2)
     key("Escape", "Up", "Return", "Escape", "Escape")
+
+
+def missing_chart(home, folder):
+    # A guest request can outlive its chart. Let the playlist timeout start
+    # it, then use a browser shortcut to prove recovery without a restart.
+    settings = home / "settings.json"
+    settings.write_text(json.dumps({"Timeout": 1, "Normalize": False, "Preview": False}))
+    log = home / "errors.txt"
+    with log.open("w") as errors, sp.Popen([app, "--port", "32891", folder], stderr=errors) as game:
+        try:
+            wait(lambda: len(songs()) == 2, "reopen the cached library")
+            solo = next(s for s in songs() if s["Title"] == "Solo")
+            api("add", dict(solo, RequestedBy="Guest"))
+            (folder / "test.txt").unlink()
+            key("Down", "Return")
+            wait(lambda: "test.txt" in log.read_text(), "report the missing chart")
+            key("ctrl+f")
+            wait(lambda: json.loads(settings.read_text()).get("Favorites"), "return to browsing")
+            assert len(queue()) == 1, "failed playback must not consume the request"
+            key("Escape", "Escape")
+            assert game.wait(timeout=5) == 0
+        finally:
+            if game.poll() is None:
+                game.kill()
 
 
 def capture_menus(library, target):
@@ -207,7 +237,11 @@ with tempfile.TemporaryDirectory() as temp:
                 print(errors)
     assert game.returncode == 0 and not errors
     profile = json.loads((home / "settings.json").read_text())
-    assert len(profile["Favorites"]) == 1 and len(profile["Plays"]) == 2
+    assert len(profile["Favorites"]) == 1
+    # Solo was started twice. Reloading it and cancelling the first duet
+    # during part selection should not count as additional turns.
+    assert profile["Plays"] == {str(folder / "test.txt"): 2, str(folder / "duet.txt"): 1}, profile["Plays"]
     assert profile["Centered"] and not profile["Shadow"] and not profile["Progressive"]
     assert profile["MutedVocals"] and profile["Suppress"]
-    print("Settings, desktop playback, video, pause, controls, persistence and guest duet passed.")
+    missing_chart(home, folder)
+    print("Settings, playback, video, pause, persistence, guest cancellation and missing chart recovery passed.")

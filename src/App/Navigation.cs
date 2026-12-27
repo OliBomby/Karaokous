@@ -1,0 +1,210 @@
+using System.Diagnostics;
+using static Karaokous.Canvas;
+
+namespace Karaokous;
+
+// Screens own their controls and drawing. Only this class decides which
+// screen comes next, including transitions triggered by idle timeouts.
+internal sealed class Navigation(Settings settings, Playlist queue, BrowserScreen browser,
+    PerformanceScreen performance, SettingsScreen configuration, GuestServer guests,
+    Notifications notifications) : IDisposable
+{
+    enum Screen { Home, Configure, Browser, Queue, Parts, Stage }
+
+    readonly PlaylistMenu playlist = new(queue);
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    HomeMenu? home;
+    Screen screen;
+    SongSelection? selection;
+    double lastInput;
+
+    HomeMenu Home => home ??= new HomeMenu(Browse, OpenQueue, Configure, () => Quit = true);
+    double IdleSeconds => clock.Elapsed.TotalSeconds - lastInput;
+
+    public bool Quit { get; private set; }
+    public bool InQueue => screen == Screen.Queue;
+    public bool Playing => screen == Screen.Stage || (screen == Screen.Browser && browser.HasPreview);
+
+    public void Browse()
+    {
+        selection = null;
+        if (screen == Screen.Stage) performance.Finish();
+        browser.Open();
+        screen = Screen.Browser;
+    }
+
+    void OpenQueue()
+    {
+        selection = null;
+        if (screen == Screen.Stage) performance.Finish();
+        screen = Screen.Queue;
+        playlist.Reset();
+        lastInput = clock.Elapsed.TotalSeconds;
+    }
+
+    void Configure()
+    {
+        configuration.Open();
+        screen = Screen.Configure;
+    }
+
+    void PlayEntry(int index)
+    {
+        var entry = queue.Snapshot().ElementAtOrDefault(index)?.Entry;
+        if (entry != null) Choose(entry.Song.File, entry);
+        else if (settings.Autoplay && browser.PickForAutoplay() is Song song) Choose(song.File);
+        else Browse();
+    }
+
+    public void Choose(string file, Request? request = null)
+    {
+        // Parse before closing a preview so a malformed chart leaves it intact.
+        var choice = new SongSelection(file, request);
+        browser.ClosePreview();
+        if (choice.Chart.Parts.Length == 1) BeginSong(choice);
+        else
+        {
+            selection = choice;
+            screen = Screen.Parts;
+            lastInput = clock.Elapsed.TotalSeconds;
+        }
+    }
+
+    void BeginSong(SongSelection choice)
+    {
+        selection = null;
+        try
+        {
+            if (performance.Start(choice)) screen = Screen.Stage;
+            else
+            {
+                OpenQueue();
+                notifications.Flash("That request was cancelled");
+            }
+        }
+        catch
+        {
+            performance.Finish();
+            Browse();
+            throw;
+        }
+    }
+
+    void Advance()
+    {
+        if (queue.Count != 0 || settings.Autoplay) OpenQueue();
+        else Browse();
+    }
+
+    public void Update()
+    {
+        try { AdvanceTimers(); }
+        catch (Exception error)
+        {
+            // A chart can disappear after scanning. An unattended start
+            // must leave the host free to pick another song.
+            notifications.Report(error);
+            if (screen != Screen.Browser || browser.HasPreview) Browse();
+        }
+    }
+
+    void AdvanceTimers()
+    {
+        const double partSelectionSeconds = 5;
+        switch (screen)
+        {
+            case Screen.Queue when settings.Timeout > 0 && IdleSeconds >= settings.Timeout:
+                PlayEntry(0);
+                break;
+            case Screen.Parts when selection != null && IdleSeconds >= partSelectionSeconds:
+                BeginSong(selection);
+                break;
+            case Screen.Stage:
+                if (performance.Update()) Advance();
+                break;
+            case Screen.Browser:
+                browser.Update();
+                break;
+        }
+    }
+
+    public void Type(string? text)
+    {
+        if (screen == Screen.Browser) browser.Type(text);
+    }
+
+    public void TogglePause()
+    {
+        if (screen == Screen.Stage) performance.TogglePause();
+        else if (screen == Screen.Browser) browser.TogglePause();
+    }
+
+    public void HandleKey(SDL_Keycode key, bool ctrl, bool shift)
+    {
+        switch (screen)
+        {
+            case Screen.Home: Home.HandleKey(key); break;
+            case Screen.Configure:
+                configuration.HandleKey(key, ctrl);
+                if (!configuration.IsOpen) screen = Screen.Home;
+                break;
+            case Screen.Browser:
+                switch (browser.HandleKey(key, ctrl, shift))
+                {
+                    case BrowserScreen.Result.Home: screen = Screen.Home; break;
+                    case BrowserScreen.Result.Queue: OpenQueue(); break;
+                    case BrowserScreen.Result.Perform when browser.Selected is Song song: Choose(song.File); break;
+                }
+                break;
+            case Screen.Queue:
+                playlist.HandleKey(key, ctrl);
+                if (key == SDLK_ESCAPE) Browse();
+                if (key == SDLK_RETURN) PlayEntry(playlist.Index);
+                break;
+            case Screen.Parts when selection != null: PartKey(key, selection); break;
+            case Screen.Stage:
+                switch (performance.HandleKey(key, ctrl, shift))
+                {
+                    case PerformanceScreen.Result.Next: Advance(); break;
+                    case PerformanceScreen.Result.Browse: Browse(); break;
+                }
+                break;
+        }
+    }
+
+    public void ResetIdleTime() => lastInput = clock.Elapsed.TotalSeconds;
+
+    void PartKey(SDL_Keycode key, SongSelection choice)
+    {
+        switch (key)
+        {
+            case SDLK_ESCAPE:
+                if (choice.Request == null) Browse();
+                else OpenQueue();
+                break;
+            case SDLK_LEFT or SDLK_UP: choice.Move(-1); break;
+            case SDLK_RIGHT or SDLK_DOWN: choice.Move(1); break;
+            case SDLK_RETURN: BeginSong(choice); break;
+        }
+    }
+
+    public void Draw(Canvas canvas, bool loaded)
+    {
+        switch (screen)
+        {
+            case Screen.Home: Home.Draw(canvas, loaded, guests.GuestUrl); break;
+            case Screen.Configure: configuration.Draw(canvas, clock.Elapsed.TotalSeconds); break;
+            case Screen.Browser: browser.Draw(canvas, IdleSeconds); break;
+            case Screen.Queue: playlist.Draw(canvas, Math.Max(0, settings.Timeout - (int)IdleSeconds)); break;
+            case Screen.Parts: selection?.Draw(canvas); break;
+            case Screen.Stage: performance.Draw(canvas); break;
+        }
+
+        if (screen == Screen.Stage || (screen == Screen.Browser && browser.Jukebox)) return;
+        const double height = 136.6;
+        var logo = canvas.Image("logo.svg");
+        if (logo != null) canvas.Draw(logo, 68.3, 13.66, logo.Aspect * height, height);
+    }
+
+    public void Dispose() => home?.Dispose();
+}

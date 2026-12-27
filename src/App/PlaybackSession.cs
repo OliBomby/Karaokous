@@ -1,0 +1,85 @@
+namespace Karaokous;
+
+// A performance owns one turn in the playlist, even when the host restarts
+// or reloads the chart. Previews never enter this session.
+internal sealed class PlaybackSession(DesktopWindow window, Settings settings, Playlist queue) : IDisposable
+{
+    SongSelection? choice;
+    Stage? stage;
+    double lastProgress;
+
+    public Stage Live => stage ?? throw new InvalidOperationException("No performance is active.");
+
+    public bool TryStart(SongSelection selection)
+    {
+        window.Canvas.ClearImages();
+        var song = selection.Song;
+        stage = Open(selection, song.Start > 0 ? song.Start : -1);
+
+        // A guest may cancel during part selection. Claim the request only
+        // after audio opens, and count only a successful first start.
+        if (!queue.Start(selection.Request, stage.Audio.Duration))
+        {
+            CloseStage();
+            return false;
+        }
+
+        choice = selection;
+        settings.Plays[song.File] = settings.Plays.GetValueOrDefault(song.File) + 1;
+        return true;
+    }
+
+    Stage Open(SongSelection selection, double start)
+    {
+        var next = new Stage(window.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start);
+        lastProgress = Math.Max(0, next.Position);
+        return next;
+    }
+
+    public void Restart(bool reload = false, bool keepPosition = false)
+    {
+        var selection = choice ?? throw new InvalidOperationException("No song to restart.");
+        if (reload) selection.Reload();
+        double start = keepPosition ? Live.Position : -1;
+        CloseStage();
+        stage = Open(selection, start);
+    }
+
+    public bool Update()
+    {
+        var audio = Live.Audio;
+        if (audio.Error is string error) throw new IOException(error);
+        ReportPlaybackTime(audio);
+        return audio.Finished;
+    }
+
+    void CloseStage()
+    {
+        stage?.Dispose();
+        stage = null;
+    }
+
+    public void Finish()
+    {
+        CloseStage();
+        if (choice == null) return;
+
+        choice = null;
+        queue.Finish();
+    }
+
+    public void Dispose() => Finish();
+
+    void ReportPlaybackTime(AudioPlayer audio)
+    {
+        double position = Math.Max(0, audio.Position);
+        double elapsed = position - lastProgress;
+        if (Math.Abs(elapsed) <= .25) return;
+
+        // A seek changes the next start time without charging the singer
+        // for the skipped section. The clock normally advances every 250 ms.
+        double sung = elapsed is > 0 and < 1 ? elapsed : 0;
+        queue.Progress(Math.Max(0, audio.Duration - position), sung);
+        lastProgress = position;
+    }
+}

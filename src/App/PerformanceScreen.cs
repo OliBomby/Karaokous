@@ -1,25 +1,42 @@
 namespace Karaokous;
 
-internal sealed partial class Desktop
+internal sealed class PerformanceScreen(PlaybackSession playback, Settings settings, Playlist queue,
+    BackgroundJobs jobs, Notifications notifications)
 {
-    void StageKey(SDL_Keycode key, bool ctrl, bool shift)
-    {
-        if (pause != null)
-        {
-            PauseKey(key, pause);
-            return;
-        }
+    public enum Result { Stay, Next, Browse }
 
-        var live = stage!;
+    PauseMenu? pause;
+
+    public bool Start(SongSelection choice)
+    {
+        pause = null;
+        notifications.Clear();
+        return playback.TryStart(choice);
+    }
+
+    public void Draw(Canvas canvas)
+    {
+        playback.Live.Draw(showLyrics: pause == null);
+        pause?.Draw(canvas);
+    }
+
+    public bool Update() => playback.Update();
+    public void Finish() => playback.Finish();
+
+    public Result HandleKey(SDL_Keycode key, bool ctrl, bool shift)
+    {
+        if (pause != null) return PauseKey(key, pause);
+
+        var live = playback.Live;
         switch (key)
         {
             case SDLK_ESCAPE:
-                if (live.Position < 1) Leave(advance: false);
-                else TogglePause();
+                if (live.Position < 1) return Result.Browse;
+                TogglePause();
                 break;
 
             case SDLK_RETURN:
-                if (!live.SkipBreak()) Leave(advance: true);
+                if (!live.SkipBreak()) return Result.Next;
                 break;
 
             case SDLK_F5 or SDLK_F6 or SDLK_F7:
@@ -38,38 +55,50 @@ internal sealed partial class Desktop
                 if (ctrl) StageShortcut(live, key, shift);
                 break;
         }
+        return Result.Stay;
     }
 
-    void TogglePause()
+    public void TogglePause()
     {
         bool canSkip = queue.Count > 0 || settings.Autoplay;
         pause = pause == null ? new PauseMenu(canSkip) : null;
-        stage!.Audio.Pause(pause != null);
+        playback.Live.Audio.Pause(pause != null);
     }
 
-    void PauseKey(SDL_Keycode key, PauseMenu menu)
+    Result PauseKey(SDL_Keycode key, PauseMenu menu)
     {
         switch (key)
         {
-            case SDLK_UP: menu.Move(-1); return;
-            case SDLK_DOWN: menu.Move(1); return;
-            case SDLK_ESCAPE: TogglePause(); return;
+            case SDLK_UP: menu.Move(-1); break;
+            case SDLK_DOWN: menu.Move(1); break;
+            case SDLK_ESCAPE: TogglePause(); break;
+            case SDLK_RETURN: return Activate(menu.Selected);
         }
-
-        if (key != SDLK_RETURN) return;
-        switch (menu.Selected)
-        {
-            case PauseMenu.Action.Resume: TogglePause(); break;
-            case PauseMenu.Action.Restart: BeginSong(restartAt: -1); break;
-            case PauseMenu.Action.Skip: Leave(advance: true); break;
-            case PauseMenu.Action.Quit: Leave(advance: false); break;
-            case PauseMenu.Action.Abort:
-                settings.Broken.Add(stage!.Song.File);
-                settings.Save();
-                Leave(advance: false);
-                break;
-        }
+        return Result.Stay;
     }
+
+    Result Activate(PauseMenu.Action action)
+    {
+        switch (action)
+        {
+            case PauseMenu.Action.Resume:
+                TogglePause();
+                break;
+            case PauseMenu.Action.Restart:
+                playback.Restart();
+                pause = null;
+                notifications.Clear();
+                break;
+            case PauseMenu.Action.Skip: return Result.Next;
+            case PauseMenu.Action.Quit: return Result.Browse;
+            case PauseMenu.Action.Abort:
+                settings.MarkBroken(playback.Live.Song, true);
+                return Result.Browse;
+        }
+        return Result.Stay;
+    }
+
+    static string On(bool value) => value ? "On" : "Off";
 
     void StageShortcut(Stage live, SDL_Keycode key, bool shift)
     {
@@ -112,8 +141,8 @@ internal sealed partial class Desktop
             case SDLK_RIGHT: live.Jump(1); break;
             case SDLK_HOME: live.Seek(0); break;
             case SDLK_r:
-                selection!.Reload();
-                BeginSong(restartAt: shift ? live.Position : -1);
+                playback.Restart(reload: true, keepPosition: shift);
+                notifications.Clear();
                 break;
         }
     }
