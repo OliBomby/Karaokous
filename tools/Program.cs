@@ -1,6 +1,12 @@
 using Karaokous;
 using SkiaSharp;
 
+if (args is ["--wordmarks", var root, var georgia, var arciform])
+{
+    Wordmarks.Generate(root, georgia, arciform);
+    return;
+}
+
 // Render with the host's Skia build, even when packaging for another OS.
 // Always use the repository's fonts and artwork, never the operator's profile.
 if (args is not [var data, var destination])
