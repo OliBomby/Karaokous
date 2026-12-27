@@ -194,6 +194,72 @@ def exercise(home, folder):
     key("Escape", "Up", "Return", "Escape", "Escape")
 
 
+def click(x, y, button=1):
+    sp.run(["xdotool", "mousemove", str(x), str(y), "click", str(button)], check=True)
+    sleep(.22)
+
+
+def pointer_controls(home, folder):
+    settings = home / "settings.json"
+    settings.write_text(json.dumps({"Timeout": 0, "Normalize": False, "Preview": False}))
+
+    def saved():
+        return json.loads(settings.read_text())
+
+    def back():
+        click(1000, 410, button=3)
+
+    with sp.Popen([app, "--port", "32891", folder]) as game:
+        try:
+            wait(lambda: len(songs()) == 2, "mouse fixture")
+            wait(lambda: max(ImageGrab.grab().getpixel((430, 290))) > 20, "home screen")
+            click(250, 424)  # Configure
+            click(250, 247)  # Game
+            click(325, 336)  # centered lyrics
+            back()
+            assert saved()["Centered"], "click a settings value"
+
+            click(250, 425)  # Audio Devices
+            click(795, 201)
+            assert saved()["Output"], "choose an output with the mouse"
+            click(250, 602)  # Paths
+            click(115, 179)
+            back()
+            assert saved()["ShowHiddenFolders"], "toggle hidden folders"
+            back()
+
+            duet = next(song for song in songs() if song["Title"] == "Duet")
+            click(250, 336)  # Playlist
+            api("add", dict(duet, RequestedBy="Guest"))
+            sleep(.4)
+            click(290, 179)  # request actions
+            click(678, 384)  # remove
+            wait(lambda: not queue(), "remove an incoming request by clicking")
+            back()
+
+            click(565, 585)  # selected duet cover
+            sleep(.5)
+            click(683, 350)  # Start
+            sleep(.8)
+            playing = pixels()
+            wait(lambda: pixels() != playing, "moving duet video")
+            key("ctrl+p")
+            sleep(.4)
+            paused = pixels()
+            click(683, 333)  # Resume
+            wait(lambda: pixels() != paused, "resume from the pause popup")
+            key("ctrl+p")
+            click(683, 434)  # Quit to browser
+            back()
+            click(250, 515)  # Quit
+            assert game.wait(timeout=5) == 0
+            assert saved()["Plays"] == {str(folder / "duet.txt"): 1}
+        finally:
+            if game.poll() is None:
+                game.kill()
+    print("Mouse navigation, settings, remote queue update, song selection and pause passed.")
+
+
 def missing_chart(home, folder):
     # A guest request can outlive its chart. Let the playlist timeout start
     # it, then use a browser shortcut to prove recovery without a restart.
@@ -277,3 +343,10 @@ with tempfile.TemporaryDirectory() as temp:
     assert profile["MutedVocals"] and profile["Suppress"]
     missing_chart(home, folder)
     print("Settings, playback, video, pause, persistence, guest cancellation and missing chart recovery passed.")
+
+with tempfile.TemporaryDirectory() as temp:
+    home = Path(temp)
+    os.environ.update(KARAOKOUS_HOME=temp, HOME=temp)
+    folder = home / "songs"
+    create_fixture(folder)
+    pointer_controls(home, folder)
