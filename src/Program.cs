@@ -29,6 +29,7 @@ try
             case "--separate": separate = args[++i]; break;
             case "--roformer": settings.Roformer = true; break;
             case "--mdx": settings.Roformer = false; break;
+            case "--require-gpu": settings.RequireGpu = true; break;
             case "--browser": browser = true; break;
             case "--server-only": serverOnly = true; break;
             case "--songdir": folders.Add(Path.GetFullPath(args[++i])); break;
@@ -37,7 +38,7 @@ try
                     Karaoke [folders...] [--browser | --play chart.txt | --server-only]
                       --theme NAME   --monitor N   --fullscreen   --windowed
                       --local | --lan   --port N   --url URL
-                      --separate chart.txt [--roformer | --mdx]
+                      --separate chart.txt [--roformer | --mdx] [--require-gpu]
                     """);
                 return 0;
             default:
@@ -49,8 +50,8 @@ try
 
     if (separate != null)
     {
-        var song = Charts.Read(separate).Song;
-        var path = Separator.Generate(song, settings.Roformer, Console.WriteLine, default).GetAwaiter().GetResult();
+        var song = Charts.Read(Path.GetFullPath(separate)).Song;
+        var path = Separator.Generate(song, settings.Roformer, Console.WriteLine, default, settings.RequireGpu).GetAwaiter().GetResult();
         Console.WriteLine(path);
         return 0;
     }

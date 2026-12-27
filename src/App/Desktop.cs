@@ -148,7 +148,8 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
         {
             try
             {
-                await Separator.Generate(song, model, text => pending.Enqueue(() => Flash(progress = text)), closing.Token);
+                await Separator.Generate(song, model, text => pending.Enqueue(() => Flash(progress = text)),
+                    closing.Token, settings.RequireGpu);
                 pending.Enqueue(() =>
                 {
                     Scan();

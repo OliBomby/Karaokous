@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 
 namespace Karaoke;
 
-// Pin both downloads. Never load a cached model or native library without
+// Pin downloads. Never load a cached model or native library without
 // verifying it, and publish completed files with an atomic rename.
 internal static class ModelFiles
 {
@@ -25,27 +25,40 @@ internal static class ModelFiles
     const string BS_ROFORMER = "https://huggingface.co/clementoeee/bs-roformer-ep317-onnx/resolve/df961e9ed446685edecd8db7f4afcf0e5aa04a04/bs_roformer_ep317.onnx";
     const string BS_ROFORMER_SHA = "f478ec00943d1ea9c03af66bbf4f94d2e05dff28ba1348ec46836e7d05de8d53";
 
-    static bool loaded;
-    public static async Task<string> Prepare(bool roformer, CancellationToken token)
+    public static async Task<(string Runtime, string Weights)> Prepare(bool roformer, CancellationToken token)
     {
         Directory.CreateDirectory(Folder);
-        if (!loaded)
+        var runtime = await Runtime(token);
+        var weights = roformer ? await Fetch(BS_ROFORMER, BS_ROFORMER_SHA, token) : await Fetch(MDX, MDX_SHA, token);
+        return (Path.GetFullPath(runtime), Path.GetFullPath(weights));
+    }
+
+    static async Task<string> Runtime(CancellationToken token)
+    {
+        // An explicitly supplied runtime can use locally installed CUDA providers.
+        if (Environment.GetEnvironmentVariable("ORT_DYLIB_PATH") is { Length: > 0 } custom)
         {
-            var rid = RuntimeInformation.RuntimeIdentifier;
-            if (!RuntimeHashes.TryGetValue(rid, out var sha)) throw new PlatformNotSupportedException(rid);
-            string library = OperatingSystem.IsWindows() ? "onnxruntime.dll" :
-                OperatingSystem.IsMacOS() ? "libonnxruntime.dylib" : "libonnxruntime.so";
-            string package = OperatingSystem.IsWindows() ? "microsoft.ml.onnxruntime.directml" : "microsoft.ml.onnxruntime";
-            string version = rid == "osx-x64" ? "1.22.0" : "1.24.2";
-            var url = $"https://api.nuget.org/v3-flatcontainer/{package}/{version}/{package}.{version}.nupkg";
-            string path = await Fetch(url, sha, token, $"runtimes/{rid}/native/{library}");
-            var handle = NativeLibrary.Load(path);
-            System.Runtime.Loader.AssemblyLoadContext.Default.ResolvingUnmanagedDll +=
-                (_, name) => name.Contains("onnxruntime") ? handle : 0;
-            loaded = true;
+            if (!File.Exists(custom)) throw new FileNotFoundException("Missing ORT_DYLIB_PATH", custom);
+            return custom;
         }
 
-        return roformer ? await Fetch(BS_ROFORMER, BS_ROFORMER_SHA, token) : await Fetch(MDX, MDX_SHA, token);
+        string rid = RuntimeInformation.RuntimeIdentifier;
+        if (!RuntimeHashes.TryGetValue(rid, out var sha)) throw new PlatformNotSupportedException(rid);
+        if (OperatingSystem.IsWindows())
+        {
+            const string directML = "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg";
+            if (rid == "win-arm64")
+                await Fetch(directML, "77b0db83ff903f2323f5caf538499d75af6038bbea23b7959f7d232d9a4ab9d4", token, "bin/arm64-win/DirectML.dll");
+            else
+                await Fetch(directML, "9c9e6d822561c6c41b90e6994b3e8857cf1d66dbfb1e0c4c799c7c89b4e92da1", token, "bin/x64-win/DirectML.dll");
+        }
+
+        string library = OperatingSystem.IsWindows() ? "onnxruntime.dll" :
+            OperatingSystem.IsMacOS() ? "libonnxruntime.dylib" : "libonnxruntime.so";
+        string package = OperatingSystem.IsWindows() ? "microsoft.ml.onnxruntime.directml" : "microsoft.ml.onnxruntime";
+        string version = rid == "osx-x64" ? "1.22.0" : "1.24.2";
+        var url = $"https://api.nuget.org/v3-flatcontainer/{package}/{version}/{package}.{version}.nupkg";
+        return await Fetch(url, sha, token, $"runtimes/{rid}/native/{library}");
     }
 
     static async Task<string> Fetch(string url, string hash, CancellationToken token, string? member = null)

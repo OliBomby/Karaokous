@@ -53,6 +53,7 @@ internal sealed class Settings
     public bool Video { get; set; } = true;
     public int Bars { get; set; } = 3;
     public bool Roformer { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool RequireGpu { get; set; }
     public int Port { get; set; } = 8000;
     public bool Lan { get; set; }
     public string Url { get; set; } = "";

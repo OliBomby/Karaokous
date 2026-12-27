@@ -182,7 +182,7 @@ async Task CheckMedia(Song song, Chart chart)
     File.WriteAllText(copy, "user-owned");
     await Separator.Generate(song, true, _ => { }, default);
     Check(File.ReadAllText(copy) == "user-owned", "preserve existing chart");
-    Check(Spectrum.Reflect(-1, 5) == 1 && Spectrum.Reflect(5, 5) == 3, "model boundary reflection");
+    Check(File.Exists(Separator.WorkerPath), "inference worker packaged");
 
     SDL2.SDL.SDL_SetHint("SDL_AUDIODRIVER", "dummy");
     Check(SDL2.SDL.SDL_Init(SDL2.SDL.SDL_INIT_AUDIO) == 0, "test audio device");
