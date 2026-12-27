@@ -1,8 +1,19 @@
+![Karaokous](data/themes/default/logo.svg)
+
 # Karaokous
 
-Sing along with timed lyrics, switch between vocal and instrumental tracks, and let guests queue songs from their phones. Karaokous opens Performous song folders. You don’t need a microphone, and there’s no scoring.
+Karaokous is a standalone karaoke player based on [Performous (Rust Edition)](https://github.com/OliBomby/performous-rs).
+It runs on Windows, macOS and Linux and opens your existing [Performous](https://performous.org/) song folders.
 
-![Karaokous highlighting the current lyric with the next line underneath](docs/new-stage.png)
+Sing solo or with friends, follow the highlighted lyrics and switch between vocal
+and instrumental tracks. Guests can browse your songs and queue requests from
+their phones. There’s no scoring, and you don’t need a microphone.
+
+[Start singing](#start-singing) ·
+[Guest requests](#let-guests-request-songs) ·
+[Keyboard shortcuts](#keyboard-shortcuts) ·
+[Settings and themes](#settings-and-themes) ·
+[Report an issue](https://github.com/OliBomby/Karaokous/issues)
 
 ## Start singing
 
@@ -20,6 +31,8 @@ The Windows and macOS builds are unsigned, so you may see a warning when opening
 1. **Add songs.** Drag a song folder onto the window. Or open **Configure → Paths**, navigate into the folder, choose **Add this folder**, and press **Esc** to save and scan.
 2. **Find a song.** Choose **Perform**. Type to search, then use **← / →** to select a song.
 3. **Press Enter** to sing. For a duet or group song, choose one part or all voices. The selected option starts automatically after five seconds.
+
+![Karaokous highlighting the current lyric with the next line underneath](docs/new-stage.png)
 
 **No songs showing up?** No songs are included. Each recording needs a file with timed lyrics. Keep the audio alongside an UltraStar text file, a SingStar melody XML file, or a Frets on Fire `song.ini` with vocal MIDI. Press **Ctrl+R** in the browser to rescan.
 
