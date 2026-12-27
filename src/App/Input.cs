@@ -48,8 +48,8 @@ internal sealed partial class Desktop
         else if (key == SDLK_PRINTSCREEN || ctrl && key == SDLK_F12) screenshot = true;
         else if ((key == SDLK_PAUSE || ctrl && key == SDLK_p) && stage != null)
         {
-            pauseIndex = -1;
-            stage.Audio.Pause(!stage.Audio.Paused);
+            if (screen == Screen.Stage) TogglePause();
+            else stage.Audio.Pause(!stage.Audio.Paused);
         }
         else if (ctrl && (key == SDLK_UP || key == SDLK_DOWN) && screen != Screen.Queue)
         {

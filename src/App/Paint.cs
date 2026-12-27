@@ -25,9 +25,10 @@ internal sealed partial class Desktop
                     "Select a vocal part, then press Enter");
                 break;
             case Screen.Stage or Screen.Jukebox:
-                stage?.Draw();
-                if (pauseIndex >= 0) PauseMenu();
-                else if (stage?.Audio.Paused == true) canvas.Draw(canvas.Image("sing_pause.svg"), 640, canvas.Height / 2 - 43, 86, 86);
+                stage?.Draw(showLyrics: pause == null);
+                pause?.Draw(canvas);
+                if (screen == Screen.Jukebox && stage?.Audio.Paused == true)
+                    canvas.Text.Label("songs_song", "Paused", Width / 2, canvas.Height / 2, center: true);
                 if (screen == Screen.Jukebox && Now - idle < 4)
                     canvas.Text.Label("songs_song", Selected?.Caption ?? "", 42, canvas.Height - 75);
                 break;
@@ -116,17 +117,6 @@ internal sealed partial class Desktop
             "Enter play     Ctrl+↑↓ move     Ctrl+S shuffle     Delete remove     Esc browse");
     }
 
-    void PauseMenu()
-    {
-        canvas.Box(0, 0, Width, canvas.Height, 110);
-        for (int i = 0; i < PauseItems.Length; i++)
-        {
-            double y = canvas.Height / 2 + (i - 1.5) * 76;
-            if (i == pauseIndex) canvas.Draw(canvas.Image("mainmenu_back_highlight.svg"), 443, y - 34, 480, 68);
-            canvas.Text.Label("sing_popup_text", PauseItems[i], 683, y, 450, .6, i == pauseIndex ? 1 : .6, true);
-        }
-    }
-
     void SongPicker()
     {
         var song = Selected;
@@ -136,6 +126,7 @@ internal sealed partial class Desktop
         canvas.Background(canvas.Image("songs_bg.svg"));
         string label = song == null ? (catalog.Songs.Length == 0 ? "Drop your song folder here" : "No matching songs")
             : $"{song.Artist}: {song.Title}" + (settings.Favorites.Contains(song.File) ? " ★" : "");
+        if (song != null && settings.Broken.Contains(song.File)) label += "  [Broken]";
         canvas.Text.Label("songs_song", label, 44, canvas.Height / 2 + 71, 1250);
         if (song != null)
         {

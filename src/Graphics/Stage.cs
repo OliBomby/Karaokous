@@ -95,7 +95,7 @@ internal sealed class Stage : IDisposable
         return true;
     }
 
-    public void Draw()
+    public void Draw(bool showLyrics = true)
     {
         double t = Position;
         var still = canvas.Image(background);
@@ -121,7 +121,7 @@ internal sealed class Stage : IDisposable
         DrawBorder(false);
 
         double lyricTime = t - Gap * .001;
-        lyrics!.Draw(lyricTime);
+        if (showLyrics) lyrics!.Draw(lyricTime);
         DrawClock(t, NextLine(lyricTime) - lyricTime);
         canvas.Text.Label("sing-songinfo", Song.Caption, 7, canvas.Height - 13.66);
     }

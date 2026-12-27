@@ -66,6 +66,11 @@ internal sealed partial class Desktop
         var song = Selected;
         if (ctrl && key == SDLK_r) Scan();
         else if (ctrl && shift && key == SDLK_b && song != null) Separate(song);
+        else if (ctrl && key == SDLK_b && song != null)
+        {
+            if (!settings.Broken.Add(song.File)) settings.Broken.Remove(song.File);
+            settings.Save();
+        }
         else if (ctrl && key == SDLK_f && song != null)
         {
             if (!settings.Favorites.Add(song.File)) settings.Favorites.Remove(song.File);

@@ -85,6 +85,10 @@ def exercise(home, folder):
     paused = pixels()
     sleep(.4)
     assert paused == pixels(), "pause freezes video"
+    key("Down")
+    assert paused != pixels(), "pause menu moves to Restart"
+    key("Up")
+    wait(lambda: paused == pixels(), "pause menu returns to Resume")
     key("Print")
     wait(lambda: list(home.glob("karaoke-*.png")), "screenshot")
     key("ctrl+p", "ctrl+F6", "ctrl+shift+F6")
@@ -95,6 +99,12 @@ def exercise(home, folder):
     sleep(.5)
     key("ctrl+r", "Escape")
     sleep(.4)
+    key("Return")
+    sleep(.9)
+    key("ctrl+p", "Down", "Down", "Return")
+    wait(lambda: json.loads(settings.read_text())["Broken"] == [str(folder / "test.txt")], "Abort flags song")
+    key("ctrl+b")
+    wait(lambda: not json.loads(settings.read_text())["Broken"], "clear broken flag")
     key("F4", "Up", "Down", "F4", "ctrl+r")
     sleep(.5)
     assert json.loads(settings.read_text())["Gaps"][str(folder / "test.txt")] == -10

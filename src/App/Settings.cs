@@ -61,6 +61,7 @@ internal sealed class Settings
     public int Horizon { get; set; } = 8;
     public Dictionary<string, int> Gaps { get; set; } = [];
     public Dictionary<string, int> Plays { get; set; } = [];
+    public HashSet<string> Broken { get; set; } = [];
     public HashSet<string> Favorites { get; set; } = [];
 
     public void Save() => Storage.Save("settings.json", this);

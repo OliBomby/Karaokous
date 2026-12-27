@@ -195,7 +195,7 @@ internal sealed class Canvas : IDisposable
             dc.DrawPicture(picture);
         }
 
-        bool overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg";
+        bool overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg" or "instrumentmenu_bg.svg";
         return Texture.FromBitmap(Renderer, bitmap, overlay);
     }
 

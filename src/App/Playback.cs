@@ -2,19 +2,18 @@ namespace Karaoke;
 
 internal sealed partial class Desktop
 {
-    static readonly string[] PauseItems = ["Resume", "Restart", "Skip", "Quit"];
     int queueIndex, part;
     Song? chosen;
     Chart? chart;
     Request? request;
-    int pauseIndex = -1;
+    PauseMenu? pause;
     double lastProgress;
 
     void StopStage()
     {
         stage?.Dispose();
         stage = null;
-        pauseIndex = -1;
+        pause = null;
     }
 
     void Choose(Song song, Request? entry = null)
@@ -147,32 +146,44 @@ internal sealed partial class Desktop
         else if (screen == Screen.Browser) StopStage();
     }
 
+    void TogglePause()
+    {
+        pause = pause == null ? new PauseMenu(queue.Count > 0 || settings.Autoplay) : null;
+        stage!.Audio.Pause(pause != null);
+    }
+
     void StageKey(SDL_Keycode key, bool ctrl, bool shift)
     {
         var live = stage!;
         var audio = live.Audio;
-        if (pauseIndex >= 0)
+        if (pause != null)
         {
-            if (key == SDLK_UP) pauseIndex = (pauseIndex + 3) % 4;
-            if (key == SDLK_DOWN) pauseIndex = (pauseIndex + 1) % 4;
-            if (key == SDLK_ESCAPE || key == SDLK_RETURN && pauseIndex == 0)
-            {
-                pauseIndex = -1;
-                audio.Pause(false);
-            }
+            if (key == SDLK_UP) pause.Move(-1);
+            if (key == SDLK_DOWN) pause.Move(1);
+            if (key == SDLK_ESCAPE) TogglePause();
             else if (key == SDLK_RETURN)
             {
-                if (pauseIndex == 1) BeginSong(-1);
-                else Leave(pauseIndex == 2);
+                switch (pause.Selected)
+                {
+                    case PauseMenu.Action.Resume: TogglePause(); break;
+                    case PauseMenu.Action.Restart: BeginSong(-1); break;
+                    case PauseMenu.Action.Skip: Leave(true); break;
+                    case PauseMenu.Action.Abort:
+                        settings.Broken.Add(live.Song.File);
+                        settings.Save();
+                        Leave(false);
+                        break;
+                    case PauseMenu.Action.Quit: Leave(false); break;
+                }
             }
             return;
         }
 
         if (key == SDLK_ESCAPE)
         {
-            if (live.Position < 1) { Leave(false); return; }
-            pauseIndex = 0;
-            audio.Pause(true);
+            if (live.Position < 1) Leave(false);
+            else TogglePause();
+            return;
         }
         if (key == SDLK_RETURN && !live.SkipBreak()) Leave(true);
         if (key is SDLK_F5 or SDLK_F6 or SDLK_F7)
