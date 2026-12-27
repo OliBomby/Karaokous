@@ -48,7 +48,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     suite = "menus" if args.menus else "frames"
     golden = REFERENCES / f"{suite}-linux-x64.json"
-    expected_count = 52 if args.menus else 135
+    expected_count = 84 if args.menus else 135
     frames = sorted(args.folder.glob("*.png"))
     if not frames:
         parser.error("No PNG captures found")
@@ -65,7 +65,7 @@ if __name__ == "__main__":
         actual = {p.name: digest(p) for p in frames if "-live-" not in p.name}
         if args.record:
             if len(actual) != expected_count:
-                parser.error("Expected the complete set of 135 fixed frames")
+                parser.error(f"Expected the complete set of {expected_count} fixed frames")
             golden.write_text(json.dumps(actual, indent=2) + "\n")
         else:
             verify(actual, json.loads(golden.read_text()))

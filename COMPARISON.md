@@ -23,7 +23,9 @@ The two stage images use the same 1366 × 768 display, default theme, fonts, pro
 
 ### Visual regression results
 
-Compared with `c5436a1`, only the logo area changed in the 52 navigation captures and five additional menu examples. All 130 other captures matched pixel for pixel.
+The current Configure menu restores the original five sections and their backgrounds. Audio Devices is playback-only. Compared with `c44dd7b`, all 135 fixed rendering samples and the 40 menu captures outside Configure matched exactly. The four themes each have three updated captures for Configure and eight new ones for its submenus. The current suite has 219 captures. The timings and package sizes below describe earlier builds.
+
+In the wordmark update, compared with `c5436a1`, only the logo area changed in the 52 navigation captures and five additional menu examples. All 130 other captures matched pixel for pixel.
 
 The readability refactor preserved all **187 fixed Linux x64 screenshots** from the previous release, `8cefade`. The suite combines 135 renderer checks with 52 navigation checks across four themes. Both sets use exact RGB comparisons at fixed clocks.
 

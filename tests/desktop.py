@@ -72,6 +72,43 @@ def create_fixture(folder):
     (folder / "duet.txt").write_text(headers + "#TITLE:Duet\nP 1\n" + lyrics + "P 2\n" + lyrics + "E\n")
 
 
+def configure(home, folder):
+    settings = home / "settings.json"
+
+    def saved():
+        return json.loads(settings.read_text())
+
+    key("Down", "Down", "Return", "Return", "Right", "Down", "Left", "ctrl+s")
+    assert saved()["Centered"] and not saved()["Progressive"], "save in Game"
+    key("ctrl+r", "ctrl+s")
+    assert saved()["Centered"] and saved()["Progressive"], "reset only the selected setting"
+    key("Up", "ctrl+r", "Escape")
+    assert not saved()["Centered"], "save on leaving a submenu"
+
+    key("Down", "Return", "Down", "Down", "Return", "Down", "Left", "ctrl+s")
+    assert not saved()["Video"] and saved()["Bars"] == 2, "Graphic"
+    key("ctrl+r", "Up", "ctrl+r", "Escape")
+    assert saved()["Video"] and saved()["Bars"] == 3
+
+    key("Down", "Return", "Down", "Escape", "ctrl+s")
+    assert saved()["Output"] == "", "cancel a device change"
+    key("Return", "Down", "Return")
+    assert saved()["Output"], "choose SDL's dummy playback device"
+    key("Return", "ctrl+r", "Return")
+    assert saved()["Output"] == "", "restore default output"
+
+    key("Down", "Return", "Return", "ctrl+s")
+    assert not saved()["Preview"], "Audio"
+    key("ctrl+r", "Escape", "Down", "Return", "Return", "ctrl+s")
+    assert saved()["Preview"] and saved()["ShowHiddenFolders"], "Paths"
+    key("Return", "Down", "Return", "ctrl+s")
+    assert saved()["Folders"] == [str(folder), str(home)], "add a song folder"
+    key("Return", "Escape", "Escape", "Up", "Up")
+    assert saved()["Folders"] == [str(folder)] and not saved()["ShowHiddenFolders"]
+    assert saved()["Port"] == 32891, "preserve a custom port"
+    wait(lambda: len(songs()) == 2, "rescan after leaving Paths")
+
+
 def exercise(home, folder):
     wait(lambda: len(songs()) == 2, "server did not start")
     wait(lambda: max(ImageGrab.grab().getpixel((430, 290))) > 20, "home screen")
@@ -79,6 +116,7 @@ def exercise(home, folder):
     background = home_screen.getpixel((430, 290))
     wait(lambda: abs(ImageGrab.grab().getpixel((430, 290))[0] - background[0]) > 10, "cycling menu tint")
     assert ImageGrab.grab().getpixel((1000, 355)) == home_screen.getpixel((1000, 355)), "singer keeps its color"
+    configure(home, folder)
     key("Return", "End", "ctrl+f", "Return")
     sleep(2)
     first = pixels()
@@ -154,7 +192,7 @@ if sys.argv[2:3] == ["--menus"]:
 
 with tempfile.TemporaryDirectory() as temp:
     home = Path(temp)
-    os.environ["KARAOKOUS_HOME"] = temp
+    os.environ.update(KARAOKOUS_HOME=temp, HOME=temp)
     folder = home / "songs"
     create_fixture(folder)
     with sp.Popen([app, "--port", "32891", folder], stderr=sp.PIPE, text=True) as game:
@@ -172,4 +210,4 @@ with tempfile.TemporaryDirectory() as temp:
     assert len(profile["Favorites"]) == 1 and len(profile["Plays"]) == 2
     assert profile["Centered"] and not profile["Shadow"] and not profile["Progressive"]
     assert profile["MutedVocals"] and profile["Suppress"]
-    print("Desktop playback, video, pause, controls, persistence and guest duet passed.")
+    print("Settings, desktop playback, video, pause, controls, persistence and guest duet passed.")

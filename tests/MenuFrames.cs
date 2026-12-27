@@ -12,10 +12,13 @@ internal static class MenuFrames
         Directory.CreateDirectory(folder);
         var catalog = CreateLibrary(library);
 
+        // Paths shows the profile's subdirectories. Give it an empty, stable list.
+        Storage.UserProfile = library;
         SDL_SetMainReady();
+        SDL_SetHint("SDL_AUDIODRIVER", "dummy");
         SDL_SetHint("SDL_VIDEODRIVER", "dummy");
         SDL_SetHint("SDL_RENDER_DRIVER", "software");
-        if (SDL_Init(SDL_INIT_VIDEO) != 0) throw new IOException(SDL_GetError());
+        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
 
         try
         {
@@ -72,8 +75,21 @@ internal static class MenuFrames
         Capture("config", SDLK_DOWN, SDLK_DOWN);
         Capture("quit", SDLK_UP);
         Capture("wrap", SDLK_UP, SDLK_DOWN);
-        Capture("options", SDLK_DOWN, SDLK_DOWN, SDLK_RETURN);
-        Capture("last-option", SDLK_DOWN, SDLK_DOWN, SDLK_RETURN, SDLK_UP);
+
+        SDL_Keycode[] configure = [SDLK_DOWN, SDLK_DOWN, SDLK_RETURN];
+        SDL_Keycode[] game = [.. configure, SDLK_RETURN];
+        SDL_Keycode[] audio = [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN];
+        Capture("options", configure);
+        Capture("last-option", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN]);
+        Capture("game", game);
+        Capture("game-highlight", [.. game, SDLK_DOWN]);
+        Capture("game-last", [.. game, .. Enumerable.Repeat(SDLK_DOWN, 8)]);
+        Capture("graphic", [.. configure, SDLK_DOWN, SDLK_RETURN]);
+        Capture("devices", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN]);
+        Capture("audio", audio);
+        Capture("audio-last", [.. audio, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN]);
+        Capture("paths", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN]);
+
         Capture("queue", SDLK_DOWN, SDLK_RETURN);
 
         Capture("browser", SDLK_RETURN);

@@ -9,6 +9,7 @@ The [build instructions](README.md#build-from-source) cover the SDK, native work
 | I want to change… | Start here | Check the result |
 | --- | --- | --- |
 | A home menu item or hint | [HomeMenu](src/App/HomeMenu.cs) | `CheckHomeMenu` and the menu screenshots |
+| Settings navigation and layout | [ConfigurationMenu](src/App/ConfigurationMenu.cs), [AudioDevices](src/App/AudioDevices.cs) and [FolderPicker](src/App/FolderPicker.cs) | [Menu frames](tests/MenuFrames.cs) and [desktop test](tests/desktop.py) |
 | A setting or its default | [Desktop.Configuration](src/App/Desktop.Configuration.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
 | Search, sort or filters | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` |
 | A playback shortcut | [Desktop.StageControls](src/App/Desktop.StageControls.cs) | [Desktop test](tests/desktop.py) |

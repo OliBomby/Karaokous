@@ -37,7 +37,7 @@ The release archives use ReadyToRun and include pre-rendered menu artwork. A nor
 
 ### Open a library
 
-The desktop remembers the last folders you supplied. You can also drop a folder on the window or open **Configure → Song folders**. Use **Perform** to browse. Type to search, use the arrows to select a song and press **Enter**. A duet or group song offers all voices together or one part. The default selection starts after five seconds.
+The desktop remembers the last folders you supplied. You can also drop a folder on the window or open **Configure → Paths**. Use **Perform** to browse. Type to search, use the arrows to select a song and press **Enter**. A duet or group song offers all voices together or one part. The default selection starts after five seconds.
 
 The library accepts UltraStar text charts, SingStar melody XML and a Frets on Fire `song.ini` paired with a MIDI file containing vocals. Keep the chart and its media together. A chart supplies the words and timing. A recording alone has no timed lyrics. No songs are bundled.
 
@@ -78,13 +78,24 @@ Use Command for Ctrl on macOS. The selected display is zero-based on the command
 | Performance | Ctrl+S, Ctrl+V, Ctrl+C | Guide tone, vocal stem mute, stereo center suppression |
 | Performance | Ctrl+B | Cycle synchronized mixes |
 | Browser or performance | Ctrl+Shift+B | Create or check an off-vocal mix |
-| Configure | ← / →, Ctrl+S, Esc | Change, save, return |
+| Configure | ↑ / ↓, Enter, Esc | Select, open a section, save and go back one level |
+| Game, Graphic, Audio | ← / →, Ctrl+S, Ctrl+R | Change a value, save, reset the selected option |
 
-**Configure** includes wrapping, previews, playback device, normalization, four video bar styles, display, fullscreen, playlist timing, autoplay, phone access and separation model. The player remembers per-chart timing in the profile. **Write ReplayGain tags to audio files** is off by default. Enabling it allows the background analyzer to replace untagged audio files with tagged copies.
+## Settings
+
+| Configure | Game |
+| --- | --- |
+| ![Five settings sections](docs/configure.png) | ![The selected value below the option](docs/game.png) |
+
+- **Game** controls lyric placement, highlighting, wrapping, shadow, autoplay, theme, playlist timing and web access.
+- **Graphic** controls fullscreen, display, background video and video bars.
+- **Audio Devices** lists playback outputs. Use the arrows to move the speaker. Enter saves the choice for the next playback, Esc cancels and Ctrl+R selects the system default.
+- **Audio** controls previews, vocal removal, normalization and ReplayGain tags. **Write ReplayGain tags to files** is off by default. Enabling it allows the background analyzer to replace untagged audio files with tagged copies.
+- **Paths** opens the folder browser. Press Enter to open a folder, show hidden folders or add or remove the current folder. Backspace goes up one level. Esc saves and rescans the library.
 
 ## Guest requests
 
-The default desktop server listens at [localhost on port 8000](http://127.0.0.1:8000). If that port is in use the desktop tries 8001. Set **Phone access** to **Local network** to display a QR code. Guests enter a name, search, add songs and manage the queue. Anyone who can reach the server can change the queue. Use a trusted network.
+The default desktop server listens at [localhost on port 8000](http://127.0.0.1:8000). If that port is in use the desktop tries 8001. Set **Configure → Game → Webserver access** to **Local network** to display a QR code. Guests enter a name, search, add songs and manage the queue. Anyone who can reach the server can change the queue. Use a trusted network.
 
 ```sh
 ./Karaokous --lan --port 8000 "$HOME/Songs"
@@ -126,7 +137,7 @@ The default profile is the platform application data directory under `Karaokous`
 
 Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts, backgrounds or `www` files you want to change. Missing files fall back to the installed theme and then the default assets. For example, copy `data/themes/default/sing_lyricshighlight.svg`, change the text fill and run with `--theme MyTheme`. Text uses the first styled SVG text element. Preserve its inline font, fill, stroke and opacity attributes. Custom artwork should specify intrinsic dimensions. `KARAOKOUS_DATA` selects another installed data directory.
 
-The home and list screens cycle the hue of `intro_bg.svg` every 20 seconds. They draw the logo, singer and text separately so their colors stay fixed. A profile SVG takes precedence over packaged artwork. Editing an installed menu SVG changes its content hash, so the player renders the edited SVG on the next launch. A profile font directory also disables the menu cache for that theme.
+The home and configuration menus cycle the hue of `intro_bg.svg` every 20 seconds. They draw the logo, singer and text separately so their colors stay fixed. The category menu uses `intro_configure.svg`. Paths and Audio Devices share `audiodevices_bg.svg`. A profile SVG takes precedence over packaged artwork. Editing an installed menu SVG changes its content hash, so the player renders the edited SVG on the next launch. A profile font directory also disables the menu cache for that theme.
 
 ![A custom highlight color using a one-file override](docs/custom.png)
 
@@ -160,7 +171,7 @@ The desktop test runs under a private Xvfb display and requires Python with Pill
 
 The test renderer uses SDL's software driver and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. Install Pillow for the image comparisons.
 
-There are 135 fixed rendering samples and 52 desktop menu screenshots. The menu suite sends SDL key presses on the four bundled themes, captures the first frame and checks it against the original menu pixels.
+There are 135 fixed rendering samples and 84 desktop menu screenshots. The menu suite sends SDL key presses on the four bundled themes, captures the first frame and checks it against the reviewed menu pixels.
 
 ```sh
 dotnet run --project tests -c Release --no-build -- --frames artifacts/frames
