@@ -74,7 +74,7 @@ On macOS, use **Command** in place of **Ctrl**.
 | Ctrl+R / Ctrl+Shift+R | Reload from the start / reload at the current position |
 | Ctrl+S | Toggle the guide tone |
 
-In the pause menu, **Quit** returns to the browser. **Abort** also marks the song as broken. **Skip** appears when another song is queued or autoplay is on.
+In the pause menu, **Quit** returns to the browser. **Abort** also marks the song as broken. **Skip** appears during a playlist request if another song is queued or autoplay is on.
 
 | In the song browser | Action |
 | --- | --- |
@@ -106,13 +106,13 @@ The first time you create a mix, Karaokous downloads the tools and model. Your a
 | --- | --- |
 | ![The five settings sections](docs/configure.png) | ![Lyric settings in the Game menu](docs/game.png) |
 
-Use **↑ / ↓** to choose an option and **← / →** to change it. **Ctrl+S** saves, **Ctrl+R** resets the selected option and **Esc** goes back.
+Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ctrl+S** to save and look for **Settings saved**. **Ctrl+R** resets the selected option and **Esc** goes back.
 
 - **Game** changes the theme, lyrics, autoplay, playlist timing and guest access.
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
 - **Audio** has separate **Menu volume** (menu music, previews and jukebox) and **Music volume** (singing) controls. You can also configure song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.
-- **Paths** adds or removes song folders. **Backspace** goes up one level. On Windows, press **Backspace** at the root of a drive or select **.. (Drives)** to switch drives.
+- **Paths** adds or removes song folders. Saving with **Ctrl+S** scans changed folders while you stay in the menu. **Backspace** goes up one level. On Windows, press **Backspace** at the root of a drive or select **.. (Drives)** to switch drives.
 
 Karaokous keeps its settings, favorites, queue and screenshots in its own profile folder. Take a screenshot to see the full path briefly on screen. To install a custom theme, put its files in `themes/MyTheme` inside that folder, then select **MyTheme** under **Configure → Game → Theme**.
 
