@@ -59,7 +59,7 @@ internal sealed class FolderPicker(Settings settings)
             Parent => "Go to parent folder",
             _ => "Open folder"
         };
-        MenuList.DrawFooter(canvas, hint);
+        canvas.DrawMenuFooter(hint);
     }
 
     public void HandleKey(SDL_Keycode key)

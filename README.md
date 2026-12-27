@@ -30,7 +30,7 @@ The Windows and macOS builds are unsigned, so you may see a warning when opening
 
 1. **Add songs.** Drag a song folder onto the window. Or open **Configure → Paths**, navigate into the folder, choose **Add this folder**, and press **Esc** to save and scan.
 2. **Find a song.** Choose **Perform**. Type to search, then use **← / →** to select a song.
-3. **Press Enter** to sing. For a duet or group song, choose one part or all voices. The selected option starts automatically after five seconds.
+3. **Press Enter** to sing. For a duet or group song, choose **Start** for all voices or highlight a singer and press **Enter** for just that part. Use **← / →** on the name to switch duet singers. After five seconds without input, all voices start automatically. Moving the cursor stops the timer.
 
 ![Karaokous highlighting the current lyric with the next line underneath](docs/new-stage.png)
 

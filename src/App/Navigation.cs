@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using static Karaokous.Canvas;
 
 namespace Karaokous;
 
@@ -16,7 +15,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
     readonly Stopwatch clock = Stopwatch.StartNew();
     HomeMenu? home;
     Screen screen;
-    SongSelection? selection;
+    VocalMenu? vocals;
     double lastInput;
 
     HomeMenu Home => home ??= new HomeMenu(Browse, OpenQueue, Configure, () => Quit = true);
@@ -24,20 +23,24 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
 
     public bool Quit { get; private set; }
     public bool InQueue => screen == Screen.Queue;
-    public bool HasActiveMedia => screen == Screen.Stage || (screen == Screen.Browser && browser.HasPreview);
+    public bool HasActiveMedia => screen is Screen.Stage or Screen.Parts || (screen == Screen.Browser && browser.HasPreview);
+
+    void LeaveStage()
+    {
+        vocals = null;
+        if (screen is Screen.Stage or Screen.Parts) performance.Finish();
+    }
 
     public void Browse()
     {
-        selection = null;
-        if (screen == Screen.Stage) performance.Finish();
+        LeaveStage();
         browser.Open();
         screen = Screen.Browser;
     }
 
     void OpenQueue()
     {
-        selection = null;
-        if (screen == Screen.Stage) performance.Finish();
+        LeaveStage();
         screen = Screen.Queue;
         playlist.Open(settings.Theme);
         ResetIdleTime();
@@ -65,7 +68,8 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         if (choice.Chart.Parts.Length == 1) BeginSong(choice);
         else
         {
-            selection = choice;
+            performance.Prepare(choice.Song);
+            vocals = new VocalMenu(choice);
             screen = Screen.Parts;
             ResetIdleTime();
         }
@@ -73,7 +77,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
 
     void BeginSong(SongSelection choice)
     {
-        selection = null;
+        vocals = null;
         try
         {
             if (performance.Start(choice)) screen = Screen.Stage;
@@ -117,8 +121,8 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
             case Screen.Queue when !playlist.HasPopup && settings.Timeout > 0 && IdleSeconds >= settings.Timeout:
                 PlayNext();
                 break;
-            case Screen.Parts when selection != null && IdleSeconds >= partSelectionSeconds:
-                BeginSong(selection);
+            case Screen.Parts when vocals is { CanAutoStart: true } && IdleSeconds >= partSelectionSeconds:
+                BeginSong(vocals.Selection);
                 break;
             case Screen.Stage:
                 HandlePerformance(performance.Update());
@@ -158,7 +162,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
                 else if (result.Continue) PlayNext();
                 else if (result.Play is Request entry) Choose(entry.Song.File, entry);
                 break;
-            case Screen.Parts when selection != null: PartKey(key, selection); break;
+            case Screen.Parts when vocals != null: PartKey(key, vocals); break;
             case Screen.Stage: HandlePerformance(performance.HandleKey(key, ctrl, shift)); break;
         }
     }
@@ -182,17 +186,15 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         }
     }
 
-    void PartKey(SDL_Keycode key, SongSelection choice)
+    void PartKey(SDL_Keycode key, VocalMenu menu)
     {
-        switch (key)
+        switch (menu.HandleKey(key))
         {
-            case SDLK_ESCAPE:
-                if (choice.Request == null) Browse();
+            case VocalMenu.Result.Cancel:
+                if (menu.Selection.Request == null) Browse();
                 else OpenQueue();
                 break;
-            case SDLK_LEFT or SDLK_UP: choice.Move(-1); break;
-            case SDLK_RIGHT or SDLK_DOWN: choice.Move(1); break;
-            case SDLK_RETURN: BeginSong(choice); break;
+            case VocalMenu.Result.Start: BeginSong(menu.Selection); break;
         }
     }
 
@@ -204,11 +206,14 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
             case Screen.Configure: configuration.Draw(canvas, clock.Elapsed.TotalSeconds); break;
             case Screen.Browser: browser.Draw(canvas, IdleSeconds); break;
             case Screen.Queue: playlist.Draw(canvas); break;
-            case Screen.Parts: selection?.Draw(canvas); break;
+            case Screen.Parts:
+                performance.DrawReady();
+                vocals?.Draw(canvas);
+                break;
             case Screen.Stage: performance.Draw(canvas); break;
         }
 
-        if (screen == Screen.Stage || (screen == Screen.Browser && browser.Jukebox)) return;
+        if (screen is Screen.Stage or Screen.Parts || (screen == Screen.Browser && browser.Jukebox)) return;
         if (screen == Screen.Home || (screen == Screen.Configure && configuration.ShowNotice))
             notice.Draw(canvas, guests.Address, showCode: screen == Screen.Home);
 

@@ -1,4 +1,5 @@
 using static SDL2.SDL;
+using static SDL2.SDL.SDL_Keycode;
 using Karaokous;
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Common;
@@ -351,7 +352,18 @@ void CheckSongSelection(Song song)
     var guest = new Request(1, song, "Guest", 120);
     var choice = new SongSelection(file, guest);
     Check(choice.Voices.Length == 2, "part selection starts with all voices");
-    choice.Move(-1);
+    var cancel = new VocalMenu(choice);
+    cancel.HandleKey(SDLK_DOWN);
+    cancel.HandleKey(SDLK_DOWN);
+    Check(!cancel.CanAutoStart && cancel.HandleKey(SDLK_RETURN) == VocalMenu.Result.Cancel,
+        "Quit leaves the guest request unclaimed");
+
+    var menu = new VocalMenu(choice);
+    Check(menu.CanAutoStart, "unattended duet can start");
+    menu.HandleKey(SDLK_DOWN);
+    menu.HandleKey(SDLK_LEFT);
+    Check(!menu.CanAutoStart, "wait while choosing a part");
+    Check(menu.HandleKey(SDLK_RETURN) == VocalMenu.Result.Start, "start a duet part");
     Check(choice.Voices.Single() == choice.Chart.Parts[1], "part selection wraps to the last singer");
 
     choice.Reload();
@@ -359,6 +371,17 @@ void CheckSongSelection(Song song)
     File.WriteAllText(file, solo + "\nE\n");
     choice.Reload();
     Check(choice.Voices == choice.Chart.Parts && choice.Request == guest, "missing part falls back to all voices");
+
+    File.WriteAllText(file, "#P3:Sam\n#P4:Bea\n" + solo + "\nP 2\n: 0 16 4 Two\nP 3\n: 0 16 5 Three\nP 4\n: 0 16 6 Four\nE\n");
+    choice.Reload();
+    menu = new VocalMenu(choice);
+    Check(menu.HandleKey(SDLK_RETURN) == VocalMenu.Result.Start && choice.Voices.Length == 4,
+        "group Start keeps every voice");
+    menu.HandleKey(SDLK_DOWN);
+    menu.HandleKey(SDLK_RIGHT);
+    menu.HandleKey(SDLK_DOWN);
+    menu.HandleKey(SDLK_RETURN);
+    Check(choice.Voices.Single() == choice.Chart.Parts[3], "group navigation follows the lyric grid");
     File.Delete(file);
 }
 

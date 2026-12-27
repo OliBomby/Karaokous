@@ -14,7 +14,7 @@ internal sealed class PlaylistMenu(Playlist queue)
 
     public void Open(string theme)
     {
-        background = Assets.PlaylistBackground(theme);
+        background = Assets.RandomBackground(theme);
         popup = null;
         selectedId = null;
         optionsSelected = false;

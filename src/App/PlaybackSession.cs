@@ -5,14 +5,24 @@ namespace Karaokous;
 internal sealed class PlaybackSession(DesktopWindow window, Settings settings, Playlist queue) : IDisposable
 {
     SongSelection? choice;
+    StageView? prepared;
     Stage? stage;
     double lastProgress;
 
     public Stage Live => stage ?? throw new InvalidOperationException("No performance is active.");
 
-    public bool TryStart(SongSelection selection)
+    public void Prepare(Song song)
     {
         window.Canvas.ClearImages();
+        prepared = new StageView(window.Canvas, settings, song);
+        prepared.OpenVideo(Math.Max(0, song.Start));
+    }
+
+    public void DrawReady() => prepared?.DrawReady();
+
+    public bool TryStart(SongSelection selection)
+    {
+        if (prepared == null) window.Canvas.ClearImages();
         var song = selection.Song;
         stage = Open(selection, song.Start > 0 ? song.Start : -1);
 
@@ -31,7 +41,8 @@ internal sealed class PlaybackSession(DesktopWindow window, Settings settings, P
 
     Stage Open(SongSelection selection, double start)
     {
-        var next = new Stage(window.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start);
+        var next = new Stage(window.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start, prepared);
+        prepared = null; // The live stage now owns the background and video decoder.
         lastProgress = Math.Max(0, next.Position);
         return next;
     }
@@ -55,6 +66,8 @@ internal sealed class PlaybackSession(DesktopWindow window, Settings settings, P
 
     void CloseStage()
     {
+        prepared?.Dispose();
+        prepared = null;
         stage?.Dispose();
         stage = null;
     }

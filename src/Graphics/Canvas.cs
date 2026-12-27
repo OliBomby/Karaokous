@@ -170,6 +170,12 @@ internal sealed class Canvas : IDisposable
         menu?.Draw(this, ticks);
     }
 
+    public void DrawMenuFooter(string message)
+    {
+        Draw(Image("mainmenu_comment_bg.svg"), 0, Height - 62, Width, 48);
+        Text.Label("mainmenu_comment", message, 27, Height - 38);
+    }
+
     public Texture? Image(string? name)
     {
         if (name == null) return null;

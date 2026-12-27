@@ -7,6 +7,14 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
 
     PauseMenu? pause;
 
+    public void DrawReady() => playback.DrawReady();
+
+    public void Prepare(Song song)
+    {
+        notifications.Clear();
+        playback.Prepare(song);
+    }
+
     public bool Start(SongSelection choice)
     {
         pause = null;

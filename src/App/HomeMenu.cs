@@ -46,6 +46,6 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
             canvas.Text.Label(style, items[i].Label, 205, y);
         }
 
-        MenuList.DrawFooter(canvas, loaded ? current.Hint : "Scanning songs…");
+        canvas.DrawMenuFooter(loaded ? current.Hint : "Scanning songs…");
     }
 }

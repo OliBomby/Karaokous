@@ -130,7 +130,7 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
         double helpWidth = Measure(canvas, "mainmenu_short_comment", help);
         canvas.Draw(canvas.Image("mainmenu_scomment_bg.svg"), -55, canvas.Height - 108, helpWidth + 89, 34);
         canvas.Text.Label("mainmenu_short_comment", help, 27, canvas.Height - 91.5);
-        MenuList.DrawFooter(canvas, hint);
+        canvas.DrawMenuFooter(hint);
     }
 
     static double Measure(Canvas canvas, string style, string text) =>

@@ -20,7 +20,7 @@ internal sealed class PauseMenu(bool canSkip)
         string hint = Selected switch
         {
             Action.Resume => "Back to performing!",
-            Action.Restart => "Start the song from the beginning",
+            Action.Restart => "Start the song\nfrom the beginning",
             Action.Skip => "Skip current song",
             Action.Abort => "Exit to song browser and mark song broken",
             _ => "Exit to song browser"

@@ -26,7 +26,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
 
     public ReadOnlySpan<Panel> Panels(double height)
     {
-        var grid = ChooseGrid(parts.Length, height);
+        var grid = VoiceGrid.Fit(parts.Length, height);
         double scale = parts.Length == 1 ? 1 : Math.Max(.05, grid.Scale);
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : .94) / grid.Columns / scale;
 
@@ -44,26 +44,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return panels;
     }
 
-    readonly record struct Grid(int Columns, double Rows, double CellHeight, double Scale);
-
-    static Grid ChooseGrid(int count, double height)
-    {
-        // Stack duets and trios vertically. Larger groups use the grid
-        // with the largest scale that still fits two lyric rows per singer.
-        Grid Layout(int columns)
-        {
-            double rows = Math.Ceiling((double)count / columns);
-            double panelHeight = Math.Max(.01 * Canvas.Width, height - .08 * Canvas.Width) / rows;
-            double fitWidth = 1 / (.56 * columns);
-            double fitHeight = panelHeight / (.175 * Canvas.Width);
-            return new Grid(columns, rows, panelHeight, Math.Min(1, Math.Min(fitWidth, fitHeight)));
-        }
-
-        if (count < 4) return Layout(1);
-        return Enumerable.Range(2, count - 1).Select(Layout).MaxBy(grid => grid.Scale);
-    }
-
-    (double X, double Y) PanelCenter(Grid grid, int index, double scale, double height)
+    (double X, double Y) PanelCenter(VoiceGrid grid, int index, double scale, double height)
     {
         double middle = height / 2;
         if (parts.Length == 1)
@@ -72,13 +53,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             return (Canvas.Width / 2d, baseline);
         }
 
-        // Center the last row even if it has fewer singers than the others.
-        int row = index / grid.Columns;
-        int column = index % grid.Columns;
-        int occupied = Math.Min(grid.Columns, parts.Length - row * grid.Columns);
-        double x = Canvas.Width / 2d + (column + .5 - occupied / 2d) * Canvas.Width / grid.Columns;
-        double y = middle + (row + .5 - grid.Rows / 2) * grid.CellHeight - .02 * Canvas.Width * scale;
-        return (x, y);
+        var (x, y) = grid.Offset(index, (double)Canvas.Width / grid.Columns, grid.CellHeight);
+        return (Canvas.Width / 2d + x, middle + y - .02 * Canvas.Width * scale);
     }
 
     Row[] Arrange(Part part)

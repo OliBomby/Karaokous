@@ -26,7 +26,7 @@ internal static class Assets
     public static string? Find(string theme, string name) =>
         Folders(theme).Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
 
-    public static string? PlaylistBackground(string theme)
+    public static string? RandomBackground(string theme)
     {
         foreach (string folder in Folders(theme))
         {
