@@ -156,21 +156,8 @@ internal sealed class Canvas : IDisposable
 
     Texture? Bitmap(string path)
     {
-        using var codec = SKCodec.Create(path);
-        if (codec == null) return null;
-
-        // Ask the decoder to subsample large covers before allocating the raster.
-        var info = codec.Info;
-        float scale = Math.Min(1, Math.Min(1920f / info.Width, 1200f / info.Height));
-        var size = codec.GetScaledDimensions(scale);
-        using var image = SKBitmap.Decode(codec, new SKImageInfo(size.Width, size.Height,
-            SKColorType.Bgra8888, SKAlphaType.Unpremul));
-        if (image == null) return null;
-        if (size.Width <= 1920 && size.Height <= 1200) return Texture.FromBitmap(Renderer, image);
-
-        var target = new SKSizeI(Math.Max(1, (int)(info.Width * scale)), Math.Max(1, (int)(info.Height * scale)));
-        using var resized = image.Resize(target, new SKSamplingOptions(SKFilterMode.Linear));
-        return resized == null ? null : Texture.FromBitmap(Renderer, resized);
+        using var bitmap = CoverArt.Load(path);
+        return bitmap == null ? null : Texture.FromBitmap(Renderer, bitmap);
     }
 
     public void Dispose()
