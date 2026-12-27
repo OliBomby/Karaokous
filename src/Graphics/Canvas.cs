@@ -64,6 +64,7 @@ internal sealed class Surface(int width, int height) : IDisposable
 internal sealed class Canvas : IDisposable
 {
     readonly Dictionary<string, Texture?> images = [];
+    readonly Queue<string> imageOrder = [];
     readonly nint window;
     public nint Renderer { get; }
     public double Scale { get; private set; }
@@ -101,7 +102,20 @@ internal sealed class Canvas : IDisposable
         SDL_RenderClear(Renderer);
     }
 
-    public void Present() => SDL_RenderPresent(Renderer);
+    public void Present()
+    {
+        SDL_RenderPresent(Renderer);
+        // Never retire a texture until every draw in this frame has finished.
+        while (imageOrder.Count > 24)
+            if (images.Remove(imageOrder.Dequeue(), out var old)) old?.Dispose();
+    }
+
+    public void ClearImages()
+    {
+        foreach (var image in images.Values) image?.Dispose();
+        images.Clear();
+        imageOrder.Clear();
+    }
 
     public void Screenshot(string path)
     {
@@ -117,7 +131,10 @@ internal sealed class Canvas : IDisposable
 
     SDL_FRect Bounds(double x, double y, double w, double h) => new()
     {
-        x = (float)(x * Scale), y = (float)(y * Scale), w = (float)(w * Scale), h = (float)(h * Scale)
+        x = (float)(x * Scale),
+        y = (float)(y * Scale),
+        w = (float)(w * Scale),
+        h = (float)(h * Scale)
     };
 
     public void Box(double x, double y, double w, double h, byte alpha = 160, byte gray = 0)
@@ -158,15 +175,14 @@ internal sealed class Canvas : IDisposable
     {
         if (name == null) return null;
         if (images.TryGetValue(name, out var cached)) return cached;
-        if (images.Count >= 30)
-        {
-            var key = images.Keys.First();
-            images[key]?.Dispose();
-            images.Remove(key);
-        }
         string? path = Path.IsPathRooted(name) ? name : Assets.Find(Theme, name);
-        if (path == null) return null;
-        return images[name] = path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? Svg(path) : Bitmap(path);
+        Texture? image = null;
+        if (path != null)
+            image = path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? Svg(path) : Bitmap(path);
+
+        images[name] = image;
+        imageOrder.Enqueue(name);
+        return image;
     }
 
     Texture? Svg(string path)
@@ -198,15 +214,15 @@ internal sealed class Canvas : IDisposable
             var src = (byte*)gdk_pixbuf_get_pixels(image);
             var pixels = new byte[w * h * 4];
             for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                var p = src + y * stride + x * channels;
-                var i = (y * w + x) * 4;
-                pixels[i] = p[2];
-                pixels[i + 1] = p[1];
-                pixels[i + 2] = p[0];
-                pixels[i + 3] = channels == 4 ? p[3] : (byte)255;
-            }
+                for (int x = 0; x < w; x++)
+                {
+                    var p = src + y * stride + x * channels;
+                    var i = (y * w + x) * 4;
+                    pixels[i] = p[2];
+                    pixels[i + 1] = p[1];
+                    pixels[i + 2] = p[0];
+                    pixels[i + 3] = channels == 4 ? p[3] : (byte)255;
+                }
             var texture = new Texture(Renderer, w, h);
             texture.Update(pixels);
             return texture;
@@ -217,7 +233,7 @@ internal sealed class Canvas : IDisposable
     public void Dispose()
     {
         Text.Dispose();
-        foreach (var image in images.Values) image?.Dispose();
+        ClearImages();
         SDL_DestroyRenderer(Renderer);
         SDL_DestroyWindow(window);
     }

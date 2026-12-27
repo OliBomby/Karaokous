@@ -12,8 +12,16 @@ internal static class Remote
 {
     static object Listing(Song s, bool search) => new
     {
-        s.Artist, s.Title, s.Edition, s.Language, s.Creator, s.ProvidedBy, s.Comment,
-        ChartId = s.Id, HasError = false, name = search ? null : $"{s.Artist} {s.Title}"
+        s.Artist,
+        s.Title,
+        s.Edition,
+        s.Language,
+        s.Creator,
+        s.ProvidedBy,
+        s.Comment,
+        ChartId = s.Id,
+        HasError = false,
+        name = search ? null : $"{s.Artist} {s.Title}"
     };
 
     static object Scheduled(Upcoming row)
@@ -22,8 +30,19 @@ internal static class Remote
         var s = e.Song;
         return new
         {
-            s.Artist, s.Title, s.Edition, s.Language, s.Creator, s.ProvidedBy, s.Comment, HasError = false,
-            EntryId = e.Id, RequestedBy = e.Name, e.Duration, row.Confirmed, row.StartsIn
+            s.Artist,
+            s.Title,
+            s.Edition,
+            s.Language,
+            s.Creator,
+            s.ProvidedBy,
+            s.Comment,
+            HasError = false,
+            EntryId = e.Id,
+            RequestedBy = e.Name,
+            e.Duration,
+            row.Confirmed,
+            row.StartsIn
         };
     }
 
@@ -40,8 +59,11 @@ internal static class Remote
         {
             var songs = catalog.Songs.OrderBy(s => sort?.ToLowerInvariant() switch
             {
-                "title" => s.Title, "edition" => s.Edition, "language" => s.Language,
-                "creator" => s.Creator, _ => s.Artist
+                "title" => s.Title,
+                "edition" => s.Edition,
+                "language" => s.Language,
+                "creator" => s.Creator,
+                _ => s.Artist
             });
             var ordered = order == "descending" ? songs.Reverse() : songs;
             return Results.Json(ordered.Select(s => Listing(s, false)), Json);
@@ -75,7 +97,12 @@ internal static class Remote
             catch (JsonException) { return Results.BadRequest(); }
         });
 
-        app.StartAsync().GetAwaiter().GetResult();
+        try { app.StartAsync().GetAwaiter().GetResult(); }
+        catch
+        {
+            app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            throw;
+        }
         return app;
     }
 

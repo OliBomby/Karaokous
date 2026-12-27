@@ -35,6 +35,7 @@ internal sealed class Settings
 {
     public string Theme { get; set; } = "default";
     public string[] Folders { get; set; } = [];
+    public string Output { get; set; } = "";
     public int Volume { get; set; } = 80;
     public bool Preview { get; set; } = true;
     public bool Normalize { get; set; } = true;

@@ -53,7 +53,12 @@ internal sealed partial class Desktop
             settings.Volume = Math.Clamp(settings.Volume + (key == SDLK_UP ? 5 : -5), 0, 100);
             Flash($"Volume {settings.Volume}%");
         }
-        else switch (screen)
+        else Navigate(key, ctrl, shift);
+    }
+
+    void Navigate(SDL_Keycode key, bool ctrl, bool shift)
+    {
+        switch (screen)
         {
             case Screen.Home:
                 if (key == SDLK_ESCAPE) running = false;
@@ -74,7 +79,11 @@ internal sealed partial class Desktop
             case Screen.Queue: QueueKey(key, ctrl); break;
             case Screen.Parts:
                 int count = chart!.Parts.Length + 1;
-                if (key == SDLK_ESCAPE) { if (request == null) Browse(); else OpenQueue(); }
+                if (key == SDLK_ESCAPE)
+                {
+                    if (request == null) Browse();
+                    else OpenQueue();
+                }
                 if (key is SDLK_LEFT or SDLK_UP) part = (part + count - 1) % count;
                 if (key is SDLK_RIGHT or SDLK_DOWN) part = (part + 1) % count;
                 if (key == SDLK_RETURN) BeginSong();
@@ -92,6 +101,7 @@ internal sealed partial class Desktop
         new("Lyric highlight", settings.Progressive ? "Asian" : "Western", _ => settings.Progressive ^= true),
         new("Dynamic word wrap", On(settings.Wrap), _ => settings.Wrap ^= true),
         new("Lyric shadow", On(settings.Shadow), _ => settings.Shadow ^= true),
+        new("Audio output", settings.Output == "" ? "Default" : settings.Output, CycleOutput),
         new("Audio preview", On(settings.Preview), _ => settings.Preview ^= true),
         new("Normalize volume", On(settings.Normalize), _ => settings.Normalize ^= true),
         new("Write ReplayGain tags to audio files", On(settings.WriteTags), _ => settings.WriteTags ^= true),
@@ -103,7 +113,7 @@ internal sealed partial class Desktop
         new("Confirm ahead", settings.Horizon == 61 ? "Always" : $"{settings.Horizon} min",
             d => settings.Horizon = Math.Clamp(settings.Horizon + d, 0, 61)),
         new("Off-vocal model", settings.Roformer ? "BS-RoFormer" : "MDX-Net HQ 3", _ => settings.Roformer ^= true),
-        new("Phone access", settings.Lan ? "Local network" : "This computer", _ => { settings.Lan ^= true; Listen(); }),
+        new("Phone access", settings.Port == 0 ? "Off" : settings.Lan ? "Local network" : "This computer", PhoneAccess),
         new("Song folders", settings.Folders.Length.ToString(), _ => OpenFolders()),
         new("Display", (settings.Monitor + 1).ToString(), d =>
         {
@@ -113,6 +123,23 @@ internal sealed partial class Desktop
         }),
         new("Fullscreen", On(settings.Fullscreen), _ => canvas.Fullscreen(settings.Fullscreen ^= true))
     ];
+
+    void PhoneAccess(int direction)
+    {
+        int current = settings.Port == 0 ? 0 : settings.Lan ? 2 : 1;
+        int choice = (current + direction + 3) % 3;
+        settings.Lan = choice == 2;
+        settings.Port = choice == 0 ? 0 : settings.Port == 0 ? 8000 : settings.Port;
+        Listen();
+    }
+
+    void CycleOutput(int direction)
+    {
+        var devices = Enumerable.Range(0, Math.Max(0, SDL_GetNumAudioDevices(0)))
+            .Select(i => SDL_GetAudioDeviceName(i, 0)).Prepend("").ToArray();
+        int index = Math.Max(0, Array.IndexOf(devices, settings.Output));
+        settings.Output = devices[(index + direction + devices.Length) % devices.Length];
+    }
 
     void CycleTheme(int direction)
     {

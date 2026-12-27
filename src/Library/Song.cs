@@ -88,27 +88,37 @@ internal static class Charts
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         }
 
-        string audio = Find("AUDIO") ?? Find("MP3", @"^(?!.*(off-vocal|vocals|instrumental)).*\.(ogg|oga|mp3|wav|flac|m4a|opus|aac|mp4|webm)$")
+        var backing = file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
+            ? Find("AUDIO", @"^song\.(ogg|mp3|wav|flac)$") : Find("AUDIO");
+        string audio = backing ?? Find("MP3", @"^(?!.*(off-vocal|vocals|instrumental)).*\.(ogg|oga|mp3|wav|flac|m4a|opus|aac|mp4|webm)$")
             ?? Find("INSTRUMENTAL", @"\.(ogg|mp3|wav|flac|m4a|opus|mp4)$")
             ?? throw new InvalidDataException("Missing audio");
 
-        // Use the chart path rather than title and artist. Translations and
+        // Identify the chart by path. Translations and
         // alternate mixes often have identical metadata in the same folder.
         // Keep the identifier exactly representable in the JavaScript client.
         var hash = System.Security.Cryptography.SHA256.HashData(Utf8.GetBytes(file));
         long id = BitConverter.ToInt64(hash) & ((1L << 53) - 1);
         var song = new Song(file, tags["ARTIST"], tags["TITLE"], audio)
         {
-            Id = id, Voices = chart.Parts.Length,
-            Edition = Tag("EDITION"), Genre = Tag("GENRE"), Language = Tag("LANGUAGE"),
-            Creator = Tag("CREATOR"), ProvidedBy = Tag("PROVIDEDBY"), Comment = Tag("COMMENT"), Year = Tag("YEAR"),
+            Id = id,
+            Voices = chart.Parts.Length,
+            Edition = Tag("EDITION"),
+            Genre = Tag("GENRE"),
+            Language = Tag("LANGUAGE"),
+            Creator = Tag("CREATOR"),
+            ProvidedBy = Tag("PROVIDEDBY"),
+            Comment = Tag("COMMENT"),
+            Year = Tag("YEAR"),
             Cover = Find("COVER", @"(cover|album|folder|jacket).*\.(jpe?g|png|webp)$"),
             Background = Find("BACKGROUND", @"(background|bg).*\.(png|jpe?g|webp|svg)$"),
             Video = Find("VIDEO", @"\.(mp4|mkv|mov|avi|mpe?g|webm|ogv|wmv)$"),
             Instrumental = Find("INSTRUMENTAL", @"^instrumental\.(ogg|mp3|wav|flac)$"),
-            Vocals = Find("VOCALS", @"^vocals\.(ogg|mp3|wav|flac)$"),
-            VideoGap = Number(Tag("VIDEOGAP")), Preview = Number(Tag("PREVIEWSTART")),
-            Start = Number(Tag("START")), End = Number(Tag("END"))
+            Vocals = file.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase) ? null : Find("VOCALS", @"^vocals\.(ogg|mp3|wav|flac)$"),
+            VideoGap = Number(Tag("VIDEOGAP")),
+            Preview = Number(Tag("PREVIEWSTART")),
+            Start = Number(Tag("START")),
+            End = Number(Tag("END"))
         };
         return (song, chart);
     }

@@ -41,7 +41,10 @@ internal static class Media
         var local = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? name + ".exe" : name);
         var info = new ProcessStartInfo(File.Exists(local) ? local : name)
         {
-            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = errors, CreateNoWindow = true
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = errors,
+            CreateNoWindow = true
         };
         foreach (var arg in args) info.ArgumentList.Add(arg);
         return Process.Start(info) ?? throw new IOException($"Could not launch {name}");
@@ -51,7 +54,19 @@ internal static class Media
     {
         try { if (!p.HasExited) p.Kill(); }
         catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) when (p.HasExited) { }
         p.WaitForExit();
+    }
+
+    // A MIDI backing can be split over several synchronized audio files.
+    // These are audio inputs only, independent of any playable instruments.
+    public static string[] Stems(Song song)
+    {
+        if (!song.File.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) return [];
+        return Directory.GetFiles(Path.GetDirectoryName(song.File)!)
+            .Where(file => file != song.Audio && System.Text.RegularExpressions.Regex.IsMatch(
+                Path.GetFileName(file), @"^(drums|rhythm|bass|keys|guitar|song)(_\d+)?\.(ogg|mp3|wav|flac)$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToArray();
     }
 
     public static IEnumerable<string> Mixes(Song song)

@@ -1,4 +1,5 @@
 using static Karaoke.AudioStream;
+using System.Runtime.InteropServices;
 
 namespace Karaoke;
 
@@ -19,7 +20,7 @@ internal sealed class AudioPlayer : IDisposable
     double origin;
     volatile string requested;
     public volatile int GapMs;
-    double gain = 1;
+    double gain;
 
     public double Duration { get; }
     public bool Paused { get; private set; }
@@ -47,10 +48,16 @@ internal sealed class AudioPlayer : IDisposable
         requested = song.Audio;
         notes = part?.Lines.SelectMany(l => l.Notes).ToArray() ?? [];
         mixes.Add(song.Audio);
-        DiscoverMixes();
+        if (!preview) DiscoverMixes();
 
         var wanted = new SDL_AudioSpec { freq = Rate, channels = 2, format = AUDIO_F32SYS, samples = 1024 };
-        device = SDL_OpenAudioDevice(IntPtr.Zero, 0, ref wanted, out _, 0);
+        if (settings.Output != "")
+        {
+            var name = Marshal.StringToCoTaskMemUTF8(settings.Output);
+            try { device = SDL_OpenAudioDevice(name, 0, ref wanted, out _, 0); }
+            finally { Marshal.FreeCoTaskMem(name); }
+        }
+        if (device == 0) device = SDL_OpenAudioDevice(IntPtr.Zero, 0, ref wanted, out _, 0);
         if (device == 0) throw new IOException(SDL_GetError());
         Seek(start);
     }
@@ -100,16 +107,20 @@ internal sealed class AudioPlayer : IDisposable
         Pause(Paused);
     }
 
+    string Backing => requested == song.Audio && song.Instrumental != null &&
+        (song.Vocals != null || settings.MutedVocals) ? song.Instrumental : requested;
+
     void Pump(CancellationToken token)
     {
         AudioStream? playing = null, pending = null;
         long frame = 0;
         int note = 0;
 
-        AudioStream Open(string path) => new(path, Math.Max(0, origin), frame, song.End, settings.Normalize, token);
+        AudioStream Open(string path) => new(path, path == song.Audio ? Media.Stems(song) : [],
+            Math.Max(0, origin), frame, song.End, settings.Normalize, token);
         try
         {
-            playing = Open(requested);
+            playing = Open(Backing);
             using var vocals = song.Vocals != null && song.Vocals != song.Audio ? Open(song.Vocals) : null;
             var silence = new float[FramesPerBlock * 2];
             int lead = (int)Math.Max(0, -origin * Rate);
@@ -129,7 +140,7 @@ internal sealed class AudioPlayer : IDisposable
                     continue;
                 }
 
-                if (pending == null && requested != playing.Path) pending = Open(requested);
+                if (pending == null && Backing != playing.Path) pending = Open(Backing);
                 if (pending?.Ready == true)
                 {
                     playing.Dispose();
@@ -140,7 +151,7 @@ internal sealed class AudioPlayer : IDisposable
                 int count = playing.ReadAt(frame);
                 if (count == 0) break;
                 int extra = vocals?.ReadAt(frame) ?? 0;
-                if (playing.Path != song.Audio) extra = 0;
+                if (requested != song.Audio) extra = 0;
 
                 MixBlock(playing.Samples, vocals?.Samples ?? silence, playing.Gain, count, extra, ref note);
                 Queue(playing.Samples, count);

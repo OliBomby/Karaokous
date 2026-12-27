@@ -80,8 +80,8 @@ internal sealed partial class Desktop
         double size = modules.Count * scale;
         canvas.Box(Width - size - 26, 20, size, size, 255, 255);
         for (int y = 0; y < modules.Count; y++)
-        for (int x = 0; x < modules.Count; x++)
-            if (modules[y][x]) canvas.Box(Width - size - 26 + x * scale, 20 + y * scale, scale, scale, 255);
+            for (int x = 0; x < modules.Count; x++)
+                if (modules[y][x]) canvas.Box(Width - size - 26 + x * scale, 20 + y * scale, scale, scale, 255);
         canvas.Text.Label("songs_order", url, Width - 116, size + 42, 212, center: true);
     }
 

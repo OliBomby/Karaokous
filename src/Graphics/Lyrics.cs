@@ -63,6 +63,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     readonly Style current = canvas.Text.StyleFor("sing_lyricscurrent");
     readonly Style preview = canvas.Text.StyleFor("sing_lyricsnext");
     readonly Style highlight = canvas.Text.StyleFor("sing_lyricshighlight");
+    Style? active;
     readonly Shadow shadow = new(canvas);
     Row[][] rows = [];
     double width;
@@ -101,8 +102,6 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         return result.ToArray();
     }
 
-    public void Reflow() => width = 0;
-
     static double Lift(double seconds)
     {
         if (seconds is < 0 or >= 1.5) return 0;
@@ -113,7 +112,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
 
     internal static double Zoom(Syllable n, double t, bool progressive)
     {
-        if (t <= n.Start || n.End <= n.Start) return 1;
+        if (t < n.Start || n.End <= n.Start) return 1;
         double fraction = (t - n.Start) / (n.End - n.Start);
         return progressive ? Math.Min(1.1, 1 + .15 * fraction) : Math.Max(1, 1.1 - .1 * fraction);
     }
@@ -123,10 +122,13 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         const double unit = Canvas.Width;
         var height = canvas.Height;
         int count = parts.Length;
-        var grid = Enumerable.Range(1, count).Select(c =>
+        // Duets and trios always stack vertically. For larger groups choose
+        // the grid that keeps each pair of lines at the largest readable size.
+        var columns = count < 4 ? [1] : Enumerable.Range(2, count - 1);
+        var grid = columns.Select(c =>
         {
             double rows = Math.Ceiling((double)count / c);
-            double cell = (height - .08 * unit) / rows;
+            double cell = Math.Max(.01 * unit, height - .08 * unit) / rows;
             return (Columns: c, Rows: rows, Cell: cell, Scale: Math.Min(1, Math.Min(1 / (.56 * c), cell / (.175 * unit))));
         }).MaxBy(g => g.Scale);
         double scale = count == 1 ? 1 : Math.Max(.05, grid.Scale);
@@ -181,7 +183,8 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             var note = notes[i];
             if (string.IsNullOrWhiteSpace(note.Text)) continue;
             var zoom = Zoom(note, time, settings.Progressive);
-            var paint = zoom > 1 ? style with { Fill = highlight.Fill, Stroke = highlight.Stroke } : style;
+            active ??= current with { Fill = highlight.Fill, Stroke = highlight.Stroke };
+            var paint = zoom > 1 ? active : style;
             var glyph = canvas.Text.Raster(note.Text, paint, true);
             var lift = i == 0 && bounce ? Lift(note.Start - time) / canvas.Scale : 0;
             canvas.Text.Draw(glyph, x + shape.Centers[i] * scale, y - lift, scale * zoom, alpha);

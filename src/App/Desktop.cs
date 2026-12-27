@@ -91,7 +91,7 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
             remote = null;
         }
         address = null;
-        if (settings.Port == 0) return;
+        if (!loaded || settings.Port == 0) return;
         try
         {
             try { remote = Remote.Start(settings, catalog, queue); }

@@ -26,7 +26,11 @@ internal sealed partial class Desktop
         request = entry;
         part = 0;
         if (chart.Parts.Length == 1) BeginSong();
-        else { screen = Screen.Parts; idle = Now; }
+        else
+        {
+            screen = Screen.Parts;
+            idle = Now;
+        }
     }
 
     void BeginSong(double? time = null)
@@ -35,7 +39,14 @@ internal sealed partial class Desktop
         var voices = chart!.Parts;
         if (part != 0) voices = [voices[part - 1]];
         StopStage();
-        stage = new(canvas, settings, song, chart, voices, time ?? (song.Start > 0 ? song.Start : -1));
+        if (time == null) canvas.ClearImages();
+        double start = time ?? (song.Start > 0 ? song.Start : -1);
+        try { stage = new(canvas, settings, song, chart, voices, start); }
+        catch
+        {
+            Leave(false);
+            throw;
+        }
         screen = Screen.Stage;
         expires = 0;
         lastProgress = Math.Max(0, stage.Position);
@@ -54,7 +65,6 @@ internal sealed partial class Desktop
     void Leave(bool next)
     {
         if (screen == Screen.Stage) queue.Finish();
-        StopStage();
         if (next && (queue.Count != 0 || settings.Autoplay)) OpenQueue();
         else Browse();
     }

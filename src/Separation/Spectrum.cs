@@ -38,23 +38,23 @@ internal sealed class Spectrum(bool roformer)
         var work = new Complex32[fft];
 
         for (int t = 0; t < frames; t++)
-        for (int channel = 0; channel < 2; channel++)
-        {
-            token.ThrowIfCancellationRequested();
-            for (int i = 0; i < fft; i++)
+            for (int channel = 0; channel < 2; channel++)
             {
-                int sample = Reflect(t * hop + i - half, Samples);
-                work[i] = new(audio[2 * sample + channel] * hann[i], 0);
+                token.ThrowIfCancellationRequested();
+                for (int i = 0; i < fft; i++)
+                {
+                    int sample = Reflect(t * hop + i - half, Samples);
+                    work[i] = new(audio[2 * sample + channel] * hann[i], 0);
+                }
+                Fourier.Forward(work, FourierOptions.Matlab);
+                // MDX training excludes Nyquist and the lowest three bins.
+                for (int b = roformer ? 0 : 3; b < bins; b++)
+                {
+                    int k = Index(t, b, channel);
+                    spectrum[k] = work[b].Real;
+                    spectrum[k + stride] = work[b].Imaginary;
+                }
             }
-            Fourier.Forward(work, FourierOptions.Matlab);
-            // MDX training excludes Nyquist and the lowest three bins.
-            for (int b = roformer ? 0 : 3; b < bins; b++)
-            {
-                int k = Index(t, b, channel);
-                spectrum[k] = work[b].Real;
-                spectrum[k + stride] = work[b].Imaginary;
-            }
-        }
 
         int[] shape = roformer ? [1, frames, 4 * bins] : [1, 4, bins, frames];
         var input = new DenseTensor<float>(spectrum, shape);
@@ -64,28 +64,28 @@ internal sealed class Spectrum(bool roformer)
         var weights = new float[Samples];
 
         for (int t = 0; t < frames; t++)
-        for (int channel = 0; channel < 2; channel++)
-        {
-            token.ThrowIfCancellationRequested();
-            work[fft / 2] = default;
-            for (int b = 0; b < bins; b++)
+            for (int channel = 0; channel < 2; channel++)
             {
-                int k = Index(t, b, channel);
-                int j = roformer ? ((b * 2 + channel) * frames + t) * 2 : k;
-                var value = new Complex32(prediction[j], prediction[j + stride]);
-                if (roformer) value *= new Complex32(spectrum[k], spectrum[k + 1]);
-                work[b] = value;
-                if (b > 0 && b < fft / 2) work[fft - b] = value.Conjugate();
+                token.ThrowIfCancellationRequested();
+                work[fft / 2] = default;
+                for (int b = 0; b < bins; b++)
+                {
+                    int k = Index(t, b, channel);
+                    int j = roformer ? ((b * 2 + channel) * frames + t) * 2 : k;
+                    var value = new Complex32(prediction[j], prediction[j + stride]);
+                    if (roformer) value *= new Complex32(spectrum[k], spectrum[k + 1]);
+                    work[b] = value;
+                    if (b > 0 && b < fft / 2) work[fft - b] = value.Conjugate();
+                }
+                Fourier.Inverse(work, FourierOptions.Matlab);
+                for (int i = 0; i < fft; i++)
+                {
+                    int pos = t * hop + i - half;
+                    if (pos < 0 || pos >= Samples) continue;
+                    result[2 * pos + channel] += work[i].Real * hann[i];
+                    if (channel == 0) weights[pos] += hann[i] * hann[i];
+                }
             }
-            Fourier.Inverse(work, FourierOptions.Matlab);
-            for (int i = 0; i < fft; i++)
-            {
-                int pos = t * hop + i - half;
-                if (pos < 0 || pos >= Samples) continue;
-                result[2 * pos + channel] += work[i].Real * hann[i];
-                if (channel == 0) weights[pos] += hann[i] * hann[i];
-            }
-        }
 
         for (int i = 0; i < result.Length; i++)
         {

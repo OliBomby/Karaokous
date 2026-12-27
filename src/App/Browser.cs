@@ -89,7 +89,12 @@ internal sealed partial class Desktop
                 case SDLK_DOWN: stage?.Jump(-1); break;
             }
         }
-        else switch (key)
+        else PickerKey(key, song);
+    }
+
+    void PickerKey(SDL_Keycode key, Song? song)
+    {
+        switch (key)
         {
             case SDLK_ESCAPE:
                 if (search.Length > 0) { search = ""; Refresh(); }
@@ -110,9 +115,14 @@ internal sealed partial class Desktop
             case SDLK_DOWN: row = (row + 1) % 5; break;
             case SDLK_LEFT or SDLK_RIGHT:
                 int d = key == SDLK_LEFT ? -1 : 1;
-                if (row == 2) { order = (order + d + orders.Length) % orders.Length; Refresh(); }
-                else if (row == 3) { filter = (filter + d + filters.Length) % filters.Length; Refresh(); }
-                else Select(selected + d);
+                if (row == 2) order = (order + d + orders.Length) % orders.Length;
+                else if (row == 3) filter = (filter + d + filters.Length) % filters.Length;
+                else
+                {
+                    Select(selected + d);
+                    break;
+                }
+                Refresh();
                 break;
             case SDLK_RETURN when row == 0:
                 if (queue.Count == 0 && song != null) queue.Add(song, Media.Duration(song));

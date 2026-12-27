@@ -7,7 +7,6 @@ internal sealed class Catalog
     record Cached(long Modified, long FolderStamp, Song Song);
     volatile Song[] songs = [];
     public Song[] Songs => songs;
-    public event Action<string>? Progress;
 
     // Build a snapshot off the render thread. A remote search always sees
     // either the complete old index or the complete new one.
@@ -17,7 +16,8 @@ internal sealed class Catalog
         var fresh = new ConcurrentDictionary<string, Cached>();
         var options = new EnumerationOptions
         {
-            RecurseSubdirectories = true, IgnoreInaccessible = true,
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
             AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden
         };
 
@@ -43,6 +43,5 @@ internal sealed class Catalog
 
         Storage.Save("catalog.json", fresh);
         songs = fresh.Values.Select(c => c.Song).OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
-        Progress?.Invoke($"Loaded {songs.Length} songs.");
     }
 }

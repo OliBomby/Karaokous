@@ -19,7 +19,6 @@ internal sealed class Stage : IDisposable
     public AudioPlayer Audio { get; }
     public int Gap => settings.Gaps.GetValueOrDefault(Song.File);
     public double Position => Audio.Position - settings.VideoDelayMs * .001;
-    public void Reflow() => lyrics?.Reflow();
 
     public Stage(Canvas canvas, Settings settings, Song song, Chart? chart, Part[] parts, double start)
     {
@@ -28,12 +27,17 @@ internal sealed class Stage : IDisposable
         this.chart = chart;
         this.parts = parts;
         Song = song;
-        if (Assets.Find(settings.Theme, "sing_progressfg.svg") is string file)
+        if (chart != null && Assets.Find(settings.Theme, "sing_progressfg.svg") is string file)
             contrast = (double?)System.Xml.Linq.XElement.Load(file).Attribute("data-contrast") ?? 0;
         background = song.Background ?? (chart == null ? "songs_bg_default.svg" :
             Assets.Files(settings.Theme, "backgrounds").OrderBy(_ => Random.Shared.Next()).FirstOrDefault());
-        Audio = new(settings, song, parts.FirstOrDefault(), start, chart == null);
         if (chart != null) lyrics = new(canvas, parts, settings);
+        try { Audio = new(settings, song, parts.FirstOrDefault(), start, chart == null); }
+        catch
+        {
+            lyrics?.Dispose();
+            throw;
+        }
         OpenVideo();
     }
 
@@ -87,12 +91,12 @@ internal sealed class Stage : IDisposable
     {
         double next = double.PositiveInfinity;
         foreach (var part in parts)
-        foreach (var line in part.Lines)
-        {
-            if (line.End < time) continue;
-            next = Math.Min(next, line.Start);
-            break;
-        }
+            foreach (var line in part.Lines)
+            {
+                if (line.End < time) continue;
+                next = Math.Min(next, line.Start);
+                break;
+            }
         return next;
     }
 
@@ -107,7 +111,8 @@ internal sealed class Stage : IDisposable
     public void Draw()
     {
         double t = Position;
-        canvas.Background(canvas.Image(background));
+        var still = canvas.Image(background);
+        canvas.Background(still);
         if (video != null)
         {
             video.Update(canvas, t + Song.VideoGap);
@@ -115,15 +120,18 @@ internal sealed class Stage : IDisposable
         }
         if (chart == null) return;
 
-        double aspect = canvas.Image(background)?.Aspect ?? Canvas.Width / canvas.Height;
+        double aspect = still?.Aspect ?? Canvas.Width / canvas.Height;
         double y = Canvas.Width * (.5 / Math.Clamp(aspect, 1.33, 2.35) + .2);
-        foreach (bool top in new[] { true, false })
+        void DrawBorder(bool top)
         {
             var border = canvas.Image(top ? "sing_bg_top.svg" : "sing_bg_bottom.svg");
-            if (border == null) continue;
+            if (border == null) return;
             double h = Canvas.Width / border.Aspect;
             canvas.Draw(border, 0, canvas.Height / 2 + (top ? -y : y - h), Canvas.Width, h);
         }
+
+        DrawBorder(true);
+        DrawBorder(false);
 
         double lyricTime = t - Gap * .001;
         lyrics!.Draw(lyricTime);
@@ -144,8 +152,12 @@ internal sealed class Stage : IDisposable
         {
             // Slide the theme mask across the track. For contrast masks, brighten
             // the gradient beneath it instead of painting a flat white bar.
-            var bounds = new SDL_Rect { x = (int)(.01 * width * canvas.Scale),
-                w = (int)(width * canvas.Scale), h = (int)Math.Ceiling(height * canvas.Scale) };
+            var bounds = new SDL_Rect
+            {
+                x = (int)(.01 * width * canvas.Scale),
+                w = (int)(width * canvas.Scale),
+                h = (int)Math.Ceiling(height * canvas.Scale)
+            };
             SDL_RenderSetClipRect(canvas.Renderer, ref bounds);
             if (contrast is > 1 and <= 4)
             {
