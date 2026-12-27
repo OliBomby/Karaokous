@@ -14,7 +14,7 @@ function requesterName(submitting) {
 
 $(function () {
     var field = $("#requester-name");
-    var key = "performous.requesterName";
+    var key = "karaokous.requesterName";
     try {
         field.val(localStorage.getItem(key) || "");
     } catch (error) {

@@ -132,7 +132,7 @@ internal sealed partial class Desktop : IDisposable
         try
         {
             try { remote = Remote.Start(settings, catalog, queue); }
-            catch (IOException) when (settings.Port == 8000)
+            catch (IOException) when (settings.Port == Settings.DefaultPort)
             {
                 settings.Port++;
                 remote = Remote.Start(settings, catalog, queue);

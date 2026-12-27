@@ -27,6 +27,7 @@ try
         Frames.Capture(Path.GetFullPath(output), temp.FullName);
         return;
     }
+    Check(new Settings().Port == 8002, "Karaokous has its own guest server port");
     CheckHomeMenu();
     CheckGraphics();
     CheckExport();
@@ -318,7 +319,8 @@ async Task CheckWeb(Catalog library, Song song)
         Check(response.StatusCode == expected, $"{action} expected {expected}, got {response.StatusCode}");
     }
 
-    Check((await client.GetStringAsync("/")).Contains("html"), "phone landing page");
+    var home = await client.GetStringAsync("/");
+    Check(home.Contains("<title>Karaokous</title>"), "phone landing page title");
     Check((await client.GetStringAsync("/search.js")).Contains("typeahead"), "script alias");
     Check((await Get("/api/language")).ValueKind == JsonValueKind.Object, "phone localization");
     Check((await client.GetAsync("/settings.json")).StatusCode == HttpStatusCode.NotFound, "profile outside web root");

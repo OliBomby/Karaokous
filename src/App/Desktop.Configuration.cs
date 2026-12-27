@@ -69,7 +69,7 @@ internal sealed partial class Desktop
         int choice = (PhoneMode + direction + PhoneModes.Length) % PhoneModes.Length;
         settings.Lan = choice == 2;
         if (choice == 0) settings.Port = 0;
-        else if (settings.Port == 0) settings.Port = 8000;
+        else if (settings.Port == 0) settings.Port = Settings.DefaultPort;
 
         Listen();
     }

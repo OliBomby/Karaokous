@@ -62,7 +62,9 @@ internal sealed class Settings
     public bool Roformer { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool RequireGpu { get; set; }
 
-    public int Port { get; set; } = 8000;
+    // Leave Performous's default and fallback ports (8000 and 8001) free.
+    public const int DefaultPort = 8002;
+    public int Port { get; set; } = DefaultPort;
     public bool Lan { get; set; }
     public string Url { get; set; } = "";
 
