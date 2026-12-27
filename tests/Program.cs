@@ -129,6 +129,12 @@ void CheckBrowser(Catalog catalog, Song song)
     browser.Refresh();
     browser.Select(Array.IndexOf(catalog.Songs, song));
 
+    settings.Broken.UnionWith(catalog.Songs.Select(item => item.File));
+    Check(browser.PickForAutoplay() == null, "all candidates are flagged");
+    settings.Broken.Remove(song.File);
+    Check(browser.PickForAutoplay() == song, "only the unflagged chart is eligible");
+    settings.Broken.Clear();
+
     browser.ChangeSort(1);
     browser.Refresh();
     Check(browser.Selected == song, "sort preserves the selected chart");
@@ -138,11 +144,18 @@ void CheckBrowser(Catalog catalog, Song song)
     browser.Refresh();
     Check(browser.Count == 1 && browser.Selected == song, "filter wraps to favorites");
 
+    settings.Broken.Add(song.File);
+    Check(browser.PickForAutoplay() == null && browser.Selected == song,
+        "autoplay respects the filter and leaves a flagged song selectable by hand");
+    settings.Broken.Clear();
+    Check(browser.PickForAutoplay() == song, "clearing a flag takes effect immediately");
+
     browser.MoveFocus(-1);
     browser.Type("Etex\u0301");
     browser.Refresh();
     Check(browser.Focus == SongBrowser.Row.Songs && browser.Selected == null, "typing focuses the song row");
 
+    Check(browser.PickForAutoplay() == null, "no search results means no autoplay");
     browser.Backspace();
     browser.Refresh();
     Check(browser.Selected == song, "backspace removes the whole accented character");

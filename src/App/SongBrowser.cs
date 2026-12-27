@@ -40,7 +40,17 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public int Index { get; private set; }
     public int Count => visible.Length;
     public Song? Selected => visible.ElementAtOrDefault(Index);
-    public Song RandomSong() => visible[Random.Shared.Next(Count)];
+
+    // Apply the current flags when picking a song. A host may have marked a song
+    // broken during playback, after the visible list was built.
+    public Song? PickForAutoplay()
+    {
+        var candidates = settings.Broken.Count == 0
+            ? visible
+            : visible.Where(song => !settings.Broken.Contains(song.File)).ToArray();
+
+        return candidates.Length == 0 ? null : candidates[Random.Shared.Next(candidates.Length)];
+    }
 
     public void Refresh()
     {

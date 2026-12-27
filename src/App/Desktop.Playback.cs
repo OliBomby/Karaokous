@@ -21,7 +21,7 @@ internal sealed partial class Desktop
     {
         var entry = queue.Snapshot().ElementAtOrDefault(index)?.Entry;
         if (entry != null) Choose(entry.Song, entry);
-        else if (settings.Autoplay && browser.Count > 0) Choose(browser.RandomSong());
+        else if (settings.Autoplay && browser.PickForAutoplay() is Song song) Choose(song);
         else Browse();
     }
 

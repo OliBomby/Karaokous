@@ -81,6 +81,8 @@ Use Command for Ctrl on macOS. The selected display is zero-based on the command
 | Configure | ↑ / ↓, Enter, Esc | Select, open a section, save and go back one level |
 | Game, Graphic, Audio | ← / →, Ctrl+S, Ctrl+R | Change a value, save, reset the selected option |
 
+Autoplay picks from the current search and filter, skipping songs marked broken. When no eligible songs remain, it returns to the browser. You can still select a flagged song yourself or play an explicit request.
+
 ## Settings
 
 | Configure | Game |
