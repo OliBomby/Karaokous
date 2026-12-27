@@ -109,6 +109,35 @@ def exercise(home, folder):
     key("Escape", "Up", "Return", "Escape", "Escape")
 
 
+def capture_menus(library, target):
+    target.mkdir(parents=True, exist_ok=True)
+    screens = [
+        ("home", []),
+        ("options", ["Down", "Down", "Return"]),
+        ("library", ["Escape", "Up", "Up", "Return"]),
+        ("queue", ["Insert", "Up", "Return"]),
+    ]
+    for theme in ("default", "dark-green", "performous+ (Black)", "performous+ (Colors)"):
+        prefix = theme.removeprefix("performous+ (").rstrip(")").lower()
+        with tempfile.TemporaryDirectory() as home:
+            os.environ["KARAOKE_HOME"] = home
+            with sp.Popen([app, "--port", "0", "--theme", theme, library]) as game:
+                try:
+                    sleep(2.2)
+                    for name, keys in screens:
+                        key(*keys)
+                        sleep(.55)
+                        assert game.poll() is None, f"{theme} exited during {name}"
+                        ImageGrab.grab().save(target / f"{prefix}-live-{name}.png")
+                finally:
+                    game.terminate()
+
+
+if sys.argv[2:3] == ["--menus"]:
+    capture_menus(Path(sys.argv[3]), Path(sys.argv[4]))
+    sys.exit()
+
+
 with tempfile.TemporaryDirectory() as temp:
     home = Path(temp)
     os.environ["KARAOKE_HOME"] = temp
