@@ -118,6 +118,23 @@ internal static class MenuFrames
                     ?? throw new InvalidDataException($"No frame for {name}");
                 captured.Save(Path.Combine(folder, $"{prefix}-{name}.png"), PngBitmapEncoderOptions.Default);
                 if (name == "home") CheckMenuChanges(host.Services, window, desktop);
+                if (name == "browser")
+                {
+                    var browser = (BrowserPage)host.Services.GetRequiredService<MenuPresenter>().Page!;
+                    var motion = new BrowserAnimation();
+                    motion.Tick(browser, 768, 0, 0);
+                    var initial = browser.Artwork!.DestinationRect;
+                    motion.Tick(browser, 768, 1, .5);
+                    if (browser.Songs[0].Pulse <= 0 || browser.Artwork.DestinationRect == initial)
+                        throw new InvalidOperationException("Cover pulse or background motion stopped");
+                }
+                if (name is "options" or "game" or "graphic" or "devices" or "audio" or "paths")
+                {
+                    window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
+                    window.RenderFrame();
+                    if (host.Services.GetRequiredService<MenuPresenter>().Message != "Settings saved")
+                        throw new InvalidOperationException($"Ctrl+S failed on {name}");
+                }
                 window.Close();
             }
             finally { host.StopAsync().GetAwaiter().GetResult(); }
@@ -140,7 +157,9 @@ internal static class MenuFrames
         Capture("graphic", [.. configure, Key.Down, Key.Enter]);
         Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
         Capture("audio", audio);
-        Capture("audio-last", [.. audio, Key.Down, Key.Down, Key.Down]);
+        Capture("menu-volume", [.. audio, Key.Down]);
+        Capture("music-volume", [.. audio, Key.Down, Key.Down]);
+        Capture("audio-last", [.. audio, .. Enumerable.Repeat(Key.Down, 5)]);
         Capture("paths", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down, Key.Enter]);
 
         // The real playlist picks a random background on entry. Supply just
@@ -151,10 +170,10 @@ internal static class MenuFrames
         Capture("queue", Key.Down, Key.Enter);
 
         Capture("browser", Key.Enter);
-        Capture("sort", Key.Enter, Key.Down, Key.Right);
-        Capture("filter", Key.Enter, Key.Down, Key.Right, Key.Down, Key.Right);
-        Capture("details", Key.Enter, Key.Up, Key.Up);
-        Capture("request", Key.Enter, Key.Up);
+        Capture("sort", Key.Enter, Key.Up, Key.Right);
+        Capture("filter", Key.Enter, Key.Up, Key.Right, Key.Up, Key.Right);
+        Capture("details", Key.Enter, Key.Down, Key.Down);
+        Capture("request", Key.Enter, Key.Down);
 
         // These are separate requests for the same recording. Persist them
         // once and let each new host restore the list on startup.
@@ -165,8 +184,8 @@ internal static class MenuFrames
 
         Key[] playlist = [Key.Down, Key.Enter];
         Capture("queued-browser", Key.Enter);
-        Capture("browser-popup", Key.Enter, Key.Up, Key.Enter);
-        Capture("browser-view", Key.Enter, Key.Up, Key.Enter, Key.Down, Key.Down);
+        Capture("browser-popup", Key.Enter, Key.Down, Key.Enter);
+        Capture("browser-view", Key.Enter, Key.Down, Key.Enter, Key.Down, Key.Down);
         Capture("queued", playlist);
         Capture("queued-actions", [.. playlist, Key.Down, Key.Right]);
         Capture("queued-options", [.. playlist, Key.Left]);
@@ -260,7 +279,7 @@ internal static class MenuFrames
 
         void Draw(string name, GuestAddress address, bool home)
         {
-            var notice = new NoticeView { DataContext = NoticeModel.Create(palette, 768, address, home) };
+            var notice = new NoticeView { DataContext = home ? NoticeModel.Create(palette, 768, address) : null };
             CaptureOverlay(Path.Combine(folder, $"{prefix}-{name}.png"), palette,
                 Art("intro_bg.svg"), Art(home ? "intro_sing.svg" : "intro_configure.svg"), notice);
         }

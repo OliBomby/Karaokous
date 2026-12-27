@@ -19,6 +19,7 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     readonly Notifications notifications;
     readonly BrowserPlayback previews;
     readonly OptionAnimation animation = new();
+    readonly BrowserAnimation carousel = new();
     MenuBackground? backdrop;
     MenuActions? actions;
 
@@ -87,6 +88,7 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
         if (Page is HomePage or OptionsPage && backdrop != null)
             (Background, Tint, Blend) = backdrop.Update((long)(now * 1000));
         if (Page is OptionsPage options) animation.Tick(options, now);
+        if (Page is BrowserPage browser) carousel.Tick(browser, Height, now, screens.IdleSeconds);
     }
 
     void Show(Screen screen, MenuActions buttons)
@@ -121,12 +123,13 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
 
         Logo = Page == null ? null : Theme.Picture("logo.svg");
         if (Page is not OptionsPage) animation.Reset();
+        if (Page is not BrowserPage) carousel.Reset();
         if (Page is HomePage or OptionsPage)
         {
             if (backdrop == null && Theme.Load("intro_bg.svg") is { } art)
                 backdrop = new MenuBackground(art);
-            Notice = guests.Address is { } address
-                ? NoticeModel.Create(Theme, Height, address, Page is HomePage) : null;
+            Notice = Page is HomePage && guests.Address is { } address
+                ? NoticeModel.Create(Theme, Height, address) : null;
         }
         else
         {

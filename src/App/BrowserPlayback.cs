@@ -80,7 +80,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
 
     public void Jump(int direction) => player?.Jump(direction);
 
-    public bool ShowVideo => Jukebox || player != null && player.Song == browser.Selected;
+    public bool ShowVideo => Jukebox || player is { HasVideo: true } && player.Song == browser.Selected;
 
     public void Draw(Canvas canvas, double idleSeconds)
     {

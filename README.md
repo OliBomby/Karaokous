@@ -48,7 +48,7 @@ Anyone who can reach the guest page can edit the queue. Choose **This computer**
 
 ### Manage the playlist
 
-Open **Playlist** from the home screen. In the song browser, **Insert** queues the selected song. **Enter** plays it immediately if the queue is empty, or adds it to the queue if people are waiting. Press **↑** from the song row and then **Enter** to open the playlist menu. Choose **View playlist** to manage individual requests.
+Open **Playlist** from the home screen. In the song browser, **Insert** queues the selected song. **Enter** plays it immediately if the queue is empty, or adds it to the queue if people are waiting. Press **↓** from the song row and then **Enter** to open the playlist menu. Choose **View playlist** to manage individual requests.
 
 - Use **↑ / ↓** to select a request. Press **→** or **Space** for song actions. Press **←** or choose **View more options** to add songs, shuffle or clear the playlist.
 - Press **Enter** to play a request directly, **Delete** to remove it, **Ctrl+↑ / ↓** to move it or **Ctrl+S** to shuffle. **Esc** closes a popup or returns to the song browser.
@@ -88,7 +88,7 @@ In the pause menu, **Quit** returns to the browser. **Abort** also marks the son
 | Ctrl+F / Ctrl+B | Toggle favorite / toggle broken status |
 | F4 | Toggle jukebox mode. Use ↑ / ↓ to seek |
 
-**F11** or **Alt+Enter** toggles fullscreen. **Ctrl+↑ / ↓** changes the volume outside the playlist. **Print Screen** or **Ctrl+F12** saves a screenshot in your profile folder.
+**F11** or **Alt+Enter** toggles fullscreen. **Ctrl+↑ / ↓** changes music volume during a song and menu volume while browsing. **Print Screen** or **Ctrl+F12** saves a screenshot in your profile folder.
 
 The main menu and Configure share the theme’s music. Press **Ctrl+P** to pause or resume it.
 
@@ -111,7 +111,7 @@ Use **↑ / ↓** to choose an option and **← / →** to change it. **Ctrl+S**
 - **Game** changes the theme, lyrics, autoplay, playlist timing and guest access.
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
-- **Audio** controls song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.
+- **Audio** has separate **Menu volume** (menu music, previews and jukebox) and **Music volume** (singing) controls. You can also configure song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.
 - **Paths** adds or removes song folders. **Backspace** goes up one level. On Windows, press **Backspace** at the root of a drive or select **.. (Drives)** to switch drives.
 
 Karaokous keeps its settings, favorites, queue and screenshots in its own profile folder. Take a screenshot to see the full path briefly on screen. To install a custom theme, put its files in `themes/MyTheme` inside that folder, then select **MyTheme** under **Configure → Game → Theme**.

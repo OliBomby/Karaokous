@@ -3,7 +3,7 @@
              xmlns:app="using:Karaokous"
              x:Class="Karaokous.BrowserView" x:ClassModifier="internal"
              x:DataType="app:BrowserPage" x:CompileBindings="True" Focusable="True">
-    <Grid ClipToBounds="True">
+    <Grid ClipToBounds="True" Background="{Binding Artwork}">
         <Image Source="{Binding Ground}" Stretch="UniformToFill" />
         <Image Source="{Binding Mask}" Stretch="UniformToFill" />
         <app:ThemeText Face="songs_song" Text="{Binding Title}" Margin="44,142,72,0" />

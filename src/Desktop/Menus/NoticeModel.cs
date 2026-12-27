@@ -1,20 +1,19 @@
 using Avalonia;
-using Avalonia.Media.Imaging;
+using Avalonia.Media;
 using QRCoder;
 using QRCoder.Exceptions;
-using SkiaSharp;
 using static Karaokous.Canvas;
 
 namespace Karaokous;
 
-internal sealed record NoticeModel(Thickness Offset, double TextWidth, double LineHeight, string Link, Bitmap? Code)
+internal sealed record NoticeModel(Thickness Offset, double TextWidth, double LineHeight, string Link, DrawingImage? Code)
 {
     public const string Heading = "Webserver active!";
     public const string Prompt = " connect to this computer";
 
-    public static NoticeModel Create(MenuTheme theme, double height, GuestAddress address, bool showCode)
+    public static NoticeModel Create(MenuTheme theme, double height, GuestAddress address)
     {
-        var code = showCode && address.CanScan ? Encode(address.Url) : null;
+        var code = address.CanScan ? Encode(address.Url) : null;
         string label = address.Text.Length > 150 ? address.Text[..149] + "…" : address.Text;
         string link = "using: " + label;
 
@@ -37,7 +36,7 @@ internal sealed record NoticeModel(Thickness Offset, double TextWidth, double Li
             2 * half, heading.Height * scale, link, code);
     }
 
-    static Bitmap? Encode(string url)
+    static DrawingImage? Encode(string url)
     {
         try
         {
@@ -46,11 +45,35 @@ internal sealed record NoticeModel(Thickness Offset, double TextWidth, double Li
             const int trim = 3;
             var modules = code.ModuleMatrix;
             int size = modules.Count - 2 * trim;
-            using var pixels = new SKBitmap(size, size, SKColorType.Bgra8888, SKAlphaType.Opaque);
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                    pixels.SetPixel(x, y, modules[y + trim][x + trim] ? SKColors.Black : SKColors.White);
-            return MenuTheme.Copy(pixels);
+            // Bitmap filtering can be inherited from the scaled menu. Draw
+            // solid runs of modules with aliased edges at the final resolution.
+            var ink = new StreamGeometry();
+            using (var path = ink.Open())
+            {
+                for (int y = 0; y < size; y++)
+                {
+                    var row = modules[y + trim];
+                    for (int x = 0; x < size;)
+                    {
+                        if (!row[x + trim]) { x++; continue; }
+                        int left = x;
+                        while (x < size && row[x + trim]) x++;
+                        path.BeginFigure(new Point(left, y), true);
+                        path.LineTo(new Point(x, y));
+                        path.LineTo(new Point(x, y + 1));
+                        path.LineTo(new Point(left, y + 1));
+                        path.EndFigure(true);
+                    }
+                }
+            }
+
+            var drawing = new DrawingGroup();
+            using (var context = drawing.Open())
+            {
+                context.FillRectangle(Brushes.White, new Rect(0, 0, size, size));
+                context.DrawGeometry(Brushes.Black, null, ink);
+            }
+            return new DrawingImage(drawing);
         }
         catch (DataTooLongException) { return null; }
     }

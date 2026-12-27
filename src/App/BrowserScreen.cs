@@ -158,8 +158,8 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
             case Key.End: playback.Select(browser.Count - 1); break;
             case Key.PageUp: playback.Select(browser.Index - 10); break;
             case Key.PageDown: playback.Select(browser.Index + 10); break;
-            case Key.Up: browser.MoveFocus(-1); break;
-            case Key.Down: browser.MoveFocus(1); break;
+            case Key.Up: browser.MoveFocus(1); break;
+            case Key.Down: browser.MoveFocus(-1); break;
             case Key.Left: MoveAcross(-1); break;
             case Key.Right: MoveAcross(1); break;
 

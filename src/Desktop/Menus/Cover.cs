@@ -2,18 +2,38 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
 using static Karaokous.Canvas;
 
 namespace Karaokous;
 
 // One cover is a clickable image. The song browser mirrors it below the
 // baseline. Both halves share the same perspective transform.
-internal sealed record Cover(Bitmap Image, string Name, ICommand Command, Thickness Offset,
-    double ImageWidth, double ImageHeight, MatrixTransform? Projection = null, double Shade = 0)
+internal sealed class Cover(Bitmap image, string name, ICommand command, double width, double height,
+    int index, bool reflect = false) : ObservableObject
 {
     const double Camera = 1.5;
     const double Slot = .2;
+
+    public Bitmap Image { get; } = image;
+    public string Name { get; } = name;
+    public ICommand Command { get; } = command;
+    public double ImageWidth { get; } = width;
+    public double ImageHeight { get; } = height;
+    public int Index { get; } = index;
     public bool Reflect => Projection != null;
+    public MatrixTransform? Projection { get; } = reflect ? new MatrixTransform() : null;
+    public Thickness Offset { get; private set => SetProperty(ref field, value); }
+    public double Pulse { get; set => SetProperty(ref field, value); }
+    public double Shade
+    {
+        get;
+        private set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(ReflectionShade));
+        }
+    }
+
     public double ReflectionShade => 1 - (1 - Shade) * Math.Sqrt(.4);
 
     static Bitmap? Artwork(MenuTheme theme, Song song) =>
@@ -42,8 +62,10 @@ internal sealed record Cover(Bitmap Image, string Name, ICommand Command, Thickn
             double aspect = image.Size.Width / image.Size.Height;
             double w = .08 * Width * scale * Math.Min(1, aspect);
             double h = w / aspect;
-            covers.Add(new Cover(image, entry.Song.Caption, choose(entry),
-                new Thickness(center - w / 2, bottom - h, 0, 0), w, h));
+            covers.Add(new Cover(image, entry.Song.Caption, choose(entry), w, h, i)
+            {
+                Offset = new Thickness(center - w / 2, bottom - h, 0, 0)
+            });
         }
         return covers.ToArray();
     }
@@ -57,29 +79,34 @@ internal sealed record Cover(Bitmap Image, string Name, ICommand Command, Thickn
         {
             var song = picker.Visible[i];
             if (Artwork(theme, song) is not { } image) continue;
-            double position = i - picker.Index + .5;
-            bool focused = picker.Focus == SongBrowser.Row.Songs && i == picker.Index;
-            double light = focused ? 1 : .4 + .6 * Highlight(position);
-
             double aspect = image.Size.Width / image.Size.Height;
             double w = .17 * Width * Math.Min(1, aspect);
-            double h = w / aspect;
-            double scale = Camera / (Camera - Depth(position));
-            double x = Slot * (position - 1) * Width;
-            double y = height / 2;
-            var offset = new Thickness(Width / 2 + x * scale - w / 2, y + y * scale - h, 0, 0);
-
-            // Project about the center of the bottom edge. The denominator
-            // changes across a tilted cover, giving each edge its own depth.
-            double angle = -Math.Atan2(Depth(position + .5) - Depth(position - .5), Slot);
-            double slope = Math.Sin(angle) / (Width * (Camera - Depth(position)));
-            var projection = new MatrixTransform(new Matrix(
-                scale * (Math.Cos(angle) - x * slope), -scale * y * slope, slope,
-                0, scale, 0,
-                0, 0, 1));
-            covers.Add(new Cover(image, song.Caption, choose(i), offset, w, h, projection, 1 - Math.Sqrt(light)));
+            var cover = new Cover(image, song.Caption, choose(i), w, w / aspect, i, reflect: true);
+            cover.Place(picker.Index, height, picker.Focus == SongBrowser.Row.Songs && i == picker.Index);
+            covers.Add(cover);
         }
         return covers.ToArray();
+    }
+
+    public void Place(double cursor, double screenHeight, bool focused)
+    {
+        double position = Index - cursor + .5;
+        double light = focused ? 1 : .4 + .6 * Highlight(position);
+        Shade = 1 - Math.Sqrt(light);
+
+        double scale = Camera / (Camera - Depth(position));
+        double x = Slot * (position - 1) * Width;
+        double y = screenHeight / 2;
+        Offset = new Thickness(Width / 2 + x * scale - ImageWidth / 2, y + y * scale - ImageHeight, 0, 0);
+
+        // Project about the center of the bottom edge. The denominator
+        // changes across a tilted cover, giving each edge its own depth.
+        double angle = -Math.Atan2(Depth(position + .5) - Depth(position - .5), Slot);
+        double slope = Math.Sin(angle) / (Width * (Camera - Depth(position)));
+        Projection!.Matrix = new Matrix(
+            scale * (Math.Cos(angle) - x * slope), -scale * y * slope, slope,
+            0, scale, 0,
+            0, 0, 1);
     }
 
     static double Depth(double position) => -.5 + .3 * Highlight(position);

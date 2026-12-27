@@ -29,6 +29,7 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     public string? Video { get; init; }
     public string? Vocals { get; init; }
     public string? Instrumental { get; init; }
+    public double Bpm { get; init; }
     public double VideoGap { get; init; }
     public double Start { get; init; }
     public double End { get; init; }

@@ -9,6 +9,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     Stage? stage;
     double lastProgress;
 
+    public bool FromPlaylist => choice?.Request != null;
     public Stage Live => stage ?? throw new InvalidOperationException("No performance is active.");
 
     public void Prepare(Song song)

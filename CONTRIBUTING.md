@@ -54,6 +54,7 @@ Want to change the hint under **Perform**? Open [HomeMenu.cs](src/App/HomeMenu.c
 | A setting or its default | [SettingsScreen](src/App/SettingsScreen.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
 | Search, sort, filters or autoplay eligibility | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` and the [library benchmark](#library-benchmark) |
 | Browser shortcuts and playlist popup actions | [BrowserScreen](src/App/BrowserScreen.cs) | [Desktop test](tests/desktop.py) |
+| Browser motion and cover focus | [BrowserAnimation](src/Desktop/Menus/BrowserAnimation.cs) | [Menu frames](tests/MenuFrames.cs) |
 | Preview timing and jukebox playback | [BrowserPlayback](src/App/BrowserPlayback.cs) | [Desktop test](tests/desktop.py) |
 | Home and Configure music | [MenuMusic](src/App/MenuMusic.cs) | `CheckAudioMixer` and `CheckMedia` |
 | Part selection and group layout | [VocalMenu](src/App/VocalMenu.cs) and [VoiceGrid](src/Graphics/VoiceGrid.cs) | `CheckSongSelection` and the menu screenshots |
@@ -67,6 +68,7 @@ Want to change the hint under **Perform**? Open [HomeMenu.cs](src/App/HomeMenu.c
 | Scan, loudness and export jobs | [BackgroundJobs](src/App/BackgroundJobs.cs) | Rescan with Ctrl+R and run the [inference checks](#inference-checks) |
 | The phone API | [Remote](src/Web/Remote.cs) | `CheckWeb` and [phone test](tests/phone.mjs) |
 | Cyrillic lookalikes in Latin words | [LyricText](src/Graphics/LyricText.cs) | `CheckLyricText` and `CheckGraphics` |
+| UltraStar tempo changes | [TempoMap](src/Library/TempoMap.cs) and [UltraStar](src/Library/UltraStar.cs) | `CheckTempoChanges` |
 | How a line breaks | [LyricLayout](src/Graphics/LyricLayout.cs) and [Wrap](src/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
 | How a syllable lights up | [Lyrics](src/Graphics/Lyrics.cs) | `asian`, `western` and `onset` captures |
 | Glyph outlines and spacing | [TextPainter](src/Graphics/TextPainter.cs) and [Style](src/Graphics/Style.cs) | `CheckGraphics`, CJK and RTL captures |
@@ -155,7 +157,7 @@ The checks use an isolated profile, time full and cached scans, and compare the 
 
 The tests use the desktop’s windowless renderer and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. [Frames](tests/Frames.cs) supplies fixed playback times. [MenuFrames](tests/MenuFrames.cs) opens the actual AXAML window on Avalonia.Headless, sends key events before the first draw and captures the composited pixels. It also renders pause and guest overlays with fixed clocks and addresses.
 
-There are 135 fixed rendering samples and 168 menu and webserver notice screenshots. The menu set covers the browser playlist popup, duet and group selectors, and all five pause actions. Each theme has a fixed playlist background for these checks. The notice tests draw a sample address without opening a network listener.
+There are 135 fixed rendering samples and 176 menu and webserver notice screenshots. The menu set covers the browser playlist popup, duet and group selectors, and all five pause actions. Each theme has a fixed playlist background for these checks. The notice tests draw a sample address without opening a network listener.
 
 ```sh
 dotnet run --project tests -c Release --no-build -- --frames artifacts/frames

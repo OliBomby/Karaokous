@@ -48,7 +48,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     suite = "menus" if args.menus else "frames"
     golden = REFERENCES / f"{suite}-linux-x64.json"
-    expected_count = 168 if args.menus else 135
+    expected_count = 176 if args.menus else 135
     frames = sorted(args.folder.glob("*.png"))
     if not frames:
         parser.error("No PNG captures found")

@@ -67,7 +67,7 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
 
     public void TogglePause()
     {
-        bool canSkip = queue.Count > 0 || settings.Autoplay;
+        bool canSkip = playback.FromPlaylist && (queue.Count > 0 || settings.Autoplay);
         pause = pause == null ? new PauseMenu(canSkip) : null;
         playback.Live.Audio.Pause(pause != null);
     }

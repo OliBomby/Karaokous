@@ -116,7 +116,11 @@ def configure(home, folder):
 
     key("Down", "Return", "Return", "ctrl+s")
     assert not saved()["Preview"], "Audio"
-    key("ctrl+r", "Escape", "Down", "Return", "Return", "ctrl+s")
+    key("ctrl+r", "Down", "Right", "Down", "Left", "ctrl+s")
+    assert saved()["MenuVolume"] == 37 and saved()["Volume"] == 75, "independent audio controls"
+    key("ctrl+r", "Up", "ctrl+r", "ctrl+s")
+    assert saved()["MenuVolume"] == 32 and saved()["Volume"] == 80, "reset both volumes"
+    key("Escape", "Down", "Return", "Return", "ctrl+s")
     assert saved()["Preview"] and saved()["ShowHiddenFolders"], "Paths"
     key("Return", "Down", "Return", "ctrl+s")
     assert saved()["Folders"] == [str(folder), str(home)], "add a song folder"
@@ -165,27 +169,30 @@ def exercise(home, folder):
     sleep(.4)
     key("Return")
     sleep(.9)
+    # A guest joining after a direct start must not insert Skip before Abort.
+    duet = next(s for s in songs() if s["Title"] == "Duet")
+    api("add", dict(duet, RequestedBy="Guest"))
     key("ctrl+p", "Down", "Down", "Return")
     wait(lambda: json.loads(settings.read_text())["Broken"] == [str(folder / "test.txt")], "Abort flags song")
+    api("remove", {"songId": 0, "entryId": queue()[0]["EntryId"]})
     key("ctrl+b")
     wait(lambda: not json.loads(settings.read_text())["Broken"], "clear broken flag")
     key("F4", "Up", "Down", "F4", "ctrl+r")
     sleep(.5)
     assert json.loads(settings.read_text())["Gaps"][str(folder / "test.txt")] == -10
 
-    duet = next(s for s in songs() if s["Title"] == "Duet")
     api("add", dict(duet, RequestedBy="Guest"))
-    key("Up", "Return")
+    key("Down", "Return")
     api("remove", {"songId": 0, "entryId": queue()[0]["EntryId"]})
     key("Return")
     assert not queue(), "a withdrawn request cannot start from the browser popup"
 
     api("add", dict(duet, RequestedBy="Guest"))
-    key("Up", "Return", "Down", "Down", "Down", "Return")
+    key("Down", "Return", "Down", "Down", "Down", "Return")
     wait(lambda: not queue(), "Clear playlist from the browser popup")
 
     api("add", dict(duet, RequestedBy="Guest"))
-    key("Up", "Return", "Return")
+    key("Down", "Return", "Return")
     sleep(.8)
     start_menu = pixels()
     sleep(.35)
@@ -305,7 +312,7 @@ def capture_menus(library, target):
         ("home", []),
         ("options", ["Down", "Down", "Return"]),
         ("library", ["Escape", "Up", "Up", "Return"]),
-        ("browser-popup", ["Insert", "Up", "Return"]),
+        ("browser-popup", ["Insert", "Down", "Return"]),
         ("queue", ["Down", "Down", "Return"]),
     ]
     for theme in ("default", "dark-green", "performous+ (Black)", "performous+ (Colors)"):

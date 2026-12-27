@@ -74,6 +74,7 @@ internal static class Charts
             Video = Find("VIDEO", @"\.(mp4|mkv|mov|avi|mpe?g|webm|ogv|wmv)$"),
             Instrumental = Find("INSTRUMENTAL", @"^instrumental\.(ogg|mp3|wav|flac)$"),
             Vocals = offVocal ? null : Find("VOCALS", @"^vocals\.(ogg|mp3|wav|flac)$"),
+            Bpm = Number(Tag("BPM")),
             VideoGap = Number(Tag("VIDEOGAP")),
             Preview = Number(Tag("PREVIEWSTART")),
             Start = Number(Tag("START")),

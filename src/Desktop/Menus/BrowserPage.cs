@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using System.Windows.Input;
 
@@ -6,6 +7,8 @@ namespace Karaokous;
 
 internal sealed class BrowserPage : MenuPage
 {
+    public ImageBrush? Artwork { get; }
+    public SongBrowser Picker { get; }
     public Bitmap? Ground { get; }
     public Bitmap? Mask { get; }
     public CroppedBitmap? Icon { get; }
@@ -21,7 +24,20 @@ internal sealed class BrowserPage : MenuPage
     {
         var song = screen.Selected;
         var picker = screen.Picker;
-        if (!screen.ShowVideo) Background = theme.Picture(song?.Background ?? "songs_bg_default.svg");
+        Picker = picker;
+        if (!screen.ShowVideo)
+        {
+            if (song?.Background is { } path && theme.Picture(path) is { } image)
+            {
+                bool tile = image.PixelSize.Width <= 512 || image.Size.Width <= image.Size.Height * 1.1;
+                Artwork = new ImageBrush(image)
+                {
+                    Stretch = tile ? Stretch.Fill : Stretch.UniformToFill,
+                    TileMode = tile ? TileMode.Tile : TileMode.None
+                };
+            }
+            else Background = theme.Picture("songs_bg_default.svg");
+        }
         Ground = theme.Picture("songs_bg_ground.svg");
         Mask = theme.Picture("songs_bg.svg");
         Title = picker.Title(song);

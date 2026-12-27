@@ -11,6 +11,6 @@
             <app:ThemeText Text="{x:Static app:NoticeModel.Prompt}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
             <app:ThemeText Text="{Binding Link}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
         </StackPanel>
-        <Image Source="{Binding Code}" Width="136.6" RenderOptions.BitmapInterpolationMode="None" />
+        <Image Source="{Binding Code}" Width="136.6" RenderOptions.EdgeMode="Aliased" />
     </StackPanel>
 </UserControl>
