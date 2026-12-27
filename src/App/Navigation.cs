@@ -23,7 +23,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
 
     public bool Quit { get; private set; }
     public bool InQueue => screen == Screen.Queue;
-    public bool Playing => screen == Screen.Stage || (screen == Screen.Browser && browser.HasPreview);
+    public bool HasActiveMedia => screen == Screen.Stage || (screen == Screen.Browser && browser.HasPreview);
 
     public void Browse()
     {
@@ -39,7 +39,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         if (screen == Screen.Stage) performance.Finish();
         screen = Screen.Queue;
         playlist.Reset();
-        lastInput = clock.Elapsed.TotalSeconds;
+        ResetIdleTime();
     }
 
     void Configure()
@@ -66,7 +66,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         {
             selection = choice;
             screen = Screen.Parts;
-            lastInput = clock.Elapsed.TotalSeconds;
+            ResetIdleTime();
         }
     }
 
@@ -104,7 +104,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
             // A chart can disappear after scanning. An unattended start
             // must leave the host free to pick another song.
             notifications.Report(error);
-            if (screen != Screen.Browser || browser.HasPreview) Browse();
+            if (screen != Screen.Browser || browser.HasPreview || browser.Jukebox) Browse();
         }
     }
 
@@ -120,13 +120,15 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
                 BeginSong(selection);
                 break;
             case Screen.Stage:
-                if (performance.Update()) Advance();
+                HandlePerformance(performance.Update());
                 break;
             case Screen.Browser:
                 browser.Update();
                 break;
         }
     }
+
+    public void ResetIdleTime() => lastInput = clock.Elapsed.TotalSeconds;
 
     public void Type(string? text)
     {
@@ -148,31 +150,35 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
                 configuration.HandleKey(key, ctrl);
                 if (!configuration.IsOpen) screen = Screen.Home;
                 break;
-            case Screen.Browser:
-                switch (browser.HandleKey(key, ctrl, shift))
-                {
-                    case BrowserScreen.Result.Home: screen = Screen.Home; break;
-                    case BrowserScreen.Result.Queue: OpenQueue(); break;
-                    case BrowserScreen.Result.Perform when browser.Selected is Song song: Choose(song.File); break;
-                }
-                break;
+            case Screen.Browser: HandleBrowser(browser.HandleKey(key, ctrl, shift)); break;
             case Screen.Queue:
                 playlist.HandleKey(key, ctrl);
                 if (key == SDLK_ESCAPE) Browse();
                 if (key == SDLK_RETURN) PlayEntry(playlist.Index);
                 break;
             case Screen.Parts when selection != null: PartKey(key, selection); break;
-            case Screen.Stage:
-                switch (performance.HandleKey(key, ctrl, shift))
-                {
-                    case PerformanceScreen.Result.Next: Advance(); break;
-                    case PerformanceScreen.Result.Browse: Browse(); break;
-                }
-                break;
+            case Screen.Stage: HandlePerformance(performance.HandleKey(key, ctrl, shift)); break;
         }
     }
 
-    public void ResetIdleTime() => lastInput = clock.Elapsed.TotalSeconds;
+    void HandleBrowser(BrowserScreen.Result result)
+    {
+        switch (result)
+        {
+            case BrowserScreen.Result.Home: screen = Screen.Home; break;
+            case BrowserScreen.Result.Queue: OpenQueue(); break;
+            case BrowserScreen.Result.Perform when browser.Selected is Song song: Choose(song.File); break;
+        }
+    }
+
+    void HandlePerformance(PerformanceScreen.Result result)
+    {
+        switch (result)
+        {
+            case PerformanceScreen.Result.Next: Advance(); break;
+            case PerformanceScreen.Result.Browse: Browse(); break;
+        }
+    }
 
     void PartKey(SDL_Keycode key, SongSelection choice)
     {

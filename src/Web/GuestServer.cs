@@ -4,9 +4,12 @@ using System.Net.Sockets;
 
 namespace Karaokous;
 
-// The desktop can change access mode while the player is running.
+internal enum GuestAccess { Off, Local, Network }
+
+// The desktop can change access mode without restarting the player.
 // The standalone server uses Remote directly and keeps its requested port.
-internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist queue, Notifications notifications) : IDisposable
+internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist queue,
+    Notifications notifications) : IDisposable
 {
     WebApplication? remote;
     string? address;
@@ -14,34 +17,56 @@ internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist q
     public bool Stopping => remote?.Lifetime.ApplicationStopping.IsCancellationRequested == true;
     public string? GuestUrl => settings.Lan || settings.Url.Length > 0 ? address : null;
 
-    public void Restart()
+    public GuestAccess Access => settings.Port == 0 ? GuestAccess.Off
+        : settings.Lan ? GuestAccess.Network : GuestAccess.Local;
+
+    public void SetAccess(GuestAccess access)
     {
-        if (remote != null)
-        {
-            remote.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            remote = null;
-        }
-        address = null;
-        if (settings.Port == 0) return;
-        try
-        {
-            try { remote = Remote.Start(settings, catalog, queue); }
-            catch (IOException) when (settings.Port == Settings.DefaultPort)
-            {
-                settings.Port++;
-                remote = Remote.Start(settings, catalog, queue);
-            }
+        settings.Lan = access == GuestAccess.Network;
+        if (access == GuestAccess.Off) settings.Port = 0;
+        else if (settings.Port == 0) settings.Port = Settings.DefaultPort;
 
-            var host = settings.Lan
-                ? Dns.GetHostAddresses(Dns.GetHostName())
-                    .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
-                : null;
-
-            address = settings.Url != "" ? settings.Url : $"http://{host ?? IPAddress.Loopback}:{settings.Port}";
-            Console.WriteLine($"Requests: {address}");
-        }
-        catch (Exception e) { notifications.Report(e); }
+        Restart();
     }
 
-    public void Dispose() => remote?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    public void Restart()
+    {
+        Stop();
+        if (Access == GuestAccess.Off) return;
+
+        try
+        {
+            remote = Listen();
+            address = settings.Url != "" ? settings.Url : $"http://{HostAddress()}:{settings.Port}";
+            Console.WriteLine($"Requests: {address}");
+        }
+        catch (Exception error) { notifications.Report(error); }
+    }
+
+    WebApplication Listen()
+    {
+        try { return Remote.Start(settings, catalog, queue); }
+        catch (IOException) when (settings.Port == Settings.DefaultPort)
+        {
+            settings.Port++;
+            return Remote.Start(settings, catalog, queue);
+        }
+    }
+
+    IPAddress HostAddress()
+    {
+        if (!settings.Lan) return IPAddress.Loopback;
+        return Dns.GetHostAddresses(Dns.GetHostName())
+            .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
+            ?? IPAddress.Loopback;
+    }
+
+    void Stop()
+    {
+        remote?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        remote = null;
+        address = null;
+    }
+
+    public void Dispose() => Stop();
 }

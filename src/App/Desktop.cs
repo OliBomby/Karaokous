@@ -65,7 +65,7 @@ internal sealed class Desktop(Settings settings, DesktopWindow window, Navigatio
             if (screenshot) SaveScreenshot();
             canvas.Present();
         }
-        catch (Exception error) when (screens.Playing)
+        catch (Exception error) when (screens.HasActiveMedia)
         {
             notifications.Report(error);
             screens.Browse();

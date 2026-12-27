@@ -20,7 +20,7 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
         pause?.Draw(canvas);
     }
 
-    public bool Update() => playback.Update();
+    public Result Update() => playback.Update() ? Result.Next : Result.Stay;
     public void Finish() => playback.Finish();
 
     public Result HandleKey(SDL_Keycode key, bool ctrl, bool shift)

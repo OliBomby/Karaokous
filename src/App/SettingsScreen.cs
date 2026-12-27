@@ -125,9 +125,7 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
             () => settings.Timeout = Defaults.Timeout),
 
         new("Webserver access", "Choose who can control Karaokous through the web interface. Changes take effect immediately.",
-            () => PhoneModes[PhoneMode],
-            step => SetPhoneMode((PhoneMode + step + PhoneModes.Length) % PhoneModes.Length),
-            () => SetPhoneMode(1))
+            () => PhoneModes[(int)guests.Access], CycleAccess, () => guests.SetAccess(GuestAccess.Local))
     ];
 
     Option[] GraphicOptions() =>
@@ -187,15 +185,11 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
         window.Reopen();
     }
 
-    int PhoneMode => settings.Port == 0 ? 0 : settings.Lan ? 2 : 1;
-
-    void SetPhoneMode(int choice)
+    void CycleAccess(int direction)
     {
-        settings.Lan = choice == 2;
-        if (choice == 0) settings.Port = 0;
-        else if (settings.Port == 0) settings.Port = Settings.DefaultPort;
-
-        guests.Restart();
+        int count = PhoneModes.Length;
+        int next = ((int)guests.Access + direction + count) % count;
+        guests.SetAccess((GuestAccess)next);
     }
 
     void CycleTheme(int direction)

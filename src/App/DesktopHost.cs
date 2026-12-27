@@ -20,8 +20,13 @@ internal static class DesktopHost
         services.AddSingleton<Playlist>();
         services.AddSingleton<GuestServer>();
         services.AddSingleton<Notifications>();
+
+        // The host starts and stops the very same jobs the screens use.
         services.AddSingleton<BackgroundJobs>();
         services.AddHostedService(provider => provider.GetRequiredService<BackgroundJobs>());
+
+        // These live for one desktop run. The browser and performance
+        // screens own the much shorter lifetimes of previews and songs.
         services.AddSingleton<DesktopWindow>();
         services.AddSingleton<SettingsScreen>();
         services.AddSingleton<SongBrowser>();
