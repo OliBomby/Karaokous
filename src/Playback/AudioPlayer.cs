@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace Karaokous;
 
+internal enum AudioMode { Performance, Preview, Menu }
+
 // SDL owns the clock. A stalled decoder stalls the lyrics too. An effect or
 // volume change takes at most one short queue of already mixed samples.
 internal sealed class AudioPlayer : IDisposable
@@ -16,7 +18,7 @@ internal sealed class AudioPlayer : IDisposable
     readonly Song song;
     readonly AudioMixer mixer;
     readonly List<string> mixes = [];
-    readonly bool preview;
+    readonly AudioMode mode;
 
     Task? reader;
     CancellationTokenSource? cancel;
@@ -46,17 +48,25 @@ internal sealed class AudioPlayer : IDisposable
         }
     }
 
-    public AudioPlayer(Settings settings, Song song, Part? part, double start, bool preview = false)
+    public static AudioPlayer PlayMenuMusic(Settings settings, string path) =>
+        new(settings, new Song(path, "", "", path), null, 0, AudioMode.Menu);
+
+    public AudioPlayer(Settings settings, Song song, Part? part, double start, AudioMode mode = AudioMode.Performance)
     {
         this.settings = settings;
         this.song = song;
-        this.preview = preview;
-        Duration = Media.Duration(song);
-        GapMs = settings.Gaps.GetValueOrDefault(song.File);
+        this.mode = mode;
+        // Menu audio has no progress bar or chart. Start decoding without
+        // waiting for a separate media probe on the window thread.
+        if (mode != AudioMode.Menu)
+        {
+            Duration = Media.Duration(song);
+            GapMs = settings.Gaps.GetValueOrDefault(song.File);
+        }
         requested = song.Audio;
-        mixer = new AudioMixer(settings, part, preview);
+        mixer = new AudioMixer(settings, part, mode);
         mixes.Add(song.Audio);
-        if (!preview) DiscoverMixes();
+        if (mode == AudioMode.Performance) DiscoverMixes();
 
         device = OpenDevice(settings.Output);
         Seek(start);
@@ -144,7 +154,8 @@ internal sealed class AudioPlayer : IDisposable
         AudioStream Open(string path)
         {
             string[] stems = path == song.Audio ? Media.Stems(song) : [];
-            return new AudioStream(path, stems, Math.Max(0, origin), frame, song.End, settings.Normalize, token);
+            bool normalize = mode != AudioMode.Menu && settings.Normalize;
+            return new AudioStream(path, stems, Math.Max(0, origin), frame, song.End, normalize, token);
         }
 
         try

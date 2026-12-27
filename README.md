@@ -90,6 +90,8 @@ In the pause menu, **Quit** returns to the browser. **Abort** also marks the son
 
 **F11** or **Alt+Enter** toggles fullscreen. **Ctrl+↑ / ↓** changes the volume outside the playlist. **Print Screen** or **Ctrl+F12** saves a screenshot in your profile folder.
 
+The main menu and Configure share the theme’s music. Press **Ctrl+P** to pause or resume it.
+
 ## Sing without the lead vocal
 
 - **Ctrl+V** mutes or restores a separate vocal track. **Ctrl+C** reduces centered vocals on a stereo recording. This can also affect instruments.

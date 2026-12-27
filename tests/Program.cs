@@ -96,7 +96,7 @@ void CheckAudioMixer()
 {
     // Mix short stereo buffers without a decoder, an SDL device or a clock.
     var settings = new Settings { Volume = 100, Suppress = true };
-    var mixer = new AudioMixer(settings, null, preview: false);
+    var mixer = new AudioMixer(settings, null);
     float[] samples = [1, 1, 1, 0];
     mixer.Mix(samples, [.5f, .5f], level: 1, start: 0, guide: false);
     Check(samples[0] == .0025f && samples[1] == samples[0], "suppress the center before adding vocals");
@@ -108,10 +108,17 @@ void CheckAudioMixer()
     Check(samples[0] == 0 && samples[1] == 0, "mute the stem independently of suppression");
 
     var part = new Part("Test", [new Phrase([new Syllable(0, 1, "Test", 33)])]);
-    var guide = new AudioMixer(settings, part, preview: false);
+    var guide = new AudioMixer(settings, part);
     guide.Mix(samples, [], level: 1, start: 2, guide: true);
     guide.Mix(samples, [], level: 1, start: .1255, guide: true);
     Check(samples[0] > 0 && samples[0] == samples[1], "the guide follows a backward seek");
+
+    settings.Suppress = true;
+    var menu = new AudioMixer(settings, null, AudioMode.Menu);
+    samples = Enumerable.Repeat(1f, AudioStream.Rate + 2).ToArray();
+    menu.Mix(samples, [], 1, 0, false);
+    Check(samples[0] == 0 && Math.Abs(samples[AudioStream.Rate / 2] - .2) < .001 &&
+        Math.Abs(samples[^1] - .4) < .001, "menu fades in at preview volume without vocal suppression");
 }
 
 void CheckLyricText()
@@ -616,6 +623,15 @@ async Task CheckMedia(Song song, Chart chart)
     Check(SDL_Init(SDL_INIT_AUDIO) == 0, "test audio device");
     try
     {
+        string? themeTrack = Assets.Find("default", "menu.ogg");
+        Check(themeTrack != null && Assets.Find("dark-green", "menu.ogg") == themeTrack,
+            "themes without menu music inherit the default track");
+        using (var menu = AudioPlayer.PlayMenuMusic(new Settings(), themeTrack!))
+        {
+            await Task.Delay(500);
+            Check(menu.Position > 0 && menu.Error == null, "bundled menu music reaches the audio device");
+        }
+
         using var player = new AudioPlayer(new(), song, chart.Parts[0], 0);
         await Task.Delay(500);
         player.Pause(true);

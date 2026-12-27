@@ -1,4 +1,4 @@
-Karaokous is a C# adaptation of Performous. It uses the artwork, fonts, browser client and
+Karaokous is a C# adaptation of Performous. It uses the artwork, menu music, fonts, browser client and
 karaoke algorithms from Performous (Rust Edition), revision 64cad86d1.
 The Rust worker adapts its playback/separation code, including the MDX and
 BS-RoFormer transforms, graph rewrites, adapter selection and reference tests.

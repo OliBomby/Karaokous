@@ -4,7 +4,7 @@ namespace Karaokous;
 
 // One mixer per player. Samples are interleaved stereo. An empty vocal
 // span means the current backing track already contains the desired mix.
-internal sealed class AudioMixer(Settings settings, Part? part, bool preview)
+internal sealed class AudioMixer(Settings settings, Part? part, AudioMode mode = AudioMode.Performance)
 {
     readonly Syllable[] notes = part?.Lines.SelectMany(line => line.Notes).ToArray() ?? [];
     double gain;
@@ -15,14 +15,14 @@ internal sealed class AudioMixer(Settings settings, Part? part, bool preview)
         // A seek or gap change can move the guide back to a previous note.
         while (noteIndex > 0 && notes[noteIndex - 1].End >= start) noteIndex--;
 
-        double targetGain = level * settings.Volume * (preview ? .004 : .01);
+        double targetGain = level * settings.Volume * (mode == AudioMode.Performance ? .01 : .004);
         for (int i = 0; i < audio.Length / 2; i++)
         {
             int sample = i * 2;
             double left = audio[sample];
             double right = audio[sample + 1];
 
-            if (settings.Suppress)
+            if (settings.Suppress && mode != AudioMode.Menu)
                 (left, right) = ((left - right) * .5, (right - left) * .5);
 
             if (!settings.MutedVocals && sample < vocals.Length)
@@ -32,6 +32,13 @@ internal sealed class AudioMixer(Settings settings, Part? part, bool preview)
             }
 
             double time = start + i / (double)Rate;
+            if (mode == AudioMode.Menu)
+            {
+                const double fadeSeconds = .5;
+                double fade = Math.Min(1, time / fadeSeconds);
+                left *= fade;
+                right *= fade;
+            }
             while (noteIndex < notes.Length && notes[noteIndex].End < time) noteIndex++;
             if (guide && noteIndex < notes.Length && notes[noteIndex].Start <= time)
             {

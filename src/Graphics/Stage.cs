@@ -29,7 +29,8 @@ internal sealed class Stage : IDisposable
 
         try
         {
-            Audio = new AudioPlayer(settings, song, parts.FirstOrDefault(), start, preview: chart == null);
+            var mode = chart == null ? AudioMode.Preview : AudioMode.Performance;
+            Audio = new AudioPlayer(settings, song, parts.FirstOrDefault(), start, mode);
         }
         catch
         {

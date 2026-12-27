@@ -10,7 +10,7 @@ internal union Screen(HomeMenu, SettingsScreen, BrowserScreen, PlaylistMenu, Voc
 // screen comes next, including transitions triggered by idle timeouts.
 internal sealed class Navigation(Settings settings, Playlist queue, BrowserScreen browser,
     PerformanceScreen performance, SettingsScreen configuration,
-    Notifications notifications)
+    MenuMusic music, Notifications notifications)
 {
     readonly PlaylistMenu playlist = new(queue);
     readonly Stopwatch clock = Stopwatch.StartNew();
@@ -25,6 +25,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         get => current ?? Home;
         private set
         {
+            if (value is not (HomeMenu or SettingsScreen)) music.Stop();
             current = value;
             ScreenChanged?.Invoke();
         }
@@ -127,6 +128,9 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         const double partSelectionSeconds = 5;
         switch (Current)
         {
+            case HomeMenu or SettingsScreen:
+                music.Update();
+                break;
             case PlaylistMenu when !playlist.HasPopup && settings.Timeout > 0 && IdleSeconds >= settings.Timeout:
                 PlayNext();
                 break;
@@ -153,6 +157,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
     {
         if (Current is PerformanceScreen) performance.TogglePause();
         else if (Current is BrowserScreen) browser.TogglePause();
+        else if (Current is HomeMenu or SettingsScreen) music.TogglePause();
     }
 
     public void Back()

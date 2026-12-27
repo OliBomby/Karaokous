@@ -55,6 +55,7 @@ Want to change the hint under **Perform**? Open [HomeMenu.cs](src/App/HomeMenu.c
 | Search, sort, filters or autoplay eligibility | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` and the [library benchmark](#library-benchmark) |
 | Browser shortcuts and playlist popup actions | [BrowserScreen](src/App/BrowserScreen.cs) | [Desktop test](tests/desktop.py) |
 | Preview timing and jukebox playback | [BrowserPlayback](src/App/BrowserPlayback.cs) | [Desktop test](tests/desktop.py) |
+| Home and Configure music | [MenuMusic](src/App/MenuMusic.cs) | `CheckAudioMixer` and `CheckMedia` |
 | Part selection and group layout | [VocalMenu](src/App/VocalMenu.cs) and [VoiceGrid](src/Graphics/VoiceGrid.cs) | `CheckSongSelection` and the menu screenshots |
 | Popup spacing and cover perspective | [PopupModel](src/Desktop/Menus/PopupModel.cs) and [Cover](src/Desktop/Menus/Cover.cs) | Menu screenshots |
 | Start, restart or finish a guest turn | [PlaybackSession](src/App/PlaybackSession.cs) | Play counts and guest cancellation in the desktop test |
@@ -236,6 +237,8 @@ By default, if acceleration fails, the worker can retry with the parallel and th
 To bring your own trusted ONNX Runtime and adjacent providers, set `ORT_DYLIB_PATH` to the library file. This bypasses runtime downloads and verification. The model weights are still checked. The worker takes uncompressed stereo floating-point PCM and writes the same frame count, so allow about 40 MiB of temporary space per minute of audio.
 
 ## Themes and profiles
+
+Put a `menu.ogg` in your theme folder to override the main menu music. Home and Configure share the same player. Switching themes keeps the track running when both resolve to the same file. The default theme supplies the music when a theme omits it.
 
 The default profile is the platform application data directory under `Karaokous`, usually `~/.config/Karaokous` on Linux. Override it with `KARAOKOUS_HOME`. Settings, library cache, loudness, queue, favorites, play counts and timing corrections are JSON. Karaokous starts with a fresh profile and leaves Performous and the earlier C# player’s `Karaoke` profile untouched. A saved `Port` in `settings.json` overrides the default. Remove that field to return to port 8000.
 
