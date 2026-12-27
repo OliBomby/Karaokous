@@ -1,5 +1,48 @@
 # Karaokous and Performous compared
 
+## Avalonia on main
+
+Karaokous `d5eef2e` and the preceding AXAML build matched the same **303 fixed screenshots**. The Linux releases also matched exactly in 12 of 20 live comparisons. The eight captures of Home and Configure have a cycling background. Their largest mean absolute channel difference was 0.39 on a 0–255 scale.
+
+| Linux x64 | Performous-rs 2.0.0 | SDL `f58b355` | AXAML `73b2b64` | Main `d5eef2e` |
+| --- | ---: | ---: | ---: | ---: |
+| First visible menu, ms | 283.9 | 334.6 | 456.7 | 462.6 |
+| Menu CPU, % | 535.5 | 177.3 | 106.6 | 108.6 |
+| Menu RSS, MiB | 275.2 | 269.9 | 267.8 | 268.2 |
+| Playback CPU, % | 468.7 | 167.3 | 111.8 | 112.8 |
+| Playback RSS, MiB | 369.4 | 430.8 | 473.5 | 480.4 |
+| Displayed video frames/s | 29.99 | 29.99 | 29.79 | 29.59 |
+| P95 gap between video frames, ms | 41.4 | 50.3 | 52.4 | 51.9 |
+| Portable download, MiB | 158.78 | 139.29 | 147.78 | 147.78 |
+| Physical source lines | 75,872 | 8,370 | 9,375 | 9,586 |
+
+Performous reached the menu sooner and used less memory during playback. Karaokous used less CPU. The applications ran at their own redraw rates. CPU includes decoder processes and 100% represents one logical core. RSS sums resident memory across the process tree and may count shared pages more than once. Both CPU and frame pacing can change on a hardware display.
+
+The [raw desktop samples](docs/avalonia-desktop.csv) include a fifth build, the initial Avalonia shell `652b9e2`. Each build had one excluded warmup, ten timed launches, five three-second menu samples and five five-second playback samples in rotating order. The table shows medians. Startup ended at the first visible menu sample. A marker on a 30 fps synthetic video measured distinct displayed frames independently of window redraws. Each playback run contributed its own 95th percentile frame gap.
+
+The host used Ubuntu 26.04, Xvfb at 1366 × 768, software graphics and a PulseAudio null sink. Each launch used a fresh profile, a localhost guest server and one silent UltraStar chart. The .NET processor count was four. Performous ran in karaoke mode from the 2.0.0 Ubuntu release with missing libraries supplied from its matching AppImage. The portable downloads compare the AppImage with self-contained tar archives. The smaller 49.82 MiB Ubuntu package relies on system libraries.
+
+The refactor added **211 lines** across C# and AXAML. The counts include blanks, comments and embedded tests. Karaokous includes 7,205 lines of C#, 347 of AXAML and 2,034 in the unchanged Rust worker. Performous includes Rust in `src`, the native helpers and `build.rs`. Its broader game and input features account for part of the difference. See [the desktop guide](CONTRIBUTING.md#what-lives-for-one-desktop-run) for the navigation, input and rendering boundaries.
+
+### Library checks on main
+
+| Songs | Rebuild | Cached scan | Desktop filter | Karaokous HTTP | Performous HTTP | Phone suggestions |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 1.11 s | 195.1 ms | 21.6 ms | 26.5 ms | 23.9 ms | 0.085 ms |
+| 100,000 | 4.11 s | 1.36 s | 195.4 ms | 221.4 ms | 236.9 ms | 0.97 ms |
+
+The [library samples](docs/avalonia-library.csv) use the [generated library](CONTRIBUTING.md#library-benchmark) on memory-backed storage. Scans ran three times. Searches used 11 rounds of five queries after a warmup. The same client read complete responses from each running desktop. Both returned the expected counts. Phone suggestions measure the client function in Chromium with a mobile viewport, averaging 20 lookups per sample. They exclude the initial transfer and rendering.
+
+### Acceptance checks on the merged code
+
+The Release build completed with zero warnings. All 130 application checks, two JavaScript tests and nine CPU-compatible worker tests passed. The headless suite also checks that idle frames keep their page, old commands stop working, and phone requests refresh a visible playlist. Live runs covered keyboard and mouse controls, queue edits, guest cancellation, playback, missing songs and a mobile Chromium session. The four guest QR captures decoded to the expected URL.
+
+The paused stage matched its saved screenshot at 960 × 540, 1280 × 960 and 1920 × 1080. A custom theme override and live theme switching worked. Both vocal separation models exported on CPU. The three hardware-only worker tests require GPU or DirectML support and were skipped. The Windows and macOS packages were cross-published and checked on Linux. Native testing on those operating systems remains outstanding.
+
+## Earlier SDL comparison
+
+The remaining sections document earlier releases. Their screenshots, measurements, feature descriptions and source counts refer to the builds tested at the time.
+
 The C# karaoke app has about **88% fewer application lines** than the full Rust game. The self-contained Linux release carries its own media tools, graphics libraries, fallback fonts and .NET runtimes. This simplifies setup and increases the download. On the Linux test host, the menu opened sooner and the software-rendered stage used less CPU. The C# player used more resident memory.
 
 ## What the stage looks like

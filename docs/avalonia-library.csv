@@ -1,0 +1,563 @@
+engine,environment,songs,operation,query,results,run,ms
+main,Checks,10000,rebuild,,10000,1,1108.080
+main,Checks,10000,cached,,10000,1,195.057
+main,Checks,10000,rebuild,,10000,2,1159.622
+main,Checks,10000,cached,,10000,2,189.665
+main,Checks,10000,rebuild,,10000,3,838.491
+main,Checks,10000,cached,,10000,3,218.964
+main,Checks,10000,desktop,studio,1250,1,18.241
+main,Checks,10000,http,studio,1250,1,21.439
+main,Checks,10000,desktop,cafe,1250,1,23.319
+main,Checks,10000,http,cafe,1250,1,23.943
+main,Checks,10000,desktop,東京,1250,1,18.471
+main,Checks,10000,http,東京,1250,1,23.123
+main,Checks,10000,desktop,River 000000,1,1,22.336
+main,Checks,10000,http,River 000000,1,1,24.844
+main,Checks,10000,desktop,no-match-xyz,0,1,22.267
+main,Checks,10000,http,no-match-xyz,0,1,23.587
+main,Checks,10000,desktop,studio,1250,2,18.536
+main,Checks,10000,http,studio,1250,2,24.237
+main,Checks,10000,desktop,cafe,1250,2,25.582
+main,Checks,10000,http,cafe,1250,2,23.196
+main,Checks,10000,desktop,東京,1250,2,19.306
+main,Checks,10000,http,東京,1250,2,23.100
+main,Checks,10000,desktop,River 000000,1,2,22.156
+main,Checks,10000,http,River 000000,1,2,24.269
+main,Checks,10000,desktop,no-match-xyz,0,2,21.450
+main,Checks,10000,http,no-match-xyz,0,2,22.509
+main,Checks,10000,desktop,studio,1250,3,17.410
+main,Checks,10000,http,studio,1250,3,20.953
+main,Checks,10000,desktop,cafe,1250,3,20.328
+main,Checks,10000,http,cafe,1250,3,22.427
+main,Checks,10000,desktop,東京,1250,3,23.261
+main,Checks,10000,http,東京,1250,3,21.224
+main,Checks,10000,desktop,River 000000,1,3,27.098
+main,Checks,10000,http,River 000000,1,3,25.793
+main,Checks,10000,desktop,no-match-xyz,0,3,21.649
+main,Checks,10000,http,no-match-xyz,0,3,22.306
+main,Checks,10000,desktop,studio,1250,4,18.568
+main,Checks,10000,http,studio,1250,4,23.604
+main,Checks,10000,desktop,cafe,1250,4,20.389
+main,Checks,10000,http,cafe,1250,4,23.318
+main,Checks,10000,desktop,東京,1250,4,19.783
+main,Checks,10000,http,東京,1250,4,23.172
+main,Checks,10000,desktop,River 000000,1,4,22.490
+main,Checks,10000,http,River 000000,1,4,23.080
+main,Checks,10000,desktop,no-match-xyz,0,4,22.055
+main,Checks,10000,http,no-match-xyz,0,4,23.834
+main,Checks,10000,desktop,studio,1250,5,19.070
+main,Checks,10000,http,studio,1250,5,22.220
+main,Checks,10000,desktop,cafe,1250,5,19.522
+main,Checks,10000,http,cafe,1250,5,22.706
+main,Checks,10000,desktop,東京,1250,5,18.011
+main,Checks,10000,http,東京,1250,5,20.495
+main,Checks,10000,desktop,River 000000,1,5,22.391
+main,Checks,10000,http,River 000000,1,5,23.348
+main,Checks,10000,desktop,no-match-xyz,0,5,22.040
+main,Checks,10000,http,no-match-xyz,0,5,25.832
+main,Checks,10000,desktop,studio,1250,6,18.234
+main,Checks,10000,http,studio,1250,6,19.640
+main,Checks,10000,desktop,cafe,1250,6,18.711
+main,Checks,10000,http,cafe,1250,6,22.797
+main,Checks,10000,desktop,東京,1250,6,20.858
+main,Checks,10000,http,東京,1250,6,19.375
+main,Checks,10000,desktop,River 000000,1,6,32.050
+main,Checks,10000,http,River 000000,1,6,27.502
+main,Checks,10000,desktop,no-match-xyz,0,6,23.756
+main,Checks,10000,http,no-match-xyz,0,6,25.102
+main,Checks,10000,desktop,studio,1250,7,20.794
+main,Checks,10000,http,studio,1250,7,25.192
+main,Checks,10000,desktop,cafe,1250,7,19.974
+main,Checks,10000,http,cafe,1250,7,22.930
+main,Checks,10000,desktop,東京,1250,7,22.366
+main,Checks,10000,http,東京,1250,7,24.563
+main,Checks,10000,desktop,River 000000,1,7,24.559
+main,Checks,10000,http,River 000000,1,7,24.242
+main,Checks,10000,desktop,no-match-xyz,0,7,23.333
+main,Checks,10000,http,no-match-xyz,0,7,24.649
+main,Checks,10000,desktop,studio,1250,8,18.848
+main,Checks,10000,http,studio,1250,8,20.148
+main,Checks,10000,desktop,cafe,1250,8,19.667
+main,Checks,10000,http,cafe,1250,8,22.887
+main,Checks,10000,desktop,東京,1250,8,19.549
+main,Checks,10000,http,東京,1250,8,21.729
+main,Checks,10000,desktop,River 000000,1,8,24.744
+main,Checks,10000,http,River 000000,1,8,25.298
+main,Checks,10000,desktop,no-match-xyz,0,8,24.572
+main,Checks,10000,http,no-match-xyz,0,8,25.031
+main,Checks,10000,desktop,studio,1250,9,25.193
+main,Checks,10000,http,studio,1250,9,23.653
+main,Checks,10000,desktop,cafe,1250,9,20.935
+main,Checks,10000,http,cafe,1250,9,23.106
+main,Checks,10000,desktop,東京,1250,9,19.208
+main,Checks,10000,http,東京,1250,9,21.313
+main,Checks,10000,desktop,River 000000,1,9,24.321
+main,Checks,10000,http,River 000000,1,9,24.422
+main,Checks,10000,desktop,no-match-xyz,0,9,24.058
+main,Checks,10000,http,no-match-xyz,0,9,25.120
+main,Checks,10000,desktop,studio,1250,10,20.478
+main,Checks,10000,http,studio,1250,10,22.043
+main,Checks,10000,desktop,cafe,1250,10,21.063
+main,Checks,10000,http,cafe,1250,10,22.625
+main,Checks,10000,desktop,東京,1250,10,18.577
+main,Checks,10000,http,東京,1250,10,20.495
+main,Checks,10000,desktop,River 000000,1,10,23.257
+main,Checks,10000,http,River 000000,1,10,24.448
+main,Checks,10000,desktop,no-match-xyz,0,10,25.021
+main,Checks,10000,http,no-match-xyz,0,10,24.570
+main,Checks,10000,desktop,studio,1250,11,22.869
+main,Checks,10000,http,studio,1250,11,25.588
+main,Checks,10000,desktop,cafe,1250,11,20.819
+main,Checks,10000,http,cafe,1250,11,22.423
+main,Checks,10000,desktop,東京,1250,11,22.633
+main,Checks,10000,http,東京,1250,11,22.837
+main,Checks,10000,desktop,River 000000,1,11,23.975
+main,Checks,10000,http,River 000000,1,11,24.875
+main,Checks,10000,desktop,no-match-xyz,0,11,24.548
+main,Checks,10000,http,no-match-xyz,0,11,25.780
+rust,Desktop,10000,http,studio,1250,1,24.21
+rust,Desktop,10000,http,cafe,1250,1,27.008
+rust,Desktop,10000,http,東京,1250,1,27.323
+rust,Desktop,10000,http,River 000000,1,1,20.392
+rust,Desktop,10000,http,no-match-xyz,0,1,20.832
+rust,Desktop,10000,http,studio,1250,2,27.289
+rust,Desktop,10000,http,cafe,1250,2,22.427
+rust,Desktop,10000,http,東京,1250,2,29.726
+rust,Desktop,10000,http,River 000000,1,2,28.917
+rust,Desktop,10000,http,no-match-xyz,0,2,22.194
+rust,Desktop,10000,http,studio,1250,3,23.493
+rust,Desktop,10000,http,cafe,1250,3,28.338
+rust,Desktop,10000,http,東京,1250,3,27.342
+rust,Desktop,10000,http,River 000000,1,3,20.769
+rust,Desktop,10000,http,no-match-xyz,0,3,19.911
+rust,Desktop,10000,http,studio,1250,4,23.898
+rust,Desktop,10000,http,cafe,1250,4,29.291
+rust,Desktop,10000,http,東京,1250,4,35.334
+rust,Desktop,10000,http,River 000000,1,4,25.482
+rust,Desktop,10000,http,no-match-xyz,0,4,24.483
+rust,Desktop,10000,http,studio,1250,5,21.667
+rust,Desktop,10000,http,cafe,1250,5,22.488
+rust,Desktop,10000,http,東京,1250,5,22.367
+rust,Desktop,10000,http,River 000000,1,5,19.411
+rust,Desktop,10000,http,no-match-xyz,0,5,18.596
+rust,Desktop,10000,http,studio,1250,6,22.391
+rust,Desktop,10000,http,cafe,1250,6,22.102
+rust,Desktop,10000,http,東京,1250,6,25.879
+rust,Desktop,10000,http,River 000000,1,6,18.631
+rust,Desktop,10000,http,no-match-xyz,0,6,23.42
+rust,Desktop,10000,http,studio,1250,7,27.667
+rust,Desktop,10000,http,cafe,1250,7,23.415
+rust,Desktop,10000,http,東京,1250,7,23.17
+rust,Desktop,10000,http,River 000000,1,7,24.659
+rust,Desktop,10000,http,no-match-xyz,0,7,21.122
+rust,Desktop,10000,http,studio,1250,8,25.462
+rust,Desktop,10000,http,cafe,1250,8,23.194
+rust,Desktop,10000,http,東京,1250,8,38.05
+rust,Desktop,10000,http,River 000000,1,8,24.661
+rust,Desktop,10000,http,no-match-xyz,0,8,22.072
+rust,Desktop,10000,http,studio,1250,9,29.007
+rust,Desktop,10000,http,cafe,1250,9,30.106
+rust,Desktop,10000,http,東京,1250,9,25.22
+rust,Desktop,10000,http,River 000000,1,9,33.471
+rust,Desktop,10000,http,no-match-xyz,0,9,23.34
+rust,Desktop,10000,http,studio,1250,10,23.137
+rust,Desktop,10000,http,cafe,1250,10,24.929
+rust,Desktop,10000,http,東京,1250,10,23.759
+rust,Desktop,10000,http,River 000000,1,10,21.943
+rust,Desktop,10000,http,no-match-xyz,0,10,23.646
+rust,Desktop,10000,http,studio,1250,11,35.979
+rust,Desktop,10000,http,cafe,1250,11,23.921
+rust,Desktop,10000,http,東京,1250,11,37.051
+rust,Desktop,10000,http,River 000000,1,11,24.035
+rust,Desktop,10000,http,no-match-xyz,0,11,20.0
+main,Desktop,10000,http,studio,1250,1,23.712
+main,Desktop,10000,http,cafe,1250,1,26.634
+main,Desktop,10000,http,東京,1250,1,24.663
+main,Desktop,10000,http,River 000000,1,1,28.502
+main,Desktop,10000,http,no-match-xyz,0,1,24.791
+main,Desktop,10000,http,studio,1250,2,27.076
+main,Desktop,10000,http,cafe,1250,2,23.442
+main,Desktop,10000,http,東京,1250,2,23.022
+main,Desktop,10000,http,River 000000,1,2,29.768
+main,Desktop,10000,http,no-match-xyz,0,2,24.721
+main,Desktop,10000,http,studio,1250,3,22.122
+main,Desktop,10000,http,cafe,1250,3,22.831
+main,Desktop,10000,http,東京,1250,3,23.16
+main,Desktop,10000,http,River 000000,1,3,26.902
+main,Desktop,10000,http,no-match-xyz,0,3,25.48
+main,Desktop,10000,http,studio,1250,4,22.096
+main,Desktop,10000,http,cafe,1250,4,25.98
+main,Desktop,10000,http,東京,1250,4,25.521
+main,Desktop,10000,http,River 000000,1,4,26.952
+main,Desktop,10000,http,no-match-xyz,0,4,23.836
+main,Desktop,10000,http,studio,1250,5,23.114
+main,Desktop,10000,http,cafe,1250,5,24.303
+main,Desktop,10000,http,東京,1250,5,31.639
+main,Desktop,10000,http,River 000000,1,5,26.289
+main,Desktop,10000,http,no-match-xyz,0,5,26.213
+main,Desktop,10000,http,studio,1250,6,23.202
+main,Desktop,10000,http,cafe,1250,6,24.458
+main,Desktop,10000,http,東京,1250,6,22.919
+main,Desktop,10000,http,River 000000,1,6,26.249
+main,Desktop,10000,http,no-match-xyz,0,6,25.371
+main,Desktop,10000,http,studio,1250,7,24.207
+main,Desktop,10000,http,cafe,1250,7,28.368
+main,Desktop,10000,http,東京,1250,7,24.242
+main,Desktop,10000,http,River 000000,1,7,31.97
+main,Desktop,10000,http,no-match-xyz,0,7,27.491
+main,Desktop,10000,http,studio,1250,8,27.44
+main,Desktop,10000,http,cafe,1250,8,29.895
+main,Desktop,10000,http,東京,1250,8,26.452
+main,Desktop,10000,http,River 000000,1,8,26.808
+main,Desktop,10000,http,no-match-xyz,0,8,26.844
+main,Desktop,10000,http,studio,1250,9,26.797
+main,Desktop,10000,http,cafe,1250,9,27.265
+main,Desktop,10000,http,東京,1250,9,26.826
+main,Desktop,10000,http,River 000000,1,9,30.363
+main,Desktop,10000,http,no-match-xyz,0,9,32.57
+main,Desktop,10000,http,studio,1250,10,26.991
+main,Desktop,10000,http,cafe,1250,10,27.526
+main,Desktop,10000,http,東京,1250,10,27.835
+main,Desktop,10000,http,River 000000,1,10,26.39
+main,Desktop,10000,http,no-match-xyz,0,10,26.29
+main,Desktop,10000,http,studio,1250,11,27.366
+main,Desktop,10000,http,cafe,1250,11,30.076
+main,Desktop,10000,http,東京,1250,11,27.287
+main,Desktop,10000,http,River 000000,1,11,26.993
+main,Desktop,10000,http,no-match-xyz,0,11,27.317
+main,Chromium,10000,suggest,studio,10,1,0.06500
+main,Chromium,10000,suggest,cafe,0,1,0.11000
+main,Chromium,10000,suggest,東京,10,1,0.07500
+main,Chromium,10000,suggest,River 000000,1,1,0.09500
+main,Chromium,10000,suggest,no-match-xyz,0,1,0.09500
+main,Chromium,10000,suggest,studio,10,2,0.07000
+main,Chromium,10000,suggest,cafe,0,2,0.11000
+main,Chromium,10000,suggest,東京,10,2,0.11500
+main,Chromium,10000,suggest,River 000000,1,2,0.08500
+main,Chromium,10000,suggest,no-match-xyz,0,2,0.09000
+main,Chromium,10000,suggest,studio,10,3,0.06500
+main,Chromium,10000,suggest,cafe,0,3,0.11000
+main,Chromium,10000,suggest,東京,10,3,0.08000
+main,Chromium,10000,suggest,River 000000,1,3,0.08500
+main,Chromium,10000,suggest,no-match-xyz,0,3,0.08500
+main,Chromium,10000,suggest,studio,10,4,0.07000
+main,Chromium,10000,suggest,cafe,0,4,0.11000
+main,Chromium,10000,suggest,東京,10,4,0.07500
+main,Chromium,10000,suggest,River 000000,1,4,0.09500
+main,Chromium,10000,suggest,no-match-xyz,0,4,0.08500
+main,Chromium,10000,suggest,studio,10,5,0.06000
+main,Chromium,10000,suggest,cafe,0,5,0.15000
+main,Chromium,10000,suggest,東京,10,5,0.07500
+main,Chromium,10000,suggest,River 000000,1,5,0.10000
+main,Chromium,10000,suggest,no-match-xyz,0,5,0.08500
+main,Chromium,10000,suggest,studio,10,6,0.07000
+main,Chromium,10000,suggest,cafe,0,6,0.11500
+main,Chromium,10000,suggest,東京,10,6,0.08000
+main,Chromium,10000,suggest,River 000000,1,6,0.08500
+main,Chromium,10000,suggest,no-match-xyz,0,6,0.09500
+main,Chromium,10000,suggest,studio,10,7,0.08000
+main,Chromium,10000,suggest,cafe,0,7,0.11000
+main,Chromium,10000,suggest,東京,10,7,0.07500
+main,Chromium,10000,suggest,River 000000,1,7,0.08000
+main,Chromium,10000,suggest,no-match-xyz,0,7,0.08500
+main,Chromium,10000,suggest,studio,10,8,0.06500
+main,Chromium,10000,suggest,cafe,0,8,0.11000
+main,Chromium,10000,suggest,東京,10,8,0.07500
+main,Chromium,10000,suggest,River 000000,1,8,0.08500
+main,Chromium,10000,suggest,no-match-xyz,0,8,0.08500
+main,Chromium,10000,suggest,studio,10,9,0.06500
+main,Chromium,10000,suggest,cafe,0,9,0.11500
+main,Chromium,10000,suggest,東京,10,9,0.07000
+main,Chromium,10000,suggest,River 000000,1,9,0.09000
+main,Chromium,10000,suggest,no-match-xyz,0,9,0.07500
+main,Chromium,10000,suggest,studio,10,10,0.06500
+main,Chromium,10000,suggest,cafe,0,10,0.11000
+main,Chromium,10000,suggest,東京,10,10,0.07500
+main,Chromium,10000,suggest,River 000000,1,10,0.08000
+main,Chromium,10000,suggest,no-match-xyz,0,10,0.08000
+main,Chromium,10000,suggest,studio,10,11,0.06500
+main,Chromium,10000,suggest,cafe,0,11,0.11000
+main,Chromium,10000,suggest,東京,10,11,0.08000
+main,Chromium,10000,suggest,River 000000,1,11,0.08500
+main,Chromium,10000,suggest,no-match-xyz,0,11,0.08500
+main,Checks,100000,rebuild,,100000,1,6166.479
+main,Checks,100000,cached,,100000,1,1683.176
+main,Checks,100000,rebuild,,100000,2,4111.059
+main,Checks,100000,cached,,100000,2,1362.973
+main,Checks,100000,rebuild,,100000,3,3993.222
+main,Checks,100000,cached,,100000,3,1337.172
+main,Checks,100000,desktop,studio,12500,1,205.550
+main,Checks,100000,http,studio,12500,1,196.884
+main,Checks,100000,desktop,cafe,12500,1,195.414
+main,Checks,100000,http,cafe,12500,1,203.127
+main,Checks,100000,desktop,東京,12500,1,184.711
+main,Checks,100000,http,東京,12500,1,194.631
+main,Checks,100000,desktop,River 000000,1,1,222.077
+main,Checks,100000,http,River 000000,1,1,220.301
+main,Checks,100000,desktop,no-match-xyz,0,1,220.447
+main,Checks,100000,http,no-match-xyz,0,1,219.775
+main,Checks,100000,desktop,studio,12500,2,190.369
+main,Checks,100000,http,studio,12500,2,192.879
+main,Checks,100000,desktop,cafe,12500,2,190.299
+main,Checks,100000,http,cafe,12500,2,198.998
+main,Checks,100000,desktop,東京,12500,2,188.862
+main,Checks,100000,http,東京,12500,2,197.152
+main,Checks,100000,desktop,River 000000,1,2,226.582
+main,Checks,100000,http,River 000000,1,2,221.571
+main,Checks,100000,desktop,no-match-xyz,0,2,217.837
+main,Checks,100000,http,no-match-xyz,0,2,221.597
+main,Checks,100000,desktop,studio,12500,3,188.569
+main,Checks,100000,http,studio,12500,3,190.010
+main,Checks,100000,desktop,cafe,12500,3,189.636
+main,Checks,100000,http,cafe,12500,3,196.579
+main,Checks,100000,desktop,東京,12500,3,191.067
+main,Checks,100000,http,東京,12500,3,220.614
+main,Checks,100000,desktop,River 000000,1,3,228.370
+main,Checks,100000,http,River 000000,1,3,230.750
+main,Checks,100000,desktop,no-match-xyz,0,3,217.754
+main,Checks,100000,http,no-match-xyz,0,3,237.608
+main,Checks,100000,desktop,studio,12500,4,186.416
+main,Checks,100000,http,studio,12500,4,191.844
+main,Checks,100000,desktop,cafe,12500,4,187.746
+main,Checks,100000,http,cafe,12500,4,199.810
+main,Checks,100000,desktop,東京,12500,4,188.465
+main,Checks,100000,http,東京,12500,4,203.376
+main,Checks,100000,desktop,River 000000,1,4,225.560
+main,Checks,100000,http,River 000000,1,4,241.828
+main,Checks,100000,desktop,no-match-xyz,0,4,216.597
+main,Checks,100000,http,no-match-xyz,0,4,232.811
+main,Checks,100000,desktop,studio,12500,5,195.249
+main,Checks,100000,http,studio,12500,5,205.072
+main,Checks,100000,desktop,cafe,12500,5,186.269
+main,Checks,100000,http,cafe,12500,5,201.124
+main,Checks,100000,desktop,東京,12500,5,221.487
+main,Checks,100000,http,東京,12500,5,207.016
+main,Checks,100000,desktop,River 000000,1,5,223.539
+main,Checks,100000,http,River 000000,1,5,228.601
+main,Checks,100000,desktop,no-match-xyz,0,5,232.673
+main,Checks,100000,http,no-match-xyz,0,5,219.521
+main,Checks,100000,desktop,studio,12500,6,185.053
+main,Checks,100000,http,studio,12500,6,218.375
+main,Checks,100000,desktop,cafe,12500,6,194.820
+main,Checks,100000,http,cafe,12500,6,208.827
+main,Checks,100000,desktop,東京,12500,6,188.876
+main,Checks,100000,http,東京,12500,6,195.489
+main,Checks,100000,desktop,River 000000,1,6,232.345
+main,Checks,100000,http,River 000000,1,6,226.861
+main,Checks,100000,desktop,no-match-xyz,0,6,222.045
+main,Checks,100000,http,no-match-xyz,0,6,221.928
+main,Checks,100000,desktop,studio,12500,7,192.644
+main,Checks,100000,http,studio,12500,7,192.687
+main,Checks,100000,desktop,cafe,12500,7,191.217
+main,Checks,100000,http,cafe,12500,7,210.134
+main,Checks,100000,desktop,東京,12500,7,197.784
+main,Checks,100000,http,東京,12500,7,195.987
+main,Checks,100000,desktop,River 000000,1,7,226.365
+main,Checks,100000,http,River 000000,1,7,239.338
+main,Checks,100000,desktop,no-match-xyz,0,7,222.138
+main,Checks,100000,http,no-match-xyz,0,7,221.928
+main,Checks,100000,desktop,studio,12500,8,190.500
+main,Checks,100000,http,studio,12500,8,194.504
+main,Checks,100000,desktop,cafe,12500,8,198.233
+main,Checks,100000,http,cafe,12500,8,198.945
+main,Checks,100000,desktop,東京,12500,8,191.287
+main,Checks,100000,http,東京,12500,8,195.399
+main,Checks,100000,desktop,River 000000,1,8,253.380
+main,Checks,100000,http,River 000000,1,8,237.636
+main,Checks,100000,desktop,no-match-xyz,0,8,226.686
+main,Checks,100000,http,no-match-xyz,0,8,224.722
+main,Checks,100000,desktop,studio,12500,9,198.415
+main,Checks,100000,http,studio,12500,9,194.487
+main,Checks,100000,desktop,cafe,12500,9,190.800
+main,Checks,100000,http,cafe,12500,9,206.350
+main,Checks,100000,desktop,東京,12500,9,188.456
+main,Checks,100000,http,東京,12500,9,196.849
+main,Checks,100000,desktop,River 000000,1,9,228.003
+main,Checks,100000,http,River 000000,1,9,225.438
+main,Checks,100000,desktop,no-match-xyz,0,9,222.268
+main,Checks,100000,http,no-match-xyz,0,9,223.330
+main,Checks,100000,desktop,studio,12500,10,194.966
+main,Checks,100000,http,studio,12500,10,192.281
+main,Checks,100000,desktop,cafe,12500,10,191.673
+main,Checks,100000,http,cafe,12500,10,198.052
+main,Checks,100000,desktop,東京,12500,10,191.630
+main,Checks,100000,http,東京,12500,10,194.979
+main,Checks,100000,desktop,River 000000,1,10,238.896
+main,Checks,100000,http,River 000000,1,10,229.111
+main,Checks,100000,desktop,no-match-xyz,0,10,233.888
+main,Checks,100000,http,no-match-xyz,0,10,236.522
+main,Checks,100000,desktop,studio,12500,11,188.531
+main,Checks,100000,http,studio,12500,11,195.601
+main,Checks,100000,desktop,cafe,12500,11,193.799
+main,Checks,100000,http,cafe,12500,11,203.268
+main,Checks,100000,desktop,東京,12500,11,192.640
+main,Checks,100000,http,東京,12500,11,200.497
+main,Checks,100000,desktop,River 000000,1,11,232.645
+main,Checks,100000,http,River 000000,1,11,238.697
+main,Checks,100000,desktop,no-match-xyz,0,11,241.242
+main,Checks,100000,http,no-match-xyz,0,11,232.009
+rust,Desktop,100000,http,studio,12500,1,217.355
+rust,Desktop,100000,http,cafe,12500,1,250.569
+rust,Desktop,100000,http,東京,12500,1,242.045
+rust,Desktop,100000,http,River 000000,1,1,240.434
+rust,Desktop,100000,http,no-match-xyz,0,1,209.921
+rust,Desktop,100000,http,studio,12500,2,242.841
+rust,Desktop,100000,http,cafe,12500,2,236.922
+rust,Desktop,100000,http,東京,12500,2,241.675
+rust,Desktop,100000,http,River 000000,1,2,216.537
+rust,Desktop,100000,http,no-match-xyz,0,2,206.527
+rust,Desktop,100000,http,studio,12500,3,281.143
+rust,Desktop,100000,http,cafe,12500,3,255.364
+rust,Desktop,100000,http,東京,12500,3,232.633
+rust,Desktop,100000,http,River 000000,1,3,222.549
+rust,Desktop,100000,http,no-match-xyz,0,3,210.674
+rust,Desktop,100000,http,studio,12500,4,245.644
+rust,Desktop,100000,http,cafe,12500,4,255.318
+rust,Desktop,100000,http,東京,12500,4,247.087
+rust,Desktop,100000,http,River 000000,1,4,210.295
+rust,Desktop,100000,http,no-match-xyz,0,4,193.213
+rust,Desktop,100000,http,studio,12500,5,256.797
+rust,Desktop,100000,http,cafe,12500,5,234.489
+rust,Desktop,100000,http,東京,12500,5,248.614
+rust,Desktop,100000,http,River 000000,1,5,216.34
+rust,Desktop,100000,http,no-match-xyz,0,5,211.581
+rust,Desktop,100000,http,studio,12500,6,238.553
+rust,Desktop,100000,http,cafe,12500,6,238.668
+rust,Desktop,100000,http,東京,12500,6,255.512
+rust,Desktop,100000,http,River 000000,1,6,209.664
+rust,Desktop,100000,http,no-match-xyz,0,6,232.944
+rust,Desktop,100000,http,studio,12500,7,244.703
+rust,Desktop,100000,http,cafe,12500,7,259.014
+rust,Desktop,100000,http,東京,12500,7,278.569
+rust,Desktop,100000,http,River 000000,1,7,221.133
+rust,Desktop,100000,http,no-match-xyz,0,7,209.669
+rust,Desktop,100000,http,studio,12500,8,274.389
+rust,Desktop,100000,http,cafe,12500,8,272.21
+rust,Desktop,100000,http,東京,12500,8,264.323
+rust,Desktop,100000,http,River 000000,1,8,205.834
+rust,Desktop,100000,http,no-match-xyz,0,8,214.533
+rust,Desktop,100000,http,studio,12500,9,276.484
+rust,Desktop,100000,http,cafe,12500,9,259.732
+rust,Desktop,100000,http,東京,12500,9,248.191
+rust,Desktop,100000,http,River 000000,1,9,218.866
+rust,Desktop,100000,http,no-match-xyz,0,9,210.293
+rust,Desktop,100000,http,studio,12500,10,233.747
+rust,Desktop,100000,http,cafe,12500,10,259.419
+rust,Desktop,100000,http,東京,12500,10,231.769
+rust,Desktop,100000,http,River 000000,1,10,211.844
+rust,Desktop,100000,http,no-match-xyz,0,10,233.168
+rust,Desktop,100000,http,studio,12500,11,248.838
+rust,Desktop,100000,http,cafe,12500,11,235.344
+rust,Desktop,100000,http,東京,12500,11,243.048
+rust,Desktop,100000,http,River 000000,1,11,209.754
+rust,Desktop,100000,http,no-match-xyz,0,11,231.806
+main,Desktop,100000,http,studio,12500,1,226.438
+main,Desktop,100000,http,cafe,12500,1,227.48
+main,Desktop,100000,http,東京,12500,1,217.316
+main,Desktop,100000,http,River 000000,1,1,246.319
+main,Desktop,100000,http,no-match-xyz,0,1,244.263
+main,Desktop,100000,http,studio,12500,2,221.292
+main,Desktop,100000,http,cafe,12500,2,222.805
+main,Desktop,100000,http,東京,12500,2,206.939
+main,Desktop,100000,http,River 000000,1,2,243.836
+main,Desktop,100000,http,no-match-xyz,0,2,240.287
+main,Desktop,100000,http,studio,12500,3,208.298
+main,Desktop,100000,http,cafe,12500,3,215.841
+main,Desktop,100000,http,東京,12500,3,211.267
+main,Desktop,100000,http,River 000000,1,3,251.763
+main,Desktop,100000,http,no-match-xyz,0,3,241.59
+main,Desktop,100000,http,studio,12500,4,210.88
+main,Desktop,100000,http,cafe,12500,4,213.17
+main,Desktop,100000,http,東京,12500,4,208.838
+main,Desktop,100000,http,River 000000,1,4,245.539
+main,Desktop,100000,http,no-match-xyz,0,4,239.516
+main,Desktop,100000,http,studio,12500,5,212.414
+main,Desktop,100000,http,cafe,12500,5,215.927
+main,Desktop,100000,http,東京,12500,5,219.263
+main,Desktop,100000,http,River 000000,1,5,251.683
+main,Desktop,100000,http,no-match-xyz,0,5,237.526
+main,Desktop,100000,http,studio,12500,6,214.145
+main,Desktop,100000,http,cafe,12500,6,218.209
+main,Desktop,100000,http,東京,12500,6,207.878
+main,Desktop,100000,http,River 000000,1,6,248.653
+main,Desktop,100000,http,no-match-xyz,0,6,240.027
+main,Desktop,100000,http,studio,12500,7,220.466
+main,Desktop,100000,http,cafe,12500,7,213.531
+main,Desktop,100000,http,東京,12500,7,206.725
+main,Desktop,100000,http,River 000000,1,7,242.34
+main,Desktop,100000,http,no-match-xyz,0,7,254.076
+main,Desktop,100000,http,studio,12500,8,206.637
+main,Desktop,100000,http,cafe,12500,8,219.876
+main,Desktop,100000,http,東京,12500,8,217.6
+main,Desktop,100000,http,River 000000,1,8,245.715
+main,Desktop,100000,http,no-match-xyz,0,8,237.071
+main,Desktop,100000,http,studio,12500,9,211.911
+main,Desktop,100000,http,cafe,12500,9,223.592
+main,Desktop,100000,http,東京,12500,9,205.871
+main,Desktop,100000,http,River 000000,1,9,248.247
+main,Desktop,100000,http,no-match-xyz,0,9,242.828
+main,Desktop,100000,http,studio,12500,10,209.277
+main,Desktop,100000,http,cafe,12500,10,223.514
+main,Desktop,100000,http,東京,12500,10,213.645
+main,Desktop,100000,http,River 000000,1,10,248.127
+main,Desktop,100000,http,no-match-xyz,0,10,253.988
+main,Desktop,100000,http,studio,12500,11,214.301
+main,Desktop,100000,http,cafe,12500,11,221.351
+main,Desktop,100000,http,東京,12500,11,213.54
+main,Desktop,100000,http,River 000000,1,11,246.71
+main,Desktop,100000,http,no-match-xyz,0,11,238.321
+main,Chromium,100000,suggest,studio,10,1,0.72500
+main,Chromium,100000,suggest,cafe,0,1,1.19500
+main,Chromium,100000,suggest,東京,10,1,0.79000
+main,Chromium,100000,suggest,River 000000,1,1,1.00000
+main,Chromium,100000,suggest,no-match-xyz,0,1,0.97000
+main,Chromium,100000,suggest,studio,10,2,0.71500
+main,Chromium,100000,suggest,cafe,0,2,1.19500
+main,Chromium,100000,suggest,東京,10,2,0.79000
+main,Chromium,100000,suggest,River 000000,1,2,0.99000
+main,Chromium,100000,suggest,no-match-xyz,0,2,0.99000
+main,Chromium,100000,suggest,studio,10,3,0.72500
+main,Chromium,100000,suggest,cafe,0,3,1.20000
+main,Chromium,100000,suggest,東京,10,3,0.94500
+main,Chromium,100000,suggest,River 000000,1,3,0.99000
+main,Chromium,100000,suggest,no-match-xyz,0,3,1.02500
+main,Chromium,100000,suggest,studio,10,4,0.73500
+main,Chromium,100000,suggest,cafe,0,4,1.18500
+main,Chromium,100000,suggest,東京,10,4,0.80000
+main,Chromium,100000,suggest,River 000000,1,4,0.99000
+main,Chromium,100000,suggest,no-match-xyz,0,4,0.97500
+main,Chromium,100000,suggest,studio,10,5,0.74000
+main,Chromium,100000,suggest,cafe,0,5,1.19000
+main,Chromium,100000,suggest,東京,10,5,0.79000
+main,Chromium,100000,suggest,River 000000,1,5,1.01000
+main,Chromium,100000,suggest,no-match-xyz,0,5,0.97000
+main,Chromium,100000,suggest,studio,10,6,0.72500
+main,Chromium,100000,suggest,cafe,0,6,1.19500
+main,Chromium,100000,suggest,東京,10,6,0.79000
+main,Chromium,100000,suggest,River 000000,1,6,1.01000
+main,Chromium,100000,suggest,no-match-xyz,0,6,0.96500
+main,Chromium,100000,suggest,studio,10,7,0.72500
+main,Chromium,100000,suggest,cafe,0,7,1.20500
+main,Chromium,100000,suggest,東京,10,7,0.80000
+main,Chromium,100000,suggest,River 000000,1,7,0.98500
+main,Chromium,100000,suggest,no-match-xyz,0,7,0.97000
+main,Chromium,100000,suggest,studio,10,8,0.71500
+main,Chromium,100000,suggest,cafe,0,8,1.20000
+main,Chromium,100000,suggest,東京,10,8,0.80000
+main,Chromium,100000,suggest,River 000000,1,8,0.98500
+main,Chromium,100000,suggest,no-match-xyz,0,8,0.97000
+main,Chromium,100000,suggest,studio,10,9,0.72000
+main,Chromium,100000,suggest,cafe,0,9,1.19500
+main,Chromium,100000,suggest,東京,10,9,0.79500
+main,Chromium,100000,suggest,River 000000,1,9,0.99500
+main,Chromium,100000,suggest,no-match-xyz,0,9,0.99000
+main,Chromium,100000,suggest,studio,10,10,0.72500
+main,Chromium,100000,suggest,cafe,0,10,1.20500
+main,Chromium,100000,suggest,東京,10,10,0.81000
+main,Chromium,100000,suggest,River 000000,1,10,1.01000
+main,Chromium,100000,suggest,no-match-xyz,0,10,0.97000
+main,Chromium,100000,suggest,studio,10,11,0.74000
+main,Chromium,100000,suggest,cafe,0,11,1.19000
+main,Chromium,100000,suggest,東京,10,11,0.80000
+main,Chromium,100000,suggest,River 000000,1,11,0.99500
+main,Chromium,100000,suggest,no-match-xyz,0,11,0.96000
