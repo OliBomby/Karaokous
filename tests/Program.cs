@@ -59,6 +59,7 @@ try
     catalog.Scan([root]);
     Check(catalog.Songs.Single(s => s.File == main) == song, "catalog cache round trip");
     CheckBrowser(catalog, song);
+    CheckSongSelection(song);
     CheckQueue(song);
     await CheckWeb(catalog, song);
     await CheckMedia(song, chart);
@@ -232,6 +233,33 @@ void CheckFormats()
     Check(vocal.Song.Preview == 1.5 && vocal.Chart.Parts.Single().Lines[0].Notes[0].Text == "Test ", "MIDI note at tick zero");
 }
 
+void CheckSongSelection(Song song)
+{
+    var file = Path.Combine(root, "voices.txt");
+    const string solo = """
+        #ARTIST:Demo
+        #TITLE:Parts
+        #AUDIO:back.ogg
+        #BPM:120
+        P 1
+        : 0 16 3 One
+        """;
+    File.WriteAllText(file, solo + "\nP 2\n: 0 16 4 Two\nE\n");
+
+    var guest = new Request(1, song, "Guest", 120);
+    var choice = new SongSelection(file, guest);
+    Check(choice.Voices.Length == 2, "part selection starts with all voices");
+    choice.Move(-1);
+    Check(choice.Voices.Single() == choice.Chart.Parts[1], "part selection wraps to the last singer");
+
+    choice.Reload();
+    Check(choice.Voices.Single() == choice.Chart.Parts[1], "reload preserves the selected part");
+    File.WriteAllText(file, solo + "\nE\n");
+    choice.Reload();
+    Check(choice.Voices == choice.Chart.Parts && choice.Request == guest, "missing part falls back to all voices");
+    File.Delete(file);
+}
+
 void CheckQueue(Song song)
 {
     var settings = new Settings { Horizon = 0, Timeout = 10 };
@@ -258,6 +286,15 @@ void CheckQueue(Song song)
     settings.Horizon = 61;
     q.Reconsider();
     Check(q.Snapshot().All(x => x.Confirmed), "confirm all");
+
+    var menu = new PlaylistMenu(q);
+    var first = q.Snapshot()[0].Entry;
+    menu.HandleKey(SDL_Keycode.SDLK_DOWN, ctrl: true);
+    Check(menu.Index == 1 && q.Snapshot()[1].Entry == first, "playlist cursor follows a moved entry");
+
+    q.Edit(1, first.Id);
+    menu.HandleKey(SDL_Keycode.SDLK_RETURN, ctrl: false);
+    Check(menu.Index == 0, "selection stays in bounds after a phone cancels a request");
 }
 
 async Task CheckWeb(Catalog library, Song song)

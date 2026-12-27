@@ -15,26 +15,25 @@ internal sealed partial class Desktop : IDisposable
     readonly SongBrowser browser;
     readonly HomeMenu home;
     readonly FolderPicker folders;
+    readonly PlaylistMenu playlistMenu;
+
+    readonly Stopwatch clock;
+    readonly ConcurrentQueue<Action> pending = new();
+    readonly CancellationTokenSource closing = new();
+    WebApplication? remote;
+    string? address;
 
     Screen screen;
     Canvas canvas;
-    Stage? stage;
-    WebApplication? remote;
-    readonly Stopwatch clock = Stopwatch.StartNew();
-    readonly ConcurrentQueue<Action> pending = new();
-    readonly CancellationTokenSource closing = new();
-    Task? separation;
-    string progress = "";
-    Task? scanTask;
-    Task? analysis;
     bool running = true;
     bool loaded;
     bool screenshot;
-    string notice = "";
-    double expires;
+
+    // Menu timers use wall time. Lyrics follow the audio device instead.
     double Now => clock.Elapsed.TotalSeconds;
     double idle;
-    string? address;
+    string notice = "";
+    double expires;
 
     public Desktop(Settings settings, Catalog catalog, Playlist queue)
     {
@@ -43,8 +42,10 @@ internal sealed partial class Desktop : IDisposable
         this.queue = queue;
 
         canvas = new Canvas(settings);
+        clock = Stopwatch.StartNew();
         browser = new SongBrowser(catalog, settings);
         folders = new FolderPicker(settings);
+        playlistMenu = new PlaylistMenu(queue);
         home = new HomeMenu(Browse, OpenQueue, () => screen = Screen.Configure, () => running = false);
     }
 
@@ -53,47 +54,64 @@ internal sealed partial class Desktop : IDisposable
         scanTask = initial;
         if (openBrowser) Browse();
         Console.CancelKeyPress += Cancel;
+
+        const double frameInterval = 1d / 60;
         while (running && remote?.Lifetime.ApplicationStopping.IsCancellationRequested != true)
         {
-            double frame = Now;
-            if (!loaded && initial.IsCompleted)
-            {
-                initial.GetAwaiter().GetResult();
-                loaded = true;
-                Analyze();
-                Refresh();
-                Listen();
-                if (play != null) Choose(Charts.Read(play).Song);
-            }
-            while (pending.TryDequeue(out var action)) action();
-            while (SDL_PollEvent(out var e) == 1)
-            {
-                try { Input(e); }
-                catch (Exception exception) { Report(exception); }
-            }
+            double frameStart = Now;
+            if (!loaded && initial.IsCompleted) FinishLoading(initial, play);
 
-            try
-            {
-                Update();
-                canvas.Begin();
-                Paint();
-                if (screenshot)
-                {
-                    screenshot = false;
-                    string path = Path.Combine(Storage.Home, $"karaoke-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
-                    canvas.Screenshot(path);
-                    Flash(path);
-                }
-                canvas.Present();
-            }
-            catch (Exception e) when (stage != null)
-            {
-                Report(e);
-                Leave(false);
-            }
-            double delay = 1d / 60 - (Now - frame);
+            while (pending.TryDequeue(out var action)) action();
+            ReadInput();
+            DrawFrame();
+
+            double delay = frameInterval - (Now - frameStart);
             if (delay > 0) Thread.Sleep(TimeSpan.FromSeconds(delay));
         }
+    }
+
+    void FinishLoading(Task initial, string? play)
+    {
+        initial.GetAwaiter().GetResult();
+        loaded = true;
+        Analyze();
+        Refresh();
+        Listen();
+        if (play != null) Choose(Charts.Read(play).Song);
+    }
+
+    void ReadInput()
+    {
+        while (SDL_PollEvent(out var e) == 1)
+        {
+            try { Input(e); }
+            catch (Exception error) { Report(error); }
+        }
+    }
+
+    void DrawFrame()
+    {
+        try
+        {
+            Update();
+            canvas.Begin();
+            Paint();
+            if (screenshot) SaveScreenshot();
+            canvas.Present();
+        }
+        catch (Exception error) when (stage != null)
+        {
+            Report(error);
+            Leave(advance: false);
+        }
+    }
+
+    void SaveScreenshot()
+    {
+        screenshot = false;
+        string path = Path.Combine(Storage.Home, $"karaoke-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
+        canvas.Screenshot(path);
+        Flash(path);
     }
 
     void Cancel(object? sender, ConsoleCancelEventArgs e)
@@ -119,64 +137,16 @@ internal sealed partial class Desktop : IDisposable
                 settings.Port++;
                 remote = Remote.Start(settings, catalog, queue);
             }
-            var host = settings.Lan ? Dns.GetHostAddresses(Dns.GetHostName())
-                .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip)) : null;
+
+            var host = settings.Lan
+                ? Dns.GetHostAddresses(Dns.GetHostName())
+                    .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
+                : null;
+
             address = settings.Url != "" ? settings.Url : $"http://{host ?? IPAddress.Loopback}:{settings.Port}";
             Console.WriteLine($"Requests: {address}");
         }
         catch (Exception e) { Report(e); }
-    }
-
-    void Analyze()
-    {
-        if (settings.Normalize && analysis?.IsCompleted != false)
-            analysis = Task.Run(() => Loudness.Analyze(catalog.Songs, settings, closing.Token));
-    }
-
-    void Scan()
-    {
-        if (scanTask?.IsCompleted == false) return;
-        Flash("Scanning songs…");
-        scanTask = Task.Run(() =>
-        {
-            try
-            {
-                catalog.Scan(settings.Folders, true);
-                pending.Enqueue(() =>
-                {
-                    Analyze();
-                    Refresh();
-                    Flash($"Loaded {catalog.Songs.Length} songs.");
-                });
-            }
-            catch (Exception error) { pending.Enqueue(() => Report(error)); }
-        });
-    }
-
-    void Separate(Song song)
-    {
-        if (separation?.IsCompleted == false)
-        {
-            Flash(progress);
-            return;
-        }
-        var model = settings.Roformer;
-        progress = "Preparing the off-vocal mix…";
-        Flash(progress);
-        separation = Task.Run(async () =>
-        {
-            try
-            {
-                await Separator.Generate(song, model, text => pending.Enqueue(() => Flash(progress = text)),
-                    closing.Token, settings.RequireGpu);
-                pending.Enqueue(() =>
-                {
-                    Scan();
-                    Flash("Off-vocal mix ready. Press Ctrl+B to switch.");
-                });
-            }
-            catch (Exception error) { pending.Enqueue(() => Report(error)); }
-        });
     }
 
     void Report(Exception error)
