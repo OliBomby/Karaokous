@@ -83,11 +83,18 @@ internal sealed class Canvas : IDisposable
     public void Fullscreen(bool enabled) =>
         SDL_SetWindowFullscreen(window, enabled ? (uint)SDL_WindowFlags.SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 
-    public void Begin()
+    // Input can arrive before the first frame or immediately after a resize.
+    // Always use the current output dimensions for both input and rendering.
+    public (double Scale, double Height) Measure()
     {
         SDL_GetRendererOutputSize(Renderer, out int w, out int h);
-        Scale = Math.Max(1, w) / (double)Width;
-        Height = h / Scale;
+        double scale = Math.Max(1, w) / (double)Width;
+        return (scale, h / scale);
+    }
+
+    public void Begin()
+    {
+        (Scale, Height) = Measure();
         SDL_SetRenderDrawColor(Renderer, 0, 0, 0, 255);
         SDL_RenderClear(Renderer);
     }

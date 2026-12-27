@@ -146,7 +146,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         else if (screen == Screen.Browser) browser.TogglePause();
     }
 
-    public void HandleKey(SDL_Keycode key, bool ctrl, bool shift)
+    public void HandleKey(SDL_Keycode key, bool ctrl, bool shift, double height)
     {
         switch (screen)
         {
@@ -162,7 +162,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
                 else if (result.Continue) PlayNext();
                 else if (result.Play is Request entry) Choose(entry.Song.File, entry);
                 break;
-            case Screen.Parts when vocals != null: PartKey(key, vocals); break;
+            case Screen.Parts when vocals != null: PartKey(key, vocals, height); break;
             case Screen.Stage: HandlePerformance(performance.HandleKey(key, ctrl, shift)); break;
         }
     }
@@ -191,9 +191,9 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         }
     }
 
-    void PartKey(SDL_Keycode key, VocalMenu menu)
+    void PartKey(SDL_Keycode key, VocalMenu menu, double height)
     {
-        switch (menu.HandleKey(key))
+        switch (menu.HandleKey(key, height))
         {
             case VocalMenu.Result.Cancel:
                 if (menu.Selection.Request == null) Browse();

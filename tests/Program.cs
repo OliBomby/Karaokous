@@ -354,17 +354,17 @@ void CheckSongSelection(Song song)
     var choice = new SongSelection(file, guest);
     Check(choice.Voices.Length == 2, "part selection starts with all voices");
     var cancel = new VocalMenu(choice);
-    cancel.HandleKey(SDLK_DOWN);
-    cancel.HandleKey(SDLK_DOWN);
-    Check(!cancel.CanAutoStart && cancel.HandleKey(SDLK_RETURN) == VocalMenu.Result.Cancel,
+    cancel.HandleKey(SDLK_DOWN, 768);
+    cancel.HandleKey(SDLK_DOWN, 768);
+    Check(!cancel.CanAutoStart && cancel.HandleKey(SDLK_RETURN, 768) == VocalMenu.Result.Cancel,
         "Quit leaves the guest request unclaimed");
 
     var menu = new VocalMenu(choice);
     Check(menu.CanAutoStart, "unattended duet can start");
-    menu.HandleKey(SDLK_DOWN);
-    menu.HandleKey(SDLK_LEFT);
+    menu.HandleKey(SDLK_DOWN, 768);
+    menu.HandleKey(SDLK_LEFT, 768);
     Check(!menu.CanAutoStart, "wait while choosing a part");
-    Check(menu.HandleKey(SDLK_RETURN) == VocalMenu.Result.Start, "start a duet part");
+    Check(menu.HandleKey(SDLK_RETURN, 768) == VocalMenu.Result.Start, "start a duet part");
     Check(choice.Voices.Single() == choice.Chart.Parts[1], "part selection wraps to the last singer");
 
     choice.Reload();
@@ -376,13 +376,31 @@ void CheckSongSelection(Song song)
     File.WriteAllText(file, "#P3:Sam\n#P4:Bea\n" + solo + "\nP 2\n: 0 16 4 Two\nP 3\n: 0 16 5 Three\nP 4\n: 0 16 6 Four\nE\n");
     choice.Reload();
     menu = new VocalMenu(choice);
-    Check(menu.HandleKey(SDLK_RETURN) == VocalMenu.Result.Start && choice.Voices.Length == 4,
+    Check(menu.HandleKey(SDLK_RETURN, 768) == VocalMenu.Result.Start && choice.Voices.Length == 4,
         "group Start keeps every voice");
-    menu.HandleKey(SDLK_DOWN);
-    menu.HandleKey(SDLK_RIGHT);
-    menu.HandleKey(SDLK_DOWN);
-    menu.HandleKey(SDLK_RETURN);
+    menu.HandleKey(SDLK_DOWN, 768);
+    menu.HandleKey(SDLK_RIGHT, 768);
+    menu.HandleKey(SDLK_DOWN, 768);
+    menu.HandleKey(SDLK_RETURN, 768);
     Check(choice.Voices.Single() == choice.Chart.Parts[3], "group navigation follows the lyric grid");
+    // Six singers fit in two columns at 16:9 and three on a short window.
+    // Resize between keys without ever drawing a frame.
+    var tags = Enumerable.Range(1, 6).Select(i => $"#P{i}:Singer {i}");
+    var parts = Enumerable.Range(2, 5).Select(i => $"P {i}\n: 0 16 4 Test");
+    File.WriteAllLines(file, [.. tags, solo, .. parts, "E"]);
+    int? SelectSecondRow(double height)
+    {
+        var group = new SongSelection(file, guest);
+        var picker = new VocalMenu(group);
+        picker.HandleKey(SDLK_DOWN, 768);
+        picker.HandleKey(SDLK_DOWN, height);
+        picker.HandleKey(SDLK_RETURN, height);
+        return group.PartIndex;
+    }
+
+    Check(SelectSecondRow(768) == 2, "six singers use two columns at 16:9");
+    Check(SelectSecondRow(480) == 3, "vocal navigation uses the resized grid before any draw");
+
     File.Delete(file);
 }
 

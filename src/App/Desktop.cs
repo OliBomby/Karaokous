@@ -138,7 +138,7 @@ internal sealed class Desktop(Settings settings, DesktopWindow window, Navigatio
             settings.Volume = Math.Clamp(settings.Volume + change, 0, 100);
             notifications.Flash($"Volume {settings.Volume}%");
         }
-        else screens.HandleKey(key, ctrl, shift);
+        else screens.HandleKey(key, ctrl, shift, window.Canvas.Measure().Height);
     }
 
     public void Dispose()

@@ -7,7 +7,6 @@ internal sealed class VocalMenu(SongSelection selection)
     internal enum Result { Stay, Start, Cancel }
 
     readonly string[] names = PartNames(selection.Chart.Parts);
-    int columns = VoiceGrid.Fit(selection.Chart.Parts.Length, 768).Columns;
     int cursor;
     int duetPart;
 
@@ -24,7 +23,7 @@ internal sealed class VocalMenu(SongSelection selection)
             : $"{part.Name} (P{i + 1})").ToArray();
     }
 
-    public Result HandleKey(SDL_Keycode key)
+    public Result HandleKey(SDL_Keycode key, double height)
     {
         switch (key)
         {
@@ -43,9 +42,13 @@ internal sealed class VocalMenu(SongSelection selection)
                 }
                 else cursor = Math.Clamp(cursor + direction, 0, Quit);
                 break;
+
             case SDLK_UP or SDLK_DOWN:
-                if (key == SDLK_DOWN) cursor = cursor == 0 ? 1 : Math.Min(Quit, cursor + columns);
-                else cursor = cursor == Quit ? Quit - 1 : Math.Max(0, cursor - columns);
+                int columns = VoiceGrid.Fit(names.Length, height).Columns;
+                if (key == SDLK_DOWN)
+                    cursor = cursor == 0 ? 1 : Math.Min(Quit, cursor + columns);
+                else
+                    cursor = cursor == Quit ? Quit - 1 : Math.Max(0, cursor - columns);
                 break;
             default: return Result.Stay;
         }
@@ -65,7 +68,6 @@ internal sealed class VocalMenu(SongSelection selection)
         else
         {
             var grid = VoiceGrid.Fit(names.Length, canvas.Height);
-            columns = grid.Columns;
             MenuOverlay.DrawGroup(canvas, grid, names, cursor, hint);
         }
     }
