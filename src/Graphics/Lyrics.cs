@@ -86,7 +86,8 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         double previousEnd = 0;
         foreach (var phrase in part.Lines)
         {
-            foreach (var line in SplitPhrase(phrase.Notes))
+            var notes = LyricText.ForDisplay(phrase.Notes);
+            foreach (var line in SplitPhrase(notes))
             {
                 var row = new Row(line, Measure(line, current), Measure(line, preview), previousEnd);
                 result.Add(row);

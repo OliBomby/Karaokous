@@ -29,6 +29,7 @@ try
     }
     Check(new Settings().Port == 8000, "The guest server defaults to port 8000");
     CheckHomeMenu();
+    CheckLyricText();
     CheckGraphics();
     CheckExport();
 
@@ -78,6 +79,27 @@ void Check(bool ok, string description)
 {
     if (!ok) throw new Exception($"Failed: {description}");
     checks++;
+}
+
+void CheckLyricText()
+{
+    Syllable[] Notes(params string[] pieces) =>
+        pieces.Select((text, i) => new Syllable(i, i + 1, text, i + 10)).ToArray();
+
+    var notes = Notes("M", "о", "", "on", " С", "afé", " 🌙 Noёl!");
+    var display = LyricText.ForDisplay(notes);
+    Check(display.SequenceEqual(Notes("M", "o", "", "on", " C", "afé", " 🌙 Noël!")),
+        "repair across notes without changing timing, pitch or empty syllables");
+    Check(notes[1].Text == "\u043e" && notes[4].Text == " \u0421", "preserve original chart text");
+
+    var unchanged = Notes("СОС мир ", "ЯзыкA ", "歌оx ", "αоx ", "о-hey ", "сосна");
+    Check(LyricText.ForDisplay(unchanged) == unchanged,
+        "leave Cyrillic words, other scripts and punctuation boundaries alone");
+
+    var letters = Notes("zАӒВСЕЁНІЇЈКМОӦРЅТХаӓсеёіїјоӧрѕху");
+    Check(LyricText.ForDisplay(letters).Single().Text == "zAÄBCEËHIÏJKMOÖPSTXaäceëiïjoöpsxy",
+        "all 32 visual equivalents from Performous");
+    Check(LyricText.ForDisplay(Notes("É", "о")).Last().Text == "o", "recognize accented Latin letters");
 }
 
 void CheckHomeMenu()
@@ -158,6 +180,21 @@ void CheckGraphics()
         canvas.Screenshot(png);
         canvas.Present();
         Check(canvas.Image(png) is { Width: Canvas.Width, Height: 768 }, "PNG render and reload");
+
+        // A word split over three notes must measure and draw identically
+        // when the middle note contains a Cyrillic lookalike.
+        byte[] RenderWord(string middle)
+        {
+            Syllable[] notes = [new(1, 2, "M"), new(2, 3, middle), new(3, 5, "on")];
+            var part = new Part("Voice", [new Phrase(notes)]);
+            using var lyrics = new Lyrics(canvas, [part], new Settings());
+            canvas.Begin();
+            lyrics.Draw(1.3);
+            canvas.Screenshot(png);
+            canvas.Present();
+            return File.ReadAllBytes(png);
+        }
+        Check(RenderWord("o").SequenceEqual(RenderWord("\u043e")), "mixed-script lyric pixels");
 
         // A counter (the hole in a letter) must reveal the background.
         canvas.Begin();
