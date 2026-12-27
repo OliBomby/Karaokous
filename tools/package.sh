@@ -13,11 +13,10 @@ publish() {
     local name=$2
     local folder="$work/$name"
     local app="$folder/Karaoke"
-    local worker=()
-    if [[ -n ${WORKER_PATH:-} ]]; then worker=("-p:WorkerPath=$WORKER_PATH"); fi
-    dotnet publish src -c Release -r "$rid" --self-contained "$runtime" \
-      -p:NuGetLockFilePath="$work/publish.lock.json" \
-      "${worker[@]}" -o "$app"
+    WorkerPath="${WORKER_PATH:-}" dotnet publish src -c Release -r "$rid" --self-contained "$runtime" \
+      -p:NuGetLockFilePath="$work/publish.lock.json" -o "$app"
+    mkdir -p "$app/tests"
+    cp tests/separation.py "$app/tests/"
     cp -r Authors.txt LICENSE.md NOTICE.md README.md COMPARISON.md docs license "$app/"
     case "$rid" in
       win-*)

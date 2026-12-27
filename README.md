@@ -1,12 +1,45 @@
 # Karaoke
 
-A dedicated C# karaoke player for .NET 11. It opens Performous song folders, renders timed lyrics with the original SVG themes and lets guests queue songs from their phones. Asian highlighting is the default. There is no microphone input, scoring, practice mode or instrument gameplay.
+A dedicated C# karaoke player for .NET 11. It opens Performous song folders, renders timed lyrics with the original SVG themes and lets guests queue songs from their phones. Asian highlighting is the default. The app has no webcam capture, microphone input, scoring, practice mode or instrument gameplay. The C# desktop and phone server use a small native Rust process only when creating an off-vocal mix.
 
 ![The default karaoke screen during the silent acceptance chart](docs/new-stage.png)
 
 ## Start singing
 
-The tested platform is Linux x64. On Ubuntu or Debian, install the media and rendering dependencies.
+Choose your system below. Each archive includes the themes, SDL2, phone client and inference worker. The **slim** builds need the [ASP.NET Core Runtime 11](https://dotnet.microsoft.com/download/dotnet/11.0) and .NET Runtime 11 of the same architecture. The .NET 11 SDK includes both. A bundled worker needs no Rust installation.
+
+The Linux builds passed local acceptance tests. The Windows and macOS builds were cross-published and checked for the correct architecture here. They are unsigned by a publisher and have not been run on their target systems. macOS Gatekeeper or Windows SmartScreen may prompt about the download.
+
+### Windows x64
+
+1. Install the x64 runtimes above, the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and [MSYS2](https://www.msys2.org/).
+2. In an MSYS2 UCRT64 terminal, install the graphics libraries and [FFmpeg with Vorbis](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg).
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-{ffmpeg,librsvg,pango,fontconfig,gdk-pixbuf2}
+```
+
+3. Extract the Windows zip. Run `Karaoke.cmd` or use PowerShell in its directory.
+
+```powershell
+.\Karaoke.exe --browser "$HOME\Songs"
+```
+
+The player looks in `C:\msys64\ucrt64\bin` and `C:\msys64\mingw64\bin`. Set `KARAOKE_NATIVE` to the bin directory for a different installation.
+
+### macOS
+
+Use the arm64 archive and tools on Apple Silicon or x64 on Intel. Install the matching runtimes above and [Homebrew](https://brew.sh/). Use [ffmpeg-full](https://formulae.brew.sh/formula/ffmpeg-full) for the Vorbis encoder. The player searches the standard Homebrew directories including the keg-only FFmpeg tools.
+
+```sh
+brew install ffmpeg-full pango librsvg gdk-pixbuf fontconfig
+```
+
+Extract the archive. Open `Karaoke.command` or run `./Karaoke --browser "$HOME/Songs"` inside the extracted folder. This is a command-line distribution without an Apple-notarized app bundle.
+
+### Linux x64
+
+On Ubuntu or Debian, install the media and rendering dependencies.
 
 ```sh
 sudo apt install ffmpeg libpango-1.0-0 libpangocairo-1.0-0 libcairo2 \
@@ -24,12 +57,16 @@ tar -xzf Karaoke-linux-x64.tar.gz
 
 The smaller `Karaoke-linux-x64-slim.tar.gz` uses installed .NET 11 and ASP.NET Core 11 runtimes. Extract it instead if you already have both.
 
-For a source checkout, install the .NET 11 SDK and run from the repository root.
+### Build from source
+
+Install the native dependencies for your platform, the .NET 11 SDK and [stable Rust](https://rustup.rs/) with its platform linker. On Windows use the MSVC Rust toolchain with the Visual Studio C++ Build Tools. On macOS use the Xcode command line tools. The .NET build runs Cargo with the checked-in lockfile. Run from the repository root.
 
 ```sh
 dotnet restore --locked-mode
 dotnet run -c Release --project src -- --browser "$HOME/Songs"
 ```
+
+### Open a library
 
 The desktop remembers the last folders you supplied. You can also drop a folder on the window or open **Configure → Song folders**. Use **Perform** to browse. Type to search, use the arrows to select a song and press **Enter**. A duet or group song offers all voices together or one part. The default selection starts after five seconds.
 
@@ -97,8 +134,20 @@ Place a full alternate mix ending in `off-vocal`, `instrumental`, `no-vocals` or
 ./Karaoke --separate "/music/Artist/Track.txt" --roformer
 ```
 
-A matching mix is reused. Otherwise the first run downloads ONNX Runtime and the chosen model, verifies the pinned SHA-256 digests and caches them under `models/`. Audio stays local. The MDX-Net HQ 3 model is about 67 MB. BS-RoFormer EP317 is about 645 MB and needs several GB of RAM. Both run on CPU. The output is a sibling `.off-vocal.ogg`. UltraStar also gets an `.off-vocal.txt` edition. Existing files are preserved. See [model sources and credits](NOTICE.md).
+A matching mix is reused. Otherwise the first run downloads ONNX Runtime and the chosen model, verifies the pinned SHA-256 digests and caches them under `models/`. Audio stays local. The MDX-Net HQ 3 model is about 67 MB. BS-RoFormer EP317 is about 645 MB and needs several GB of RAM. The output is a sibling `.off-vocal.ogg`. UltraStar also gets an `.off-vocal.txt` edition. Existing files are preserved. See [model sources and credits](NOTICE.md).
 
+
+### Hardware acceleration
+
+Windows uses [DirectML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html). On capable adapters BS-RoFormer starts with the original mixed-precision fused graph and validates its mask against the CPU reference. It retries with other layouts if needed. macOS uses [Core ML](https://onnxruntime.ai/docs/execution-providers/CoreML-ExecutionProvider.html). Apple decides which units run supported operations. Linux x64 selects the pinned CUDA runtime on systems with an NVIDIA device or WSL GPU device. The [CUDA provider](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html) needs compatible NVIDIA drivers, CUDA 12.8 libraries and cuDNN 9 on the loader path. The CUDA archive adds about 196 MiB to the first download.
+
+By default, if acceleration fails, the worker can retry with the parallel and then ordinary CPU implementation. Use `--require-gpu` at desktop launch or on a separation command to reject a CPU-only retry. The flag applies to that run. It requires the accelerator provider to initialize successfully. ONNX Runtime can still run individual operations on CPU, and provider selection alone does not measure GPU utilization. The console logs the backend and retries. Existing mixes skip inference entirely.
+
+```sh
+./Karaoke --separate "/music/Artist/Track.txt" --roformer --require-gpu
+```
+
+To bring your own trusted ONNX Runtime and adjacent providers, set `ORT_DYLIB_PATH` to the library file. This bypasses runtime downloads and verification. The model weights are still checked. The worker takes uncompressed stereo floating-point PCM and writes the same frame count, so allow about 40 MiB of temporary space per minute of audio.
 
 ## Themes and profiles
 
@@ -116,6 +165,7 @@ Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts,
 
 ```sh
 dotnet build -c Release
+cargo test --locked --release --manifest-path worker/Cargo.toml
 SDL_AUDIODRIVER=dummy dotnet run -c Release --no-build --project tests
 node --test tests/search.test.js
 dotnet format whitespace Karaoke.slnx --verify-no-changes
@@ -125,6 +175,20 @@ tools/package.sh linux-x64
 
 The desktop test runs under a private Xvfb display and requires Python with Pillow, Xvfb, xauth, setxkbmap and xdotool. It creates silent media, drives the actual player and checks state on disk and over HTTP. For the phone test, install Playwright locally, run the server with an empty temporary profile and the fixture directory, then run `node tests/phone.mjs http://127.0.0.1:8000`. Set `CHROMIUM` to use an existing Chromium executable.
 
-For other desktop targets supply SDL2, Cairo, Pango, Fontconfig, GDK-Pixbuf and librsvg in the native library search path. Windows and macOS have library mappings but remain unverified. See [the comparison and acceptance report](COMPARISON.md) for measurements and limits.
+The optional end-to-end inference check downloads the models into the selected profile and uses a fresh noise fixture per model. The first run includes downloads. Repeat with a warm cache for timings. A hardware run should also be checked with the target machine's GPU tools.
+
+```sh
+python3 tests/separation.py ./Karaoke
+python3 tests/separation.py ./Karaoke --require-gpu --seconds 60
+```
+
+For the lower-level tensor checks, set `KARAOKE_TEST_MODELS` to the profile's `models` directory. For CUDA set `ORT_DYLIB_PATH` to its `cuda/libonnxruntime.so`. Use the following from the source root. The second command needs accelerator hardware and runs the provider directly.
+
+```sh
+cargo test --manifest-path worker/Cargo.toml --release --locked -- --include-ignored --skip gpu_ --skip fused_directml --test-threads=1
+cargo test --manifest-path worker/Cargo.toml --release --locked gpu_ -- --ignored --nocapture --test-threads=1
+```
+
+The GitHub workflow runs the offline checks on Windows, both Mac architectures and Linux. For native releases use `tools/package.sh RID` with `linux-x64`, `win-x64`, `osx-arm64` or `osx-x64`. It uses Bash, tar and Python 3 for Windows zip archives. To cross-publish, set `WORKER_PATH` to an absolute path to the release worker built for the target. See [the comparison and acceptance report](COMPARISON.md) for measurements and limits.
 
 Distributed under [GPL version 2 or later](LICENSE.md). See [credits](Authors.txt), [notices](NOTICE.md) and [asset licenses](license).
