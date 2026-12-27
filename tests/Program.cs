@@ -1,0 +1,211 @@
+using Karaoke;
+using Melanchall.DryWetMidi.Core;
+using Melanchall.DryWetMidi.Common;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+
+Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+var temp = Directory.CreateTempSubdirectory("karaoke-");
+Storage.Home = temp.CreateSubdirectory("profile").FullName;
+var root = temp.CreateSubdirectory("songs").FullName;
+var main = Path.Combine(root, "sample.txt");
+var audio = Path.Combine(root, "back.ogg");
+int checks = 0;
+
+try
+{
+    // Use real containers and decoder processes with no musical content.
+    using (var noise = Media.Ffmpeg("-f", "lavfi", "-i", "anoisesrc=d=3:c=pink:a=0.1", "-ac", "2", audio))
+    {
+        noise.WaitForExit();
+        Check(noise.ExitCode == 0, "noise fixture");
+    }
+    File.WriteAllText(main, """
+        #ARTIST:Unit
+        #TITLE:Été
+        #BPM:120,0
+        #GAP:250
+        #AUDIO:BACK.ogg
+        #LANGUAGE:French
+        : 0 4 2 Test
+        B 4 60
+        : 4 4 3  again
+        E
+        """);
+    var (song, chart) = Charts.Read(main);
+    Check(song.Audio == audio && song.Matches("ete") && !song.Matches("no-match"), "Unicode and file lookup");
+    var line = chart.Parts.Single().Lines.Single();
+    Check(line.Start == .25 && line.End == 1.75 && line.Notes[1].Text == " again", "gap, BPM change and spaces");
+    Check(song.Id is > 0 and < 9007199254740992, "safe chart ID");
+    Check(Lyrics.Zoom(line.Notes[0], 1, true) == 1.1 && Lyrics.Zoom(line.Notes[0], 1, false) == 1, "progressive highlight");
+    Check(Wrap.Rows(line.Notes, [100, 100], 160).Count() == 2, "wrap at a word");
+    Check(Wrap.Rows([new(0, .1, "X"), new(.1, 1, " Y")], [100, 100], 160).Count() == 1, "avoid a flashing short row");
+
+    CheckFormats();
+    var catalog = new Catalog();
+    catalog.Scan([root, root]);
+    Check(catalog.Songs.Length == 4, "overlapping roots and malformed file isolation");
+    catalog.Scan([root]);
+    Check(catalog.Songs.Single(s => s.File == main) == song, "catalog cache round trip");
+    CheckQueue(song);
+    await CheckWeb(catalog, song);
+    await CheckMedia(song, chart);
+    Console.WriteLine($"Passed {checks} checks.");
+}
+finally { temp.Delete(true); }
+
+void Check(bool ok, string description)
+{
+    if (!ok) throw new Exception($"Failed: {description}");
+    checks++;
+}
+
+void CheckFormats()
+{
+    File.WriteAllText(Path.Combine(root, "readme.txt"), "not a chart");
+    var duet = Path.Combine(root, "duet.txt");
+    File.WriteAllText(duet, """
+        #ARTIST:A
+        #TITLE:Duo
+        #BPM:120
+        #P1:One
+        #P2:Two
+        P 1
+        : 0 8 4 一
+        P 2
+        : 8 8 4 二
+        P 3
+        : 16 8 6 Together
+        E
+        """);
+    var parts = Charts.Read(duet).Chart.Parts;
+    Check(parts.Length == 2 && parts.All(p => p.Lines.Length == 2), "duet shared line");
+    Check(parts[0].Name == "One" && parts[1].Lines[0].Notes[0].Text == "二", "part identity");
+
+    var xml = Path.Combine(root, "song.xml");
+    File.WriteAllText(xml, """
+        <!-- ARTIST:Studio --><!-- TITLE:Lines -->
+        <MELODY Tempo="120" Resolution="Semiquaver" xmlns="urn:melody">
+          <SENTENCE Part="Verse">
+            <NOTE Duration="4" MidiNote="0"/>
+            <NOTE Duration="4" MidiNote="60" Lyric="Word"/>
+          </SENTENCE>
+        </MELODY>
+        """);
+    var parsed = Charts.Read(xml);
+    Check(parsed.Chart.Sections.Single() == 0 && parsed.Chart.Parts.Single().Lines[0].Start == .5, "SingStar rests and sections");
+
+    var ini = Path.Combine(root, "song.ini");
+    File.WriteAllText(ini, "[song]\nname = Chart\nartist = Artist\npreview_start_time = 1500");
+    var midi = new MidiFile(new TrackChunk(), new TrackChunk(new SequenceTrackNameEvent("PART VOCALS"),
+        new LyricEvent("Test"), new NoteOnEvent((SevenBitNumber)60, (SevenBitNumber)96),
+        new NoteOffEvent((SevenBitNumber)60, (SevenBitNumber)0) { DeltaTime = 96 }));
+    midi.Write(Path.Combine(root, "notes.mid"));
+    var vocal = Charts.Read(ini);
+    Check(vocal.Song.Preview == 1.5 && vocal.Chart.Parts.Single().Lines[0].Notes[0].Text == "Test ", "MIDI note at tick zero");
+}
+
+void CheckQueue(Song song)
+{
+    var settings = new Settings { Horizon = 0, Timeout = 10 };
+    var q = new Playlist(settings);
+    q.Add(song, 120, "Alex");
+    q.Add(song, 120, " alex ");
+    q.Add(song, 160, "Bea");
+    var rows = q.Snapshot();
+    Check(rows[1].Entry.Name == "Bea" && rows[2].StartsIn == 300, "first turns, timeout and name folding");
+    Check(q.Edit(0, rows[1].Entry.Id) == null, "stale move rejected");
+    q.Add(song, 50);
+    Check(q.Snapshot()[0].Confirmed && q.Snapshot()[0].Entry.Name == null, "host priority");
+    var restored = new Playlist(settings);
+    restored.Restore([song]);
+    Check(restored.Snapshot().SequenceEqual(q.Snapshot()), "queue persistence");
+    var host = q.Snapshot()[0].Entry;
+    q.Edit(0, host.Id);
+    Check(!q.Start(host, 50) && q.Count == 3, "cancel while choosing parts");
+    Check(q.Start(rows[0].Entry, 120) && q.Count == 2, "claim exactly once");
+    settings.Horizon = 1;
+    q.Progress(50, .5);
+    Check(q.Snapshot()[0] is { StartsIn: 60, Confirmed: true }, "inclusive confirmation horizon");
+    q.Finish();
+    settings.Horizon = 61;
+    q.Reconsider();
+    Check(q.Snapshot().All(x => x.Confirmed), "confirm all");
+}
+
+async Task CheckWeb(Catalog library, Song song)
+{
+    var settings = new Settings { Port = 0 };
+    var q = new Playlist(settings);
+    await using var app = Remote.Start(settings, library, q);
+    using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+    async Task<JsonElement> Get(string path) => JsonSerializer.Deserialize<JsonElement>(await client.GetStringAsync(path));
+    async Task Post(string action, object data, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        using var content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/x-www-form-urlencoded");
+        using var response = await client.PostAsync("/api/" + action, content);
+        Check(response.StatusCode == expected, $"{action} expected {expected}, got {response.StatusCode}");
+    }
+
+    Check((await client.GetStringAsync("/")).Contains("html"), "phone landing page");
+    Check((await client.GetStringAsync("/search.js")).Contains("typeahead"), "script alias");
+    Check((await Get("/api/language")).ValueKind == JsonValueKind.Object, "phone localization");
+    Check((await client.GetAsync("/settings.json")).StatusCode == HttpStatusCode.NotFound, "profile outside web root");
+    var songs = await Get("/api/getDataBase.json?sort=title");
+    Check(songs.GetArrayLength() == 4 && !songs.GetRawText().Contains(root), "library hides paths");
+    await Post("search", new { query = "été" });
+    await Post("add", new { ChartId = song.Id, RequestedBy = " " }, HttpStatusCode.BadRequest);
+    await Post("add", new { ChartId = song.Id, RequestedBy = "A" });
+    await Post("add", new { ChartId = song.Id, RequestedBy = "B" });
+    var playlist = await Get("/api/getCurrentPlaylist.json");
+    Check(playlist[0].GetProperty("RequestedBy").GetString() == "A", "request identity");
+    var id = playlist[0].GetProperty("EntryId").GetInt64();
+    await Post("setposition", new { songId = 0, entryId = id, position = 1 });
+    await Post("remove", new { songId = 0, entryId = id }, HttpStatusCode.Conflict);
+    await Post("remove", new { songId = 1, entryId = id });
+    Check(q.Snapshot().Single().Entry.Name == "B", "duplicate removal");
+    await app.StopAsync();
+}
+
+async Task CheckMedia(Song song, Chart chart)
+{
+    Check(Math.Abs(Media.Duration(song) - 3) < .02, "real duration");
+    var level = Loudness.Measure(audio, default);
+    Check(level.Peak > 0 && level.Peak * level.Factor <= 1.00001, "peak-limited gain");
+    var alternate = Path.Combine(root, "off-vocal.ogg");
+    File.Copy(audio, alternate);
+    var mix = await Separator.Generate(song, false, _ => { }, default);
+    var copy = Path.ChangeExtension(main, "off-vocal.txt");
+    Check(mix == alternate && Charts.Read(copy).Song.Audio == mix, "reuse alternate without a model");
+    File.WriteAllText(copy, "user-owned");
+    await Separator.Generate(song, true, _ => { }, default);
+    Check(File.ReadAllText(copy) == "user-owned", "preserve existing chart");
+    Check(Spectrum.Reflect(-1, 5) == 1 && Spectrum.Reflect(5, 5) == 3, "model boundary reflection");
+
+    SDL2.SDL.SDL_SetHint("SDL_AUDIODRIVER", "dummy");
+    Check(SDL2.SDL.SDL_Init(SDL2.SDL.SDL_INIT_AUDIO) == 0, "test audio device");
+    try
+    {
+        using var player = new AudioPlayer(new(), song, chart.Parts[0], 0);
+        await Task.Delay(500);
+        player.Pause(true);
+        var position = player.Position;
+        await Task.Delay(120);
+        Check(position > 0 && position == player.Position, "pause freezes clock");
+        Check(player.CycleMix() == "off-vocal.ogg" && position == player.Position, "switch without clearing clock");
+        player.Seek(1.25);
+        player.Pause(false);
+        await Task.Delay(500);
+        Check(player.Position > 1.25 && player.Error == null, "seek and resume");
+        player.CycleMix();
+        await Task.Delay(500);
+        Check(player.Position > 1.75 && player.Error == null, "switch while playing");
+    }
+    finally { SDL2.SDL.SDL_Quit(); }
+
+    // Only the disposable fixture is tagged.
+    Loudness.Analyze([song], new Settings { WriteTags = true }, default);
+    Check(Loudness.Measure(audio, default).Tagged, "ReplayGain read-back");
+}

@@ -1,5 +1,4 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Karaoke.csproj" />
-  </Folder>
+  <Project Path="src/Karaoke.csproj" />
+  <Project Path="tests/Checks.csproj" />
 </Solution>
