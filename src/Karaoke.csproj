@@ -16,5 +16,6 @@
     <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" />
     <Content Include="../data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Checks" />
+    <PackageReference Include="TagLibSharp" Version="2.3.0" />
   </ItemGroup>
 </Project>

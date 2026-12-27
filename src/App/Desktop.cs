@@ -19,6 +19,7 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
     Task? separation;
     string progress = "";
     Task? scanTask;
+    Task? analysis;
     bool running = true;
     bool loaded;
     bool screenshot;
@@ -33,13 +34,14 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
         scanTask = initial;
         if (openBrowser) Browse();
         Console.CancelKeyPress += Cancel;
-        while (running)
+        while (running && remote?.Lifetime.ApplicationStopping.IsCancellationRequested != true)
         {
             double frame = Now;
             if (!loaded && initial.IsCompleted)
             {
                 initial.GetAwaiter().GetResult();
                 loaded = true;
+                Analyze();
                 Refresh();
                 Listen();
                 if (play != null) Choose(Charts.Read(play).Song);
@@ -106,6 +108,12 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
         catch (Exception e) { Report(e); }
     }
 
+    void Analyze()
+    {
+        if (settings.Normalize && analysis?.IsCompleted != false)
+            analysis = Task.Run(() => Loudness.Analyze(catalog.Songs, settings, closing.Token));
+    }
+
     void Scan()
     {
         if (scanTask?.IsCompleted == false) return;
@@ -117,6 +125,7 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
                 catalog.Scan(settings.Folders, true);
                 pending.Enqueue(() =>
                 {
+                    Analyze();
                     Refresh();
                     Flash($"Loaded {catalog.Songs.Length} songs.");
                 });
@@ -170,6 +179,7 @@ internal sealed partial class Desktop(Settings settings, Catalog catalog, Playli
         if (screen == Screen.Stage) queue.Finish();
         remote?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         separation?.GetAwaiter().GetResult();
+        analysis?.GetAwaiter().GetResult();
         scanTask?.GetAwaiter().GetResult();
         code?.Dispose();
         settings.Save();

@@ -8,6 +8,8 @@ internal static class Separator
 {
     public static async Task<string> Generate(Song song, bool roformer, Action<string> progress, CancellationToken token)
     {
+        if (Path.GetFileNameWithoutExtension(song.Audio).EndsWith("off-vocal", StringComparison.OrdinalIgnoreCase))
+            return song.Audio;
         string destination = Path.ChangeExtension(song.Audio, "off-vocal.ogg");
         var existing = Media.Mixes(song).FirstOrDefault(m => m != song.Audio && File.Exists(m)
             && Math.Abs(Media.Probe(song.Audio).Duration - Media.Probe(m).Duration) <= 2);
@@ -31,7 +33,10 @@ internal static class Separator
             using (var backing = File.Create(temp + ".out"))
                 Separate(new Spectrum(roformer), session, source, backing, progress, token);
 
+            var level = Loudness.Measure(song.Audio, token);
             await Transcode(["-f", "f32le", "-ar", "44100", "-ac", "2", "-i", temp + ".out",
+                "-metadata", $"REPLAYGAIN_TRACK_GAIN={level.Db:F2} dB",
+                "-metadata", $"REPLAYGAIN_TRACK_PEAK={level.Peak:F8}",
                 "-c:a", "libvorbis", "-q:a", "6", encoded], token);
             File.Move(encoded, destination);
             PublishChart(song, destination);
@@ -99,6 +104,12 @@ internal static class Separator
         if (!song.File.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) return;
         var target = Path.ChangeExtension(song.File, "off-vocal.txt");
         if (File.Exists(target)) return;
+        foreach (var path in Directory.EnumerateFiles(Path.GetDirectoryName(song.File)!, "*.txt"))
+        {
+            if (path == song.File) continue;
+            try { if (Charts.Read(path).Song.Audio == audio) return; }
+            catch (Exception) { /* Unrelated text files can share this directory. */ }
+        }
         string text = Charts.ReadText(song.File);
         string relative = Path.GetRelativePath(Path.GetDirectoryName(song.File)!, audio);
         var copy = Regex.Replace(text, @"(?im)^#(TITLE|AUDIO|MP3|ENCODING):[^\r\n]*", m =>
@@ -106,9 +117,9 @@ internal static class Separator
             {
                 "TITLE" => $"#TITLE:{song.Title} (Off-vocal)",
                 "ENCODING" => "#ENCODING:UTF-8",
-                _ => "#AUDIO:" + relative
+                _ => $"#{m.Groups[1].Value}:{relative}"
             });
-        if (!Regex.IsMatch(copy, @"(?im)^#AUDIO:")) copy = $"#AUDIO:{relative}\n" + copy;
+        if (!Regex.IsMatch(copy, @"(?im)^#(AUDIO|MP3):")) copy = $"#AUDIO:{relative}\n" + copy;
         using var output = new StreamWriter(new FileStream(target, FileMode.CreateNew));
         output.Write(copy);
     }

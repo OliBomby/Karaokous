@@ -38,6 +38,7 @@ internal sealed class Settings
     public int Volume { get; set; } = 80;
     public bool Preview { get; set; } = true;
     public bool Normalize { get; set; } = true;
+    public bool WriteTags { get; set; }
     public bool MutedVocals { get; set; }
     public bool Suppress { get; set; }
     public bool Centered { get; set; }

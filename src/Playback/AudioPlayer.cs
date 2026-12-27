@@ -1,5 +1,4 @@
-using System.Diagnostics;
-using System.Runtime.InteropServices;
+using static Karaoke.AudioStream;
 
 namespace Karaoke;
 
@@ -7,9 +6,6 @@ namespace Karaoke;
 // volume change takes at most one short queue of already mixed samples.
 internal sealed class AudioPlayer : IDisposable
 {
-    const int Rate = 48000;
-    const int BytesPerFrame = 2 * sizeof(float);
-    const int FramesPerBlock = 1024;
     readonly uint device;
     readonly Lock clock = new();
     readonly Settings settings;
@@ -21,7 +17,8 @@ internal sealed class AudioPlayer : IDisposable
     CancellationTokenSource? cancel;
     long queued;
     double origin;
-    int mix;
+    volatile string requested;
+    public volatile int GapMs;
     double gain = 1;
 
     public double Duration { get; }
@@ -29,7 +26,7 @@ internal sealed class AudioPlayer : IDisposable
     public volatile bool Guide;
     public volatile string? Error;
     public bool Finished => reader?.IsCompleted == true && SDL_GetQueuedAudioSize(device) == 0;
-    public string Mix => mixes[mix];
+    public string Mix => requested;
 
     public double Position
     {
@@ -40,13 +37,15 @@ internal sealed class AudioPlayer : IDisposable
         }
     }
 
-    public AudioPlayer(Settings settings, Song song, Chart? chart, double start, bool preview = false)
+    public AudioPlayer(Settings settings, Song song, Part? part, double start, bool preview = false)
     {
         this.settings = settings;
         this.song = song;
         this.preview = preview;
         Duration = Media.Duration(song);
-        notes = chart?.Parts[0].Lines.SelectMany(l => l.Notes).ToArray() ?? [];
+        GapMs = settings.Gaps.GetValueOrDefault(song.File);
+        requested = song.Audio;
+        notes = part?.Lines.SelectMany(l => l.Notes).ToArray() ?? [];
         mixes.Add(song.Audio);
         DiscoverMixes();
 
@@ -73,8 +72,7 @@ internal sealed class AudioPlayer : IDisposable
     {
         DiscoverMixes();
         if (mixes.Count == 1) return "No alternate audio found";
-        mix = (mix + 1) % mixes.Count;
-        Seek(Position);
+        requested = mixes[(mixes.IndexOf(requested) + 1) % mixes.Count];
         return Path.GetFileName(Mix);
     }
 
@@ -102,30 +100,19 @@ internal sealed class AudioPlayer : IDisposable
         Pause(Paused);
     }
 
-    Process Decode(string path)
-    {
-        var input = new List<string> { "-ss", Media.Seconds(Math.Max(0, origin)), "-i", path, "-vn" };
-        if (song.End > 0) input.AddRange(["-t", Media.Seconds(Math.Max(.001, song.End - Math.Max(0, origin)))]);
-        if (settings.Normalize) input.AddRange(["-af", "dynaudnorm=f=150:g=7:p=0.93:m=6"]);
-        return Media.Ffmpeg([.. input, "-ar", Rate.ToString(), "-ac", "2", "-f", "f32le", "pipe:1"]);
-    }
-
     void Pump(CancellationToken token)
     {
+        AudioStream? playing = null, pending = null;
+        long frame = 0;
+        int note = 0;
+
+        AudioStream Open(string path) => new(path, Math.Max(0, origin), frame, song.End, settings.Normalize, token);
         try
         {
-            using var track = Decode(Mix);
-            using var voice = mix == 0 && song.Vocals != null && song.Vocals != Mix ? Decode(song.Vocals) : null;
-            using var stop = token.Register(() =>
-            {
-                Media.Stop(track);
-                if (voice != null) Media.Stop(voice);
-            });
-
-            var block = new float[FramesPerBlock * 2];
-            var vocals = new float[block.Length];
-            int silence = (int)Math.Max(0, -origin * Rate);
-            int note = 0;
+            playing = Open(requested);
+            using var vocals = song.Vocals != null && song.Vocals != song.Audio ? Open(song.Vocals) : null;
+            var silence = new float[FramesPerBlock * 2];
+            int lead = (int)Math.Max(0, -origin * Rate);
             while (!token.IsCancellationRequested)
             {
                 if (SDL_GetQueuedAudioSize(device) >= Rate * BytesPerFrame / 8)
@@ -134,44 +121,48 @@ internal sealed class AudioPlayer : IDisposable
                     continue;
                 }
 
-                int count;
-                if (silence > 0)
+                if (lead > 0)
                 {
-                    count = Math.Min(FramesPerBlock, silence);
-                    silence -= count;
+                    int frames = Math.Min(FramesPerBlock, lead);
+                    Queue(silence, frames);
+                    lead -= frames;
+                    continue;
                 }
-                else
+
+                if (pending == null && requested != playing.Path) pending = Open(requested);
+                if (pending?.Ready == true)
                 {
-                    count = Read(track, block);
-                    if (count == 0) break;
-                    int extra = voice == null ? 0 : Read(voice, vocals);
-                    MixBlock(block, vocals, count, extra, ref note);
+                    playing.Dispose();
+                    playing = pending;
+                    pending = null;
                 }
-                Queue(block, count);
-            }
-            if (!token.IsCancellationRequested)
-            {
-                track.WaitForExit();
-                if (track.ExitCode != 0) Error = $"Cannot decode {Path.GetFileName(Mix)}";
-                if (voice != null) Media.Stop(voice);
+
+                int count = playing.ReadAt(frame);
+                if (count == 0) break;
+                int extra = vocals?.ReadAt(frame) ?? 0;
+                if (playing.Path != song.Audio) extra = 0;
+
+                MixBlock(playing.Samples, vocals?.Samples ?? silence, playing.Gain, count, extra, ref note);
+                Queue(playing.Samples, count);
+                frame += count;
             }
         }
         catch (Exception e)
         {
             if (!token.IsCancellationRequested) Error = e.Message;
         }
+        finally
+        {
+            playing?.Dispose();
+            pending?.Dispose();
+        }
     }
 
-    static int Read(Process process, float[] samples)
+    void MixBlock(float[] audio, float[] voice, double level, int count, int extra, ref int index)
     {
-        var bytes = MemoryMarshal.AsBytes(samples.AsSpan());
-        return process.StandardOutput.BaseStream.ReadAtLeast(bytes, bytes.Length, false) / BytesPerFrame;
-    }
-
-    void MixBlock(float[] audio, float[] voice, int count, int extra, ref int index)
-    {
-        double start = origin + queued / (double)(Rate * BytesPerFrame);
-        double target = settings.Volume * (preview ? .004 : .01);
+        double start = origin + queued / (double)(Rate * BytesPerFrame) - GapMs * .001;
+        while (index > 0 && notes[index - 1].End >= start) index--;
+        double target = level * settings.Volume * (preview ? .004 : .01);
         for (int i = 0; i < count; i++)
         {
             double left = audio[2 * i], right = audio[2 * i + 1];

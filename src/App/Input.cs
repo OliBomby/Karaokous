@@ -94,6 +94,7 @@ internal sealed partial class Desktop
         new("Lyric shadow", On(settings.Shadow), _ => settings.Shadow ^= true),
         new("Audio preview", On(settings.Preview), _ => settings.Preview ^= true),
         new("Normalize volume", On(settings.Normalize), _ => settings.Normalize ^= true),
+        new("Write ReplayGain tags to audio files", On(settings.WriteTags), _ => settings.WriteTags ^= true),
         new("Video", On(settings.Video), _ => settings.Video ^= true),
         new("Video bars", new[] { "Black", "Background", "Darkened", "Blurred" }[settings.Bars],
             d => settings.Bars = (settings.Bars + 4 + d) % 4),
@@ -139,6 +140,7 @@ internal sealed partial class Desktop
         {
             settings.Save();
             queue.Reconsider();
+            Analyze();
         }
     }
 }

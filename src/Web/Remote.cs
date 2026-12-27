@@ -55,8 +55,12 @@ internal static class Remote
             if (path.Contains('\\') || path.Contains(':') || path.Split('/').Any(s => s is "" or "." or ".."))
                 return Results.NotFound();
             var file = Assets.Find(settings.Theme, "www/" + path);
-            return file != null && mime.TryGetContentType(file, out var type)
-                ? Results.File(file, type) : Results.NotFound();
+            // The original client asks for some scripts by basename.
+            if (file == null && !path.Contains('/') && path.EndsWith(".js"))
+                file = Assets.Find(settings.Theme, "www/js/" + path);
+            if (file == null) return Results.NotFound();
+            if (path.EndsWith(".map")) return Results.File(file, "application/json");
+            return mime.TryGetContentType(file, out var type) ? Results.File(file, type) : Results.NotFound();
         });
 
         // Older theme clients send JSON with a form content type.

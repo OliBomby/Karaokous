@@ -32,7 +32,7 @@ internal sealed class Stage : IDisposable
             contrast = (double?)System.Xml.Linq.XElement.Load(file).Attribute("data-contrast") ?? 0;
         background = song.Background ?? (chart == null ? "songs_bg_default.svg" :
             Assets.Files(settings.Theme, "backgrounds").OrderBy(_ => Random.Shared.Next()).FirstOrDefault());
-        Audio = new(settings, song, chart, start, chart == null);
+        Audio = new(settings, song, parts.FirstOrDefault(), start, chart == null);
         if (chart != null) lyrics = new(canvas, parts, settings);
         OpenVideo();
     }
@@ -64,6 +64,7 @@ internal sealed class Stage : IDisposable
     public void AdjustGap(int? change)
     {
         settings.Gaps[Song.File] = change == null ? 0 : Math.Clamp(Gap + change.Value, -60000, 60000);
+        Audio.GapMs = Gap;
         settings.Save();
     }
 

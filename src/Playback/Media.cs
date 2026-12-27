@@ -36,12 +36,12 @@ internal static class Media
     public static Process Ffmpeg(params string[] args) =>
         Start("ffmpeg", ["-nostdin", "-v", "error", "-threads", "2", "-filter_threads", "2", .. args]);
 
-    static Process Start(string name, string[] args)
+    internal static Process Start(string name, string[] args, bool errors = false)
     {
         var local = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? name + ".exe" : name);
         var info = new ProcessStartInfo(File.Exists(local) ? local : name)
         {
-            UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = errors, CreateNoWindow = true
         };
         foreach (var arg in args) info.ArgumentList.Add(arg);
         return Process.Start(info) ?? throw new IOException($"Could not launch {name}");
