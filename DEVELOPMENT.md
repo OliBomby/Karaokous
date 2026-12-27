@@ -11,10 +11,11 @@ The [build instructions](README.md#build-from-source) cover the SDK, native work
 | A home menu item or hint | [HomeMenu](src/App/HomeMenu.cs) | `CheckHomeMenu` and the menu screenshots |
 | Settings navigation and layout | [ConfigurationMenu](src/App/ConfigurationMenu.cs), [AudioDevices](src/App/AudioDevices.cs) and [FolderPicker](src/App/FolderPicker.cs) | [Menu frames](tests/MenuFrames.cs) and [desktop test](tests/desktop.py) |
 | A setting or its default | [Desktop.Configuration](src/App/Desktop.Configuration.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
-| Search, sort or filters | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` |
+| Search, sort, filters or autoplay eligibility | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` and the [library benchmark](README.md#library-benchmark) |
 | A playback shortcut | [Desktop.StageControls](src/App/Desktop.StageControls.cs) | [Desktop test](tests/desktop.py) |
 | The order guests sing in | [Playlist](src/Library/Playlist.cs) | `CheckQueue` and `CheckWeb` |
 | The phone API | [Remote](src/Web/Remote.cs) | `CheckWeb` and [phone test](tests/phone.mjs) |
+| Cyrillic lookalikes in Latin words | [LyricText](src/Graphics/LyricText.cs) | `CheckLyricText` and `CheckGraphics` |
 | How a line breaks | [Wrap](src/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
 | How a syllable lights up | [Lyrics](src/Graphics/Lyrics.cs) | `asian`, `western` and `onset` captures |
 | Glyph outlines and spacing | [TextPainter](src/Graphics/TextPainter.cs) and [Style](src/Graphics/Style.cs) | `CheckGraphics`, CJK and RTL captures |
