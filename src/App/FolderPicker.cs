@@ -1,17 +1,48 @@
 namespace Karaokous;
 
-internal sealed class FolderPicker(Settings settings)
+internal sealed class FolderPicker(Settings settings, string initialFolder, Func<string[]>? listDrives)
 {
     const int Hidden = 0;
     const int Toggle = 1;
     const int Parent = 2;
     const int FirstChild = 3;
 
-    string directory = Storage.UserProfile;
+    string directory = initialFolder;
     string[] children = [];
+    string[]? drives;
     int selected;
 
-    public void Open() => Visit(directory);
+    public FolderPicker(Settings settings) : this(settings, Storage.UserProfile,
+        OperatingSystem.IsWindows() ? Directory.GetLogicalDrives : null)
+    { }
+
+    bool AtDriveRoot => listDrives != null && Path.GetDirectoryName(directory) == null;
+
+    public void Open()
+    {
+        // A removable drive may have disappeared since the last visit.
+        if (listDrives != null && (drives != null || !Directory.Exists(directory)))
+            ShowDrives(listDrives());
+        else
+            Visit(directory);
+    }
+
+    void GoUp()
+    {
+        if (drives != null) return;
+
+        if (Directory.GetParent(directory) is { } parent) Visit(parent.FullName);
+        else if (listDrives != null) ShowDrives(listDrives());
+    }
+
+    void ShowDrives(string[] roots)
+    {
+        // List drive letters without opening every network share or removable disk.
+        if (roots.Length == 0) return;
+        drives = roots;
+        selected = Math.Max(0, Array.FindIndex(roots, root =>
+            root.Equals(directory, StringComparison.OrdinalIgnoreCase)));
+    }
 
     void Visit(string path)
     {
@@ -24,26 +55,27 @@ internal sealed class FolderPicker(Settings settings)
         // Keep the old selection if the target disappeared while browsing.
         children = Directory.EnumerateDirectories(path, "*", options).OrderBy(Path.GetFileName).ToArray();
         directory = path;
+        drives = null;
         selected = Hidden;
     }
 
     public int Selected => selected;
-    public int Count => FirstChild + children.Length;
+    public int Count => drives?.Length ?? FirstChild + children.Length;
 
-    public string Label(int index) => index switch
+    public string Label(int index) => drives != null ? drives[index] : index switch
     {
         Hidden => settings.ShowHiddenFolders ? "Hide hidden folders" : "Show hidden folders",
         Toggle => settings.Folders.Contains(directory) ? "Remove this folder" : "Add this folder",
-        Parent => "..",
+        Parent => AtDriveRoot ? ".. (Drives)" : "..",
         _ => children[index - FirstChild]
     };
 
-    public string Hint => selected switch
+    public string Hint => drives != null ? "Open drive" : selected switch
     {
         Hidden => Label(Hidden),
         Toggle => settings.Folders.Contains(directory)
             ? "Remove current folder from song folders" : "Add current folder to song folders",
-        Parent => "Go to parent folder",
+        Parent => AtDriveRoot ? "Show drives" : "Go to parent folder",
         _ => "Open folder"
     };
 
@@ -55,8 +87,8 @@ internal sealed class FolderPicker(Settings settings)
         {
             case Key.Up: Move(-1); break;
             case Key.Down: Move(1); break;
-            case Key.Home: selected = Hidden; break;
-            case Key.Back: Activate(Parent); break;
+            case Key.Home: selected = 0; break;
+            case Key.Back: GoUp(); break;
             case Key.Enter: Activate(selected); break;
         }
     }
@@ -64,6 +96,12 @@ internal sealed class FolderPicker(Settings settings)
     public void Activate(int index)
     {
         selected = index;
+        if (drives != null)
+        {
+            Visit(drives[index]);
+            return;
+        }
+
         switch (index)
         {
             case Hidden:
@@ -71,7 +109,7 @@ internal sealed class FolderPicker(Settings settings)
                 Open();
                 break;
             case Toggle: ToggleFolder(); break;
-            case Parent: Visit(Directory.GetParent(directory)?.FullName ?? directory); break;
+            case Parent: GoUp(); break;
             default: Visit(children[index - FirstChild]); break;
         }
     }

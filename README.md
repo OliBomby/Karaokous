@@ -110,7 +110,7 @@ Use **↑ / ↓** to choose an option and **← / →** to change it. **Ctrl+S**
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
 - **Audio** controls song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.
-- **Paths** adds or removes song folders. **Backspace** goes up one level.
+- **Paths** adds or removes song folders. **Backspace** goes up one level. On Windows, press **Backspace** at the root of a drive or select **.. (Drives)** to switch drives.
 
 Karaokous keeps its settings, favorites, queue and screenshots in its own profile folder. Take a screenshot to see the full path briefly on screen. To install a custom theme, put its files in `themes/MyTheme` inside that folder, then select **MyTheme** under **Configure → Game → Theme**.
 

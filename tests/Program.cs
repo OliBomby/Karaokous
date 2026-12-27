@@ -37,6 +37,7 @@ try
     Check(new Settings().Port == 8000, "The guest server defaults to port 8000");
     CheckGuestAddress();
     CheckHomeMenu();
+    CheckFolderPicker();
     CheckLyricText();
     CheckGraphics();
     CheckAudioMixer();
@@ -167,6 +168,46 @@ void CheckHomeMenu()
 
     home.HandleKey(Key.Escape);
     Check(action == "quit", "Escape exits from any home item");
+}
+
+void CheckFolderPicker()
+{
+    // Use real folders as extra drives so the same test runs on a one-drive machine.
+    string systemRoot = Path.GetPathRoot(temp.FullName)!;
+    var second = temp.CreateSubdirectory("Second drive");
+    string music = second.CreateSubdirectory("My songs").FullName;
+    var settings = new Settings();
+    string[] drives = [systemRoot, second.FullName];
+    var picker = new FolderPicker(settings, systemRoot, () => drives);
+    picker.Open();
+
+    Check(picker.Label(2) == ".. (Drives)", "the root offers a drive list");
+    picker.Activate(2);
+    Check(picker.Count == 2 && picker.Label(0) == systemRoot && picker.Label(1) == second.FullName,
+        "clicking the parent at the root shows only drives");
+    picker.HandleKey(Key.Back);
+    picker.HandleKey(Key.Down);
+    picker.HandleKey(Key.Enter);
+    Check(picker.Label(3) == music, "open a second drive with the keyboard");
+
+    picker.Activate(3);
+    picker.Activate(1);
+    Check(settings.Folders.SequenceEqual([music]), "add a song folder on the other drive");
+    picker.HandleKey(Key.Back);
+    Check(picker.Label(3) == music, "Backspace inside a folder still goes to its parent");
+
+    picker = new FolderPicker(settings, systemRoot, () => drives);
+    picker.Open();
+    picker.HandleKey(Key.Back);
+    Check(picker.Count == 2 && picker.Hint == "Open drive", "Backspace at the root shows drives");
+    picker.Activate(1);
+    Check(picker.Label(3) == music && settings.Folders.SequenceEqual([music]),
+        "clicking a drive opens it without changing song folders");
+
+    second.Delete(true);
+    drives = [systemRoot];
+    picker.Open();
+    Check(picker.Count == 1 && picker.Label(0) == systemRoot, "recover when a drive is unplugged");
 }
 
 void CheckBrowser(Catalog catalog, Song song)
