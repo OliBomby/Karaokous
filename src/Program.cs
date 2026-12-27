@@ -62,7 +62,7 @@ internal sealed class Program(string[] args)
         catalog.Scan(settings.Folders);
         queue.Restore(catalog.Songs);
         var server = Remote.Start(settings, catalog, queue);
-        Console.WriteLine($"Requests: {server.Urls.Single()}");
+        Console.WriteLine($"Requests: {GuestAddress.For(settings).Url}");
 
         try { server.WaitForShutdownAsync().GetAwaiter().GetResult(); }
         finally { server.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
@@ -94,8 +94,6 @@ internal sealed class Program(string[] args)
     {
         if (play != null && folders.Count == 0) folders.Add(Path.GetDirectoryName(play)!);
         if (folders.Count > 0) settings.Folders = folders.Distinct().ToArray();
-        if (settings.Folders.Length == 0)
-            settings.Folders = [Path.Combine(Storage.UserProfile, "Songs")];
 
         if (settings.Port is < 0 or > 65535) throw new ArgumentException("Invalid web port");
         if (!Assets.Themes().Contains(settings.Theme)) throw new ArgumentException($"Unknown theme {settings.Theme}");

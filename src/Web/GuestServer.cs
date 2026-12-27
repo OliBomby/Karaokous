@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
 namespace Karaokous;
@@ -13,6 +14,42 @@ internal sealed class GuestAddress
     public string Text { get; }
     public string Url { get; }
     public bool CanScan { get; }
+
+    public static GuestAddress For(Settings settings)
+    {
+        var host = settings.Lan ? NetworkAddress() : IPAddress.Loopback;
+        return new GuestAddress($"{host}:{settings.Port}", settings.Url);
+    }
+
+    static IPAddress NetworkAddress()
+    {
+        // Like Performous, ask the OS which local address it would use
+        // for the default route. A UDP connect alone sends no packets.
+        try
+        {
+            using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            route.Connect(new IPAddress([1, 1, 1, 1]), 80);
+            if (route.LocalEndPoint is IPEndPoint endpoint && IsLanAddress(endpoint.Address))
+                return endpoint.Address;
+        }
+        catch (SocketException) { }
+
+        // A venue can have a working LAN with no route to the internet.
+        // Prefer an active Wi-Fi or Ethernet adapter over a virtual one.
+        return NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .OrderByDescending(n => n.NetworkInterfaceType is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ethernet)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address)
+            .FirstOrDefault(IsLanAddress)
+            ?? IPAddress.Loopback;
+    }
+
+    // A disconnected Windows adapter can retain a self-assigned 169.254
+    // address. Phones on the Wi-Fi network cannot use that address.
+    internal static bool IsLanAddress(IPAddress ip) =>
+        ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip)
+        && !ip.Equals(IPAddress.Any) && ip.GetAddressBytes() is not [169, 254, ..];
 
     public GuestAddress(string endpoint, string configuredUrl)
     {
@@ -54,8 +91,7 @@ internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist q
         try
         {
             remote = Listen();
-            string endpoint = $"{HostAddress()}:{settings.Port}";
-            Address = new GuestAddress(endpoint, settings.Url);
+            Address = GuestAddress.For(settings);
             Console.WriteLine($"Requests: {Address.Url}");
         }
         catch (Exception error) { notifications.Report(error); }
@@ -69,14 +105,6 @@ internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist q
             settings.Port++;
             return Remote.Start(settings, catalog, queue);
         }
-    }
-
-    IPAddress HostAddress()
-    {
-        if (!settings.Lan) return IPAddress.Loopback;
-        return Dns.GetHostAddresses(Dns.GetHostName())
-            .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
-            ?? IPAddress.Loopback;
     }
 
     void Stop()

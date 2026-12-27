@@ -5,9 +5,10 @@ namespace Karaokous;
 internal union SettingsPage(ConfigurationMenu, AudioDevices, FolderPicker);
 
 internal sealed class SettingsScreen(Settings settings, Display display, Playlist queue,
-    GuestServer guests, BackgroundJobs jobs)
+    GuestServer guests, BackgroundJobs jobs, Notifications notifications)
 {
     SettingsPage? page;
+    string[] scannedFolders = [];
     readonly AudioDevices devices = new();
     readonly FolderPicker folders = new(settings);
     ConfigurationMenu? menu;
@@ -41,12 +42,16 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
 
         bool rescan = Current is FolderPicker;
         page = Menu;
-        if (rescan)
-        {
-            settings.Save();
-            jobs.Scan();
-        }
+        if (rescan) SaveFolders(announceScan: true);
         return true;
+    }
+
+    void SaveFolders(bool announceScan)
+    {
+        settings.Save();
+        if (settings.Folders.SequenceEqual(scannedFolders)) return;
+        scannedFolders = settings.Folders;
+        jobs.Scan(announceScan);
     }
 
     public void Move(int direction)
@@ -68,21 +73,26 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
 
     public void HandleKey(Key key, bool ctrl)
     {
-        bool save = ctrl && key == Key.S;
+        if (ctrl && key == Key.S)
+        {
+            switch (Current)
+            {
+                case AudioDevices: UseDevice(devices.Selected); break;
+                case FolderPicker: SaveFolders(announceScan: false); break;
+                case ConfigurationMenu: SaveOptions(); break;
+            }
+            notifications.Flash("Settings saved");
+            return;
+        }
+
         switch (Current)
         {
             case AudioDevices:
-                if (key == Key.Enter || save) UseDevice(devices.Selected);
+                if (key == Key.Enter) UseDevice(devices.Selected);
                 else devices.HandleKey(key, ctrl);
                 break;
-            case FolderPicker:
-                if (save) settings.Save();
-                else folders.HandleKey(key);
-                break;
-            case ConfigurationMenu:
-                if (save) SaveOptions();
-                else Menu.HandleKey(key, ctrl);
-                break;
+            case FolderPicker: folders.HandleKey(key); break;
+            case ConfigurationMenu: Menu.HandleKey(key, ctrl); break;
         }
     }
 
@@ -161,6 +171,16 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
         Toggle("Audio preview", "Play a preview of the selected song while browsing.",
             s => s.Preview, value => settings.Preview = value),
 
+        new("Menu volume", "Adjust menu music, song previews and jukebox playback.",
+            () => $"{settings.MenuVolume}%",
+            step => settings.ChangeVolume(music: false, step),
+            () => settings.MenuVolume = Defaults.MenuVolume),
+
+        new("Music volume", "Adjust the volume while singing.",
+            () => $"{settings.Volume}%",
+            step => settings.ChangeVolume(music: true, step),
+            () => settings.Volume = Defaults.Volume),
+
         Toggle("Off-vocal generation model", "Choose the model used to remove vocals when generating a new mix.",
             s => s.Roformer, value => settings.Roformer = value, "BS-RoFormer", "MDX-Net HQ 3"),
 
@@ -179,6 +199,7 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
 
     void OpenFolders()
     {
+        scannedFolders = settings.Folders;
         folders.Open();
         page = folders;
     }

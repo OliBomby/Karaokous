@@ -96,7 +96,7 @@ void Check(bool ok, string description)
 void CheckAudioMixer()
 {
     // Mix short stereo buffers without a decoder, an SDL device or a clock.
-    var settings = new Settings { Volume = 100, Suppress = true };
+    var settings = JsonSerializer.Deserialize<Settings>("""{"Volume":100,"Suppress":true}""")!;
     var mixer = new AudioMixer(settings, null);
     float[] samples = [1, 1, 1, 0];
     mixer.Mix(samples, [.5f, .5f], level: 1, start: 0, guide: false);
@@ -115,6 +115,12 @@ void CheckAudioMixer()
     Check(samples[0] > 0 && samples[0] == samples[1], "the guide follows a backward seek");
 
     settings.Suppress = true;
+    Check(settings.MenuVolume == 40, "legacy settings preserve the preview level");
+    settings.ChangeVolume(music: true, -2);
+    Check(settings.Volume == 90 && settings.MenuVolume == 40, "music volume leaves the menu level alone");
+    var muted = JsonSerializer.Deserialize<Settings>("""{"Volume":0}""")!;
+    Check(muted.MenuVolume == 0 && muted.ChangeVolume(music: false, -1) == 0, "legacy mute and lower limit");
+    Check(muted.ChangeVolume(music: true, 21) == 100 && muted.MenuVolume == 0, "upper limit and separate levels");
     var menu = new AudioMixer(settings, null, AudioMode.Menu);
     samples = Enumerable.Repeat(1f, AudioStream.Rate + 2).ToArray();
     menu.Mix(samples, [], 1, 0, false);
@@ -146,6 +152,10 @@ void CheckLyricText()
 void CheckGuestAddress()
 {
     const string local = "127.0.0.1:8000";
+    var adapters = new[] { "127.0.0.1", "169.254.12.3", "::1", "192.168.1.23" }.Select(IPAddress.Parse);
+    Check(adapters.First(GuestAddress.IsLanAddress).ToString() == "192.168.1.23",
+        "ignore a disconnected adapter before the Wi-Fi address");
+    Check(GuestAddress.For(new Settings()).Text == local, "local-only server stays on loopback");
     var lan = new GuestAddress("192.0.2.1:8001", "");
     Check(lan.CanScan && lan.Text == "192.0.2.1:8001" && lan.Url == "http://192.0.2.1:8001",
         "show the actual port and encode a complete address");
@@ -184,7 +194,8 @@ void CheckFolderPicker()
     string systemRoot = Path.GetPathRoot(temp.FullName)!;
     var second = temp.CreateSubdirectory("Second drive");
     string music = second.CreateSubdirectory("My songs").FullName;
-    var settings = new Settings();
+    var settings = JsonSerializer.Deserialize<Settings>("""{"Folders":[]}""")!;
+    Check(settings.Folders.Length == 0 && new Settings().Folders.Length == 1, "an empty saved folder list stays empty");
     string[] drives = [systemRoot, second.FullName];
     var picker = new FolderPicker(settings, systemRoot, () => drives);
     picker.Open();
@@ -303,6 +314,25 @@ void CheckGraphics()
         }
         Check(RenderWord("o").SequenceEqual(RenderWord("\u043e")), "mixed-script lyric pixels");
 
+        // A short syllable should keep moving when a frame changes its
+        // width by much less than one physical pixel.
+        var glyph = canvas.Text.Raster("a", canvas.Text.StyleFor("sing_lyricscurrent"), true);
+        canvas.Resize(200, 120);
+        var frames = new HashSet<string>();
+        using (var buffer = new SkiaSharp.SKBitmap(200, 120))
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                canvas.Begin();
+                canvas.Text.Draw(glyph, 683, 410, 4 + .01 * i);
+                canvas.Frame.CopyTo(buffer.GetPixels(), buffer.RowBytes);
+                frames.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(buffer.GetPixelSpan())));
+                canvas.End();
+            }
+        }
+        Check(frames.Count == 12, "fractional lyric growth produces distinct frames");
+        canvas.Resize(Canvas.Width, 768);
+
         // A counter (the hole in a letter) must reveal the background.
         canvas.Begin();
         SDL_SetRenderDrawColor(canvas.Renderer, 21, 64, 106, 255);
@@ -368,6 +398,17 @@ void CheckTempoChanges()
         """, new()).Parts;
     Check(duet[0].Lines[0].Start == 1.5 && duet[0].Lines[0].End == 3 && duet[1].Lines[0].Start == 1,
         "an inline change can split a note and each singer restarts at the header tempo");
+
+    var shared = UltraStar.Read("""
+        #BPM:120
+        B 4 60
+        P1
+        : 8 4 3 First
+        P2
+        : 8 4 4 Second
+        E
+        """, new()).Parts;
+    Check(shared.All(part => part.Lines[0].Start == 1.5), "both singers see changes before the first P marker");
 
     var relative = UltraStar.Read("""
         #BPM:120

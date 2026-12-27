@@ -15,7 +15,8 @@ internal sealed class AudioMixer(Settings settings, Part? part, AudioMode mode =
         // A seek or gap change can move the guide back to a previous note.
         while (noteIndex > 0 && notes[noteIndex - 1].End >= start) noteIndex--;
 
-        double targetGain = level * settings.Volume * (mode == AudioMode.Performance ? .01 : .004);
+        int volume = mode == AudioMode.Performance ? settings.Volume : settings.MenuVolume;
+        double targetGain = level * volume * .01;
         for (int i = 0; i < audio.Length / 2; i++)
         {
             int sample = i * 2;

@@ -1,16 +1,25 @@
+using System.Text.Json.Serialization;
+
 namespace Karaokous;
 
 // These numbers are part of settings.json. Keep existing values stable.
 internal enum VideoBars { Black = 0, Background = 1, Darkened = 2, Blurred = 3 }
 
-internal sealed class Settings
+internal sealed class Settings : IJsonOnDeserialized
 {
     public string Theme { get; set; } = "default";
-    public string[] Folders { get; set; } = [];
+    public string[] Folders { get; set; } = [Path.Combine(Storage.UserProfile, "Songs")];
     public bool ShowHiddenFolders { get; set; }
 
     public string Output { get; set; } = "";
-    public int Volume { get; set; } = 80;
+    public int Volume { get; set => field = Math.Clamp(value, 0, 100); } = 80;
+    int? menuVolume;
+    public int MenuVolume
+    {
+        get => menuVolume ?? 32;
+        set => menuVolume = Math.Clamp(value, 0, 100);
+    }
+
     public bool Preview { get; set; } = true;
     public bool Normalize { get; set; } = true;
     public bool WriteTags { get; set; }
@@ -30,7 +39,7 @@ internal sealed class Settings
     public int Bars { get; set; } = (int)VideoBars.Blurred;
 
     public bool Roformer { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore] public bool RequireGpu { get; set; }
+    [JsonIgnore] public bool RequireGpu { get; set; }
 
     // Only the desktop retries on the next port when the default is busy.
     public const int DefaultPort = 8000;
@@ -46,6 +55,18 @@ internal sealed class Settings
     public Dictionary<string, int> Plays { get; set; } = [];
     public HashSet<string> Broken { get; set; } = [];
     public HashSet<string> Favorites { get; set; } = [];
+
+    // Profiles created before the two volume controls played previews
+    // at 40% of music volume. Preserve that level once, including mute.
+    void IJsonOnDeserialized.OnDeserialized() =>
+        menuVolume ??= (int)Math.Round(Volume * .4);
+
+    public int ChangeVolume(bool music, int steps)
+    {
+        if (music) Volume += 5 * steps;
+        else MenuVolume += 5 * steps;
+        return music ? Volume : MenuVolume;
+    }
 
     public void MarkBroken(Song song, bool broken)
     {

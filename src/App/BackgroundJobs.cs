@@ -40,6 +40,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
     public void Update()
     {
         while (pending.TryDequeue(out var action)) action();
+        if (pendingScan is { } announce && scanTask.IsCompleted) Scan(announce);
     }
 
     public void Analyze()
@@ -48,10 +49,18 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
             analysis = Task.Run(() => Loudness.Analyze(catalog.Songs, settings, closing.Token));
     }
 
-    public void Scan()
+    bool? pendingScan;
+
+    public void Scan(bool announce = true)
     {
-        if (!scanTask.IsCompleted) return;
-        notifications.Flash("Scanning songs…");
+        // Saving Paths during an earlier scan must still apply the latest folders.
+        if (!scanTask.IsCompleted)
+        {
+            pendingScan = announce;
+            return;
+        }
+        pendingScan = null;
+        if (announce) notifications.Flash("Scanning songs…");
         scanTask = Task.Run(() =>
         {
             try
@@ -61,7 +70,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
                 {
                     Analyze();
                     LibraryChanged?.Invoke();
-                    notifications.Flash($"Loaded {catalog.Songs.Length} songs.");
+                    if (announce) notifications.Flash($"Loaded {catalog.Songs.Length} songs.");
                 });
             }
             catch (Exception error)

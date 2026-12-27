@@ -120,9 +120,9 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
             screens.TogglePause();
         else if (ctrl && (key is Key.Up or Key.Down) && !screens.InQueue)
         {
-            int change = key == Key.Up ? 5 : -5;
-            settings.Volume = Math.Clamp(settings.Volume + change, 0, 100);
-            notifications.Flash($"Volume {settings.Volume}%");
+            bool music = Current is PerformanceScreen or VocalMenu;
+            int volume = settings.ChangeVolume(music, key == Key.Up ? 1 : -1);
+            notifications.Flash($"{(music ? "Music" : "Menu")} volume {volume}%");
         }
         else screens.HandleKey(key, ctrl, shift, height);
     }
