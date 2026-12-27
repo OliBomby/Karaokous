@@ -63,7 +63,6 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
         CanAutoStart = false;
     }
 
-
     string Hint => cursor == 0 ? "Start performing"
         : cursor == Quit ? "Exit to song browser"
         : Duet ? "Change vocal track" : "Sing this part";

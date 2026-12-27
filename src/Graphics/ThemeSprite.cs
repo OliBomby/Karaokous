@@ -45,6 +45,7 @@ internal sealed class ThemeSprite : IDisposable
             return cached;
 
         cached?.Dispose();
+        cached = null;
         opacity = alpha;
         using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         Resize(source, bitmap);
@@ -80,6 +81,9 @@ internal sealed class ThemeSprite : IDisposable
         }
     }
 
+    // The original blend uses floor(source * a / 256) plus floor(destination
+    // * (255 - a) / 256). Skia uses 256 - a for that second term. Adding one
+    // to partial alpha preserves both terms without a shader on every frame.
     static void Premultiply(Span<byte> pixels, byte opacity)
     {
         int divisor = opacity == 255 ? 256 : 255;
@@ -87,7 +91,7 @@ internal sealed class ThemeSprite : IDisposable
         {
             int alpha = pixels[i + 3] * opacity / 255;
             if (alpha == 255) continue;
-            pixels[i + 3] = (byte)(alpha == 0 || opacity < 255 ? alpha : alpha + 1);
+            pixels[i + 3] = (byte)(opacity == 255 && alpha > 0 ? alpha + 1 : alpha);
             for (int j = i; j < i + 3; j++) pixels[j] = (byte)(pixels[j] * alpha / divisor);
         }
     }

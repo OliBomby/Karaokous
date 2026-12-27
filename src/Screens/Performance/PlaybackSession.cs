@@ -24,9 +24,9 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     public StageScene? ReadyScene() =>
         prepared == null ? null : display.Canvas.CreateScene(prepared.DrawReady);
 
-    public StageScene PerformanceScene(bool showLyrics)
+    public StageScene? PerformanceScene(bool showLyrics)
     {
-        var current = Live;
+        if (stage is not { } current) return null;
         return display.Canvas.CreateScene(() => current.Draw(showLyrics));
     }
 

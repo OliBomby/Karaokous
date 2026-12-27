@@ -55,13 +55,14 @@ internal sealed class StageView : IDisposable
         if (playing && (!preview || video != null)) canvas.RequestAnimationFrame();
 
         var still = canvas.Image(background);
-        canvas.Background(still);
-        if (video != null)
+        var mode = (VideoBars)settings.Bars;
+        video?.Update(canvas, time + song.VideoGap, mode == VideoBars.Blurred);
+        if (video?.Frame is { } frame)
         {
-            var mode = (VideoBars)settings.Bars;
-            video.Update(canvas, time + song.VideoGap, mode == VideoBars.Blurred);
-            if (video.Frame != null) DrawVideo(video.Frame, video.Backdrop, mode);
+            DrawBars(still, video.Backdrop, video.Aspect, mode);
+            canvas.Video(frame, video.Aspect, crop: false);
         }
+        else canvas.Background(still);
 
         if (!preview) DrawBorders(still?.Aspect ?? Canvas.Width / canvas.Height);
     }
@@ -126,14 +127,19 @@ internal sealed class StageView : IDisposable
         canvas.DrawProgress(fill, bounds, alpha, blend, (float)(endCap * pixels));
     }
 
-    void DrawVideo(Texture frame, Texture? backdrop, VideoBars mode)
+    void DrawBars(ThemeSprite? still, SKImage? backdrop, double aspect, VideoBars mode)
     {
-        if (mode == VideoBars.Black) canvas.Dim(255);
-        else if (mode == VideoBars.Blurred && backdrop != null) canvas.Background(backdrop);
-        else if (mode is VideoBars.Darkened or VideoBars.Blurred)
-            canvas.Dim(135);
+        // The canvas is already black. Skip the still if an opaque backdrop
+        // will completely cover it.
+        if (mode == VideoBars.Black) return;
+        if (mode == VideoBars.Blurred && backdrop != null)
+        {
+            canvas.Video(backdrop, aspect, crop: true);
+            return;
+        }
 
-        canvas.Background(frame, crop: false);
+        canvas.Background(still);
+        if (mode is VideoBars.Darkened or VideoBars.Blurred) canvas.Dim(135);
     }
 
     public void Dispose()

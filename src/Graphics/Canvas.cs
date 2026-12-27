@@ -9,9 +9,10 @@ internal sealed class Canvas : IDisposable
     readonly Dictionary<string, ThemeSprite?> images = [];
     readonly Queue<string> imageOrder = [];
 
-    readonly SKPaint fadingShadow = ThemeBlend.FadingShadow();
+    SKPaint? fadingShadow;
     readonly SKPaint paint = new();
     SKCanvas target = null!;
+    StageScene? scene;
 
     public int PixelWidth { get; private set; }
     public int PixelHeight { get; private set; }
@@ -26,8 +27,6 @@ internal sealed class Canvas : IDisposable
         Theme = settings.Theme;
         Text = new(this);
     }
-
-    StageScene? scene;
 
     public StageScene CreateScene(Action draw)
     {
@@ -87,7 +86,19 @@ internal sealed class Canvas : IDisposable
         int width = Pixel(w), height = Pixel(h);
         if (image == null || opacity <= 0 || width <= 0 || height <= 0) return;
         byte alpha = (byte)(255 * Math.Min(opacity, 1));
-        target.DrawImage(image.AtSize(width, height, alpha), Pixel(x), Pixel(y), SKSamplingOptions.Default, alpha == 255 ? null : fadingShadow);
+        // A panoramic image may extend far beyond the viewport. In that
+        // case let Skia clip the original instead of caching an enormous crop.
+        if (width > 2 * PixelWidth || height > 2 * PixelHeight)
+        {
+            var original = image.AtSize(image.Width, image.Height, alpha);
+            var bounds = SKRect.Create(Pixel(x), Pixel(y), width, height);
+            target.DrawImage(original, bounds, new SKSamplingOptions(SKFilterMode.Linear));
+            return;
+        }
+
+        var sprite = image.AtSize(width, height, alpha);
+        var blend = alpha == 255 ? null : fadingShadow ??= ThemeBlend.FadingShadow();
+        target.DrawImage(sprite, Pixel(x), Pixel(y), SKSamplingOptions.Default, blend);
     }
 
     public void Draw(SKImage image, SKRect bounds, double alpha, SKBlendMode blend = SKBlendMode.SrcOver)
@@ -106,20 +117,26 @@ internal sealed class Canvas : IDisposable
         target.Restore();
     }
 
-    public void Background(ThemeSprite? image, bool crop = true, double opacity = 1)
+    public void Background(ThemeSprite? image)
     {
         if (image == null) return;
-        double width = crop ? Math.Max(Width, Height * image.Aspect) : Math.Min(Width, Height * image.Aspect);
-        double height = width / image.Aspect;
-        Draw(image, (Width - width) / 2, (Height - height) / 2, width, height, opacity);
+        var (x, y, w, h) = Fit(image.Aspect, crop: true);
+        Draw(image, x, y, w, h);
     }
 
-    public void Background(Texture image, bool crop = true)
+    public void Video(SKImage image, double aspect, bool crop)
     {
-        double width = crop ? Math.Max(Width, Height * image.Aspect) : Math.Min(Width, Height * image.Aspect);
-        double height = width / image.Aspect;
-        var bounds = SKRect.Create(Pixel((Width - width) / 2), Pixel((Height - height) / 2), Pixel(width), Pixel(height));
-        target.DrawImage(image.Image, bounds, new SKSamplingOptions(SKFilterMode.Linear));
+        // The blurred thumbnail has the same display aspect as the movie.
+        var (x, y, w, h) = Fit(aspect, crop);
+        var bounds = SKRect.Create(Pixel(x), Pixel(y), Pixel(w), Pixel(h));
+        target.DrawImage(image, bounds, new SKSamplingOptions(SKFilterMode.Linear));
+    }
+
+    (double X, double Y, double Width, double Height) Fit(double aspect, bool crop)
+    {
+        double width = crop ? Math.Max(Width, Height * aspect) : Math.Min(Width, Height * aspect);
+        double height = width / aspect;
+        return ((Width - width) / 2, (Height - height) / 2, width, height);
     }
 
     public ThemeSprite? Image(string? name)
@@ -154,7 +171,7 @@ internal sealed class Canvas : IDisposable
     {
         ClearImages();
         Text.Dispose();
-        fadingShadow.Dispose();
+        fadingShadow?.Dispose();
         paint.Dispose();
     }
 }

@@ -304,11 +304,11 @@ void CheckVideoBlur(Canvas canvas, TestSurface surface)
 
     SkiaSharp.SKColor Corner(double aspect)
     {
-        using var blur = new VideoBlur(aspect);
+        using var blur = new VideoBlur();
         blur.Update(frame, 128, 72);
         surface.Resize(320, 180);
         surface.Begin();
-        canvas.Background(blur.Image);
+        canvas.Video(blur.Image!, aspect, crop: true);
         canvas.End();
         return surface.Bitmap.GetPixel(0, 0);
     }
@@ -317,7 +317,26 @@ void CheckVideoBlur(Canvas canvas, TestSurface surface)
     Check(Corner(3.2) is { Red: > 20, Blue: < 8 }, "letterbox blur crops horizontally");
 }
 
-// This uses the windowless renderer, even on a desktop with no display.
+void CheckStageScene(Canvas canvas)
+{
+    using var pixels = new SkiaSharp.SKBitmap(320, 180);
+    using var target = new SkiaSharp.SKCanvas(pixels);
+    int paints = 0;
+    var active = canvas.CreateScene(() =>
+    {
+        paints++;
+        canvas.RequestAnimationFrame();
+    });
+
+    Check(active.Paint(target, 320, 180), "a playing scene schedules another frame");
+    var paused = canvas.CreateScene(() => paints++);
+    Check(!active.Paint(target, 320, 180) && paints == 1, "ignore a queued paint of the old scene");
+    Check(!paused.Paint(target, 320, 180) && paints == 2, "draw a still scene once");
+    canvas.ClearImages();
+    Check(!paused.Paint(target, 320, 180) && paints == 2, "close the scene before clearing its resources");
+}
+
+// Use an offscreen Skia canvas even on a desktop with no display.
 void CheckGraphics()
 {
     SDL_SetMainReady();
@@ -363,15 +382,13 @@ void CheckGraphics()
         var glyph = canvas.Text.Raster("a", canvas.Text.StyleFor("sing_lyricscurrent"), true);
         surface.Resize(200, 120);
         var frames = new HashSet<string>();
+        for (int i = 0; i < 12; i++)
         {
-            var buffer = surface.Bitmap;
-            for (int i = 0; i < 12; i++)
-            {
-                surface.Begin();
-                canvas.Text.Draw(glyph, 683, 410, 4 + .01 * i);
-                frames.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(buffer.GetPixelSpan())));
-                canvas.End();
-            }
+            surface.Begin();
+            canvas.Text.Draw(glyph, 683, 410, 4 + .01 * i);
+            var pixels = surface.Bitmap.GetPixelSpan();
+            frames.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels)));
+            canvas.End();
         }
         Check(frames.Count == 12, "fractional lyric growth produces distinct frames");
         surface.Resize(Canvas.Width, 768);
@@ -400,6 +417,7 @@ void CheckGraphics()
         surface.Begin(new SkiaSharp.SKColor(21, 64, 106));
         canvas.Text.Label("mainmenu_option_selected", "Perform", 205, 246, scale: 3);
         surface.Screenshot(png);
+        canvas.End();
         using var frame = SkiaSharp.SKBitmap.Decode(png);
         var background = frame.GetPixel(0, 0);
         Check(frame.GetPixel(240, 240).Red > 200, "menu letters keep their white fill");
@@ -427,6 +445,7 @@ void CheckGraphics()
         Check(rotated.GetPixel(1, 0) == SkiaSharp.SKColors.Gray, "tint preserves gray");
         Check(rotated.GetPixel(0, 0) == repeated.GetPixel(0, 0), "20-second tint loop");
         CheckVideoBlur(canvas, surface);
+        CheckStageScene(canvas);
     }
     finally { SDL_Quit(); }
 }

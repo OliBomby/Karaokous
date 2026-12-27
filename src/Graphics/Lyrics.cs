@@ -10,17 +10,20 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
 
     readonly LyricLayout layout = new(canvas.Text, parts, settings);
     readonly Style highlight = canvas.Text.StyleFor("sing_lyricshighlight");
-    readonly Shadow shadow = new(canvas);
+    // Keep each singer's scaled mask between frames, even in a duet.
+    readonly Shadow[] shadows = parts.Select(_ => new Shadow(canvas)).ToArray();
     Style? active;
 
     public void Draw(double time)
     {
-        foreach (var panel in layout.Panels(canvas.Height))
-            DrawPair(panel.Rows, time, panel.X, panel.Y, panel.Scale);
+        var panels = layout.Panels(canvas.Height);
+        for (int i = 0; i < panels.Length; i++)
+            DrawPair(panels[i], shadows[i], time);
     }
 
-    void DrawPair(Row[] lines, double time, double x, double y, double scale)
+    void DrawPair(Panel panel, Shadow shadow, double time)
     {
+        var (lines, x, y, scale) = panel;
         int index = 0;
         while (index < lines.Length && time > lines[index].End) index++;
         if (index == lines.Length || lines[index].Start >= time + LookAheadSeconds) return;
@@ -106,5 +109,8 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         return Math.Max(1, MaxZoom - shrinkPerNote * fraction);
     }
 
-    public void Dispose() => shadow.Dispose();
+    public void Dispose()
+    {
+        foreach (var shadow in shadows) shadow.Dispose();
+    }
 }

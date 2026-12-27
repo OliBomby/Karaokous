@@ -1,9 +1,9 @@
+using SkiaSharp;
+
 namespace Karaokous;
 
 // Performous uses the same small sample grid at every movie resolution.
-// The texture keeps the movie's aspect ratio so it can fill the window
-// behind the sharp, fitted frame without stretching the image.
-internal sealed class VideoBlur(double aspect) : IDisposable
+internal sealed class VideoBlur : IDisposable
 {
     const int Width = 32;
     const int Height = 18;
@@ -11,12 +11,14 @@ internal sealed class VideoBlur(double aspect) : IDisposable
 
     static readonly byte[] Shading = Enumerable.Range(0, 256).Select(Dim).ToArray();
     readonly byte[] pixels = new byte[Stride * Height];
-    public Texture Image { get; } = new(Width, Height, aspect);
+    public SKImage? Image { get; private set; }
 
     public void Update(ReadOnlySpan<byte> frame, int width, int height)
     {
         Thumbnail(frame, width, height, pixels);
-        Image.Update(pixels);
+        Image?.Dispose();
+        var info = new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        Image = SKImage.FromPixelCopy(info, pixels);
     }
 
     internal static void Thumbnail(ReadOnlySpan<byte> frame, int width, int height, Span<byte> output)
@@ -95,5 +97,5 @@ internal sealed class VideoBlur(double aspect) : IDisposable
         return (byte)Math.Round(shaded * 255);
     }
 
-    public void Dispose() => Image.Dispose();
+    public void Dispose() => Image?.Dispose();
 }

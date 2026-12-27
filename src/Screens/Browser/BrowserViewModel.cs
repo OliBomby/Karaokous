@@ -86,7 +86,6 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         playback.SchedulePreview();
     }
 
-
     void Select(int index)
     {
         browser.FocusSongs();

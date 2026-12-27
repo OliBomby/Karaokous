@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading.Channels;
+using SkiaSharp;
 
 namespace Karaokous;
 
@@ -18,8 +20,9 @@ internal sealed class Video : IDisposable
 
     public int Width { get; }
     public int Height { get; }
-    public Texture? Frame { get; private set; }
-    public Texture? Backdrop => blur?.Image;
+    public double Aspect => (double)Width / Height;
+    public SKImage? Frame { get; private set; }
+    public SKImage? Backdrop => blur?.Image;
 
     public Video(string path, double position)
     {
@@ -32,7 +35,8 @@ internal sealed class Video : IDisposable
 
         process = Media.Ffmpeg("-ss", Media.Seconds(next), "-i", path, "-an",
             "-vf", $"fps={Fps},scale={Width}:{Height}", "-pix_fmt", "bgra", "-f", "rawvideo", "pipe:1");
-        for (int i = 0; i < 3; i++) free.Writer.TryWrite(new byte[Width * Height * 4]);
+        for (int i = 0; i < 3; i++)
+            free.Writer.TryWrite(GC.AllocateArray<byte>(Width * Height * 4, pinned: true));
         decoder = Task.Run(Decode);
     }
 
@@ -56,30 +60,48 @@ internal sealed class Video : IDisposable
         while (next <= time && ready.Reader.TryRead(out var pixels))
         {
             next += 1d / Fps;
-            if (next > time || !ready.Reader.TryPeek(out _))
+            if (next <= time && ready.Reader.TryPeek(out _))
             {
-                Frame ??= new Texture(Width, Height);
-                Frame.Update(pixels);
-
-                // Only filter a frame that will be displayed. The decoder
-                // can reuse its pixels as soon as both uploads are done.
-                if (blurredBars && Width * canvas.PixelHeight != Height * canvas.PixelWidth)
-                {
-                    blur ??= new VideoBlur(Frame.Aspect);
-                    blur.Update(pixels, Width, Height);
-                }
-                else if (blur != null)
-                {
-                    blur.Dispose();
-                    blur = null;
-                }
+                free.Writer.TryWrite(pixels);
+                continue;
             }
-            free.Writer.TryWrite(pixels);
+
+            Frame?.Dispose();
+            Frame = BorrowFrame(pixels, free.Writer);
+
+            if (blurredBars && Width * canvas.PixelHeight != Height * canvas.PixelWidth)
+            {
+                blur ??= new VideoBlur();
+                blur.Update(pixels, Width, Height);
+            }
+            else
+            {
+                blur?.Dispose();
+                blur = null;
+            }
         }
 
         // Even a still preview needs its first decoded frame after a seek.
         if (next <= time && (!decoder.IsCompleted || ready.Reader.TryPeek(out _)))
             canvas.RequestAnimationFrame();
+    }
+
+    // The three arrays are pinned for their whole lifetime. Skia may keep a
+    // reference after DrawImage returns, so only its release callback can
+    // hand a displayed buffer back to FFmpeg.
+    unsafe SKImage BorrowFrame(byte[] pixels, ChannelWriter<byte[]> pool)
+    {
+        // FFmpeg emits BGRA. Most videos have no transparency, so Skia can
+        // skip alpha conversion and blending for the entire frame.
+        var bgra = MemoryMarshal.Cast<byte, uint>(pixels);
+        bool transparent = bgra.ContainsAnyInRange(0u, 0xfeffffffu);
+        var alpha = transparent ? SKAlphaType.Unpremul : SKAlphaType.Opaque;
+        var info = new SKImageInfo(Width, Height, SKColorType.Bgra8888, alpha);
+        fixed (byte* address = pixels)
+        {
+            using var map = new SKPixmap(info, (nint)address, info.RowBytes);
+            return SKImage.FromPixels(map, (_, _) => pool.TryWrite(pixels));
+        }
     }
 
     public void Dispose()
