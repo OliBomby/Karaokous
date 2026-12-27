@@ -111,7 +111,7 @@ internal static class Charts
         return (song, chart);
     }
 
-    static string ReadText(string file)
+    internal static string ReadText(string file)
     {
         if (new FileInfo(file).Length > 16_000_000) throw new InvalidDataException("Chart too large");
         try { return File.ReadAllText(file, Utf8); }

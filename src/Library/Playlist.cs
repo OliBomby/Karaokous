@@ -150,7 +150,7 @@ internal sealed class Playlist(Settings settings)
             for (int i = confirmed; i < requests.Count; i++)
             {
                 if (requests[i].Singer == null) continue;
-                var name = lines.Keys.MinBy(s => (sang.Contains(s), balances.GetValueOrDefault(s), lines[s].Peek().Id))!;
+                var name = lines.Keys.MinBy(s => (sang.Contains(s), Math.Round(1000 * (balances.GetValueOrDefault(s) + lines[s].Peek().Duration / 4)), lines[s].Peek().Id))!;
                 requests[i] = lines[name].Dequeue();
                 if (lines[name].Count == 0) lines.Remove(name);
                 Charge(name, requests[i].Duration);
