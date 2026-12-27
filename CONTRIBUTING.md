@@ -51,11 +51,15 @@ Want to change the hint under **Perform**? Open [HomeMenu.cs](src/App/HomeMenu.c
 | Settings navigation and layout | [ConfigurationMenu](src/App/ConfigurationMenu.cs), [AudioDevices](src/App/AudioDevices.cs) and [FolderPicker](src/App/FolderPicker.cs) | [Menu frames](tests/MenuFrames.cs) and [desktop test](tests/desktop.py) |
 | A setting or its default | [SettingsScreen](src/App/SettingsScreen.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
 | Search, sort, filters or autoplay eligibility | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` and the [library benchmark](#library-benchmark) |
-| Preview timing and jukebox controls | [BrowserScreen](src/App/BrowserScreen.cs) | [Desktop test](tests/desktop.py) |
+| Browser shortcuts and playlist popup actions | [BrowserScreen](src/App/BrowserScreen.cs) | [Desktop test](tests/desktop.py) |
+| Preview timing and jukebox playback | [BrowserPlayback](src/App/BrowserPlayback.cs) | [Desktop test](tests/desktop.py) |
+| Part selection and group layout | [VocalMenu](src/App/VocalMenu.cs) and [VoiceGrid](src/Graphics/VoiceGrid.cs) | `CheckSongSelection` and the menu screenshots |
+| Popup spacing and cover perspective | [MenuOverlay](src/Graphics/MenuOverlay.cs) and [CoverCarousel](src/Graphics/CoverCarousel.cs) | Menu screenshots |
 | Start, restart or finish a guest turn | [PlaybackSession](src/App/PlaybackSession.cs) | Play counts and guest cancellation in the desktop test |
 | Effects, vocals or guide tone | [AudioMixer](src/Playback/AudioMixer.cs) | `CheckAudioMixer` |
 | A playback shortcut | [PerformanceScreen](src/App/PerformanceScreen.cs) | [Desktop test](tests/desktop.py) |
-| The order guests sing in | [Playlist](src/Library/Playlist.cs) | `CheckQueue` and `CheckWeb` |
+| Guest priority and the confirmation window | [GuestScheduler](src/Library/GuestScheduler.cs) | `CheckGuestScheduling` and `CheckQueue` |
+| Phone edits and queue persistence | [Playlist](src/Library/Playlist.cs) | `CheckQueue` and `CheckWeb` |
 | Web server access and restarts | [GuestServer](src/Web/GuestServer.cs) | Change access in Game while a phone is connected |
 | Scan, loudness and export jobs | [BackgroundJobs](src/App/BackgroundJobs.cs) | Rescan with Ctrl+R and run the [inference checks](#inference-checks) |
 | The phone API | [Remote](src/Web/Remote.cs) | `CheckWeb` and [phone test](tests/phone.mjs) |
@@ -83,7 +87,7 @@ The named checks live in [tests/Program.cs](tests/Program.cs). The [verification
 3. Enter plays the request selected in [PlaylistMenu](src/App/PlaylistMenu.cs). A timeout plays the first request. [SongSelection](src/App/SongSelection.cs) parses the chart before the browser closes its preview. [VocalMenu](src/App/VocalMenu.cs) displays the duet or group choices over the prepared [StageView](src/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
 4. [PlaybackSession.TryStart](src/App/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
 5. [Stage](src/Graphics/Stage.cs) samples the audio clock. [LyricLayout](src/Graphics/LyricLayout.cs) measures the lines and [Lyrics](src/Graphics/Lyrics.cs) uses the time to animate them. [PerformanceScreen](src/App/PerformanceScreen.cs) handles the pause menu and shortcuts.
-6. When the song ends, navigation finishes the turn and opens the queue or browser. [BrowserScreen](src/App/BrowserScreen.cs) owns preview and jukebox playback separately, so neither changes a guest's turn.
+6. When the song ends, navigation finishes the turn and opens the queue or browser. [BrowserPlayback](src/App/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
 
 ## Three details worth knowing before editing
 
