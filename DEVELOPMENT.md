@@ -8,28 +8,45 @@ The [build instructions](README.md#build-from-source) cover the SDK, native work
 
 | I want to change… | Start here | Check the result |
 | --- | --- | --- |
+| Desktop startup and service lifetimes | [DesktopHost](src/App/DesktopHost.cs) and [Program](src/Program.cs) | Start with `--browser`, `--play` and `--server-only` |
+| Which screen opens next | [Navigation](src/App/Navigation.cs) | [Desktop test](tests/desktop.py) |
 | A home menu item or hint | [HomeMenu](src/App/HomeMenu.cs) | `CheckHomeMenu` and the menu screenshots |
 | Settings navigation and layout | [ConfigurationMenu](src/App/ConfigurationMenu.cs), [AudioDevices](src/App/AudioDevices.cs) and [FolderPicker](src/App/FolderPicker.cs) | [Menu frames](tests/MenuFrames.cs) and [desktop test](tests/desktop.py) |
-| A setting or its default | [Desktop.Configuration](src/App/Desktop.Configuration.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
+| A setting or its default | [SettingsScreen](src/App/SettingsScreen.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
 | Search, sort, filters or autoplay eligibility | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` and the [library benchmark](README.md#library-benchmark) |
-| A playback shortcut | [Desktop.StageControls](src/App/Desktop.StageControls.cs) | [Desktop test](tests/desktop.py) |
+| Preview timing and jukebox controls | [BrowserScreen](src/App/BrowserScreen.cs) | [Desktop test](tests/desktop.py) |
+| Start, restart or finish a guest turn | [PlaybackSession](src/App/PlaybackSession.cs) | Play counts and guest cancellation in the desktop test |
+| Effects, vocals or guide tone | [AudioMixer](src/Playback/AudioMixer.cs) | `CheckAudioMixer` |
+| A playback shortcut | [PerformanceScreen](src/App/PerformanceScreen.cs) | [Desktop test](tests/desktop.py) |
 | The order guests sing in | [Playlist](src/Library/Playlist.cs) | `CheckQueue` and `CheckWeb` |
+| Web server access and restarts | [GuestServer](src/Web/GuestServer.cs) | Change access in Game while a phone is connected |
+| Scan, loudness and export jobs | [BackgroundJobs](src/App/BackgroundJobs.cs) | Rescan with Ctrl+R and run the [inference checks](README.md#inference-checks) |
 | The phone API | [Remote](src/Web/Remote.cs) | `CheckWeb` and [phone test](tests/phone.mjs) |
 | Cyrillic lookalikes in Latin words | [LyricText](src/Graphics/LyricText.cs) | `CheckLyricText` and `CheckGraphics` |
-| How a line breaks | [Wrap](src/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
+| How a line breaks | [LyricLayout](src/Graphics/LyricLayout.cs) and [Wrap](src/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
 | How a syllable lights up | [Lyrics](src/Graphics/Lyrics.cs) | `asian`, `western` and `onset` captures |
 | Glyph outlines and spacing | [TextPainter](src/Graphics/TextPainter.cs) and [Style](src/Graphics/Style.cs) | `CheckGraphics`, CJK and RTL captures |
 
 The named checks live in [tests/Program.cs](tests/Program.cs). The [verification commands](README.md#develop-and-verify) run them against a temporary profile.
 
-## Follow one song from the menu to the screen
+## What lives for one desktop run
 
-1. [Program](src/Program.cs) loads the profile and starts a scan. [Catalog](src/Library/Catalog.cs) builds a new song list off the display thread. It publishes the complete list in one assignment so a phone search never sees a half-built library.
-2. [Desktop.Run](src/App/Desktop.cs) drains completed work, reads input, updates playback and draws a frame. Files named `Desktop.*.cs` are parts of this same class. [Input](src/App/Desktop.Input.cs) routes keys by screen and [Paint](src/App/Desktop.Paint.cs) draws the active screen.
-3. Pressing Enter on **Perform** opens the browser. [Desktop.Browser](src/App/Desktop.Browser.cs) handles the keys and preview delay. `SongBrowser` keeps the selected chart by file path across sorts.
-4. Choosing a song calls [Choose](src/App/Desktop.Playback.cs). [SongSelection](src/App/SongSelection.cs) reads the chart and tracks the selected vocal parts. A guest can still cancel a request during this step.
-5. `BeginSong` opens the [Stage](src/Graphics/Stage.cs) and asks the playlist to claim the request by ID. A restart or reload keeps the current turn. This is why the play count changes only on the first successful start.
-6. Each frame, the stage samples audio time and draws the background, video, borders, lyrics and clock in order. When the song ends, `Leave` finishes the turn and returns to the playlist or browser.
+[Program](src/Program.cs) reads the profile and command line before it starts the desktop. The standalone server and single-file export paths can run without a display.
+
+[DesktopHost](src/App/DesktopHost.cs) registers the long-lived objects with the .NET Generic Host. To use another service in a screen, add it to the constructor. The host resolves the desktop once, and the rest of the app uses ordinary method calls. Create short-lived objects such as a preview, song selection or pause menu where they are used.
+
+[BackgroundJobs](src/App/BackgroundJobs.cs) runs the initial scan and restores the queue while the window opens. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
+
+[DesktopWindow](src/App/DesktopWindow.cs) owns the current canvas. Changing the theme or monitor replaces it. Fetch the current canvas when starting a song and keep the old one out of long-lived menu state.
+
+## Follow one guest request
+
+1. [Remote](src/Web/Remote.cs) validates the phone request and calls [Playlist.Add](src/Library/Playlist.cs). Both the desktop and phone use this queue.
+2. [Desktop](src/App/Desktop.cs) processes completed jobs and input, updates the visible screen and presents the next frame. [Navigation](src/App/Navigation.cs) decides which screen to show.
+3. Enter or a timeout calls `PlayEntry`. [SongSelection](src/App/SongSelection.cs) parses the chart before the browser closes its preview. A guest can still cancel while the host selects parts.
+4. [PlaybackSession.TryStart](src/App/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
+5. [Stage](src/Graphics/Stage.cs) samples the audio clock. [LyricLayout](src/Graphics/LyricLayout.cs) measures the lines and [Lyrics](src/Graphics/Lyrics.cs) uses the time to animate them. [PerformanceScreen](src/App/PerformanceScreen.cs) handles the pause menu and shortcuts.
+6. When the song ends, navigation finishes the turn and opens the queue or browser. [BrowserScreen](src/App/BrowserScreen.cs) owns preview and jukebox playback separately, so neither changes a guest's turn.
 
 ## Three details worth knowing before editing
 
