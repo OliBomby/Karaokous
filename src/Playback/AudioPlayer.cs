@@ -7,6 +7,9 @@ namespace Karaoke;
 // volume change takes at most one short queue of already mixed samples.
 internal sealed class AudioPlayer : IDisposable
 {
+    const int BytesPerSecond = Rate * BytesPerFrame;
+    const int QueueLimitBytes = BytesPerSecond / 8; // 125 ms of stereo PCM.
+
     readonly uint device;
     readonly Lock clock = new();
     readonly Settings settings;
@@ -14,9 +17,10 @@ internal sealed class AudioPlayer : IDisposable
     readonly Syllable[] notes;
     readonly List<string> mixes = [];
     readonly bool preview;
+
     Task? reader;
     CancellationTokenSource? cancel;
-    long queued;
+    long queuedBytes;
     double origin;
     volatile string requested;
     public volatile int GapMs;
@@ -33,8 +37,13 @@ internal sealed class AudioPlayer : IDisposable
     {
         get
         {
+            // The producer can run ahead. Subtract everything the device
+            // still has buffered to find the frame the listener is hearing.
             lock (clock)
-                return origin + (queued - SDL_GetQueuedAudioSize(device)) / (double)(Rate * BytesPerFrame);
+            {
+                long playedBytes = queuedBytes - SDL_GetQueuedAudioSize(device);
+                return origin + playedBytes / (double)BytesPerSecond;
+            }
         }
     }
 
@@ -50,16 +59,25 @@ internal sealed class AudioPlayer : IDisposable
         mixes.Add(song.Audio);
         if (!preview) DiscoverMixes();
 
+        device = OpenDevice(settings.Output);
+        Seek(start);
+    }
+
+    static uint OpenDevice(string output)
+    {
+        uint device = 0;
         var wanted = new SDL_AudioSpec { freq = Rate, channels = 2, format = AUDIO_F32SYS, samples = 1024 };
-        if (settings.Output != "")
+        if (output != "")
         {
-            var name = Marshal.StringToCoTaskMemUTF8(settings.Output);
+            var name = Marshal.StringToCoTaskMemUTF8(output);
             try { device = SDL_OpenAudioDevice(name, 0, ref wanted, out _, 0); }
             finally { Marshal.FreeCoTaskMem(name); }
         }
+
+        // A saved output may have been unplugged since the previous run.
         if (device == 0) device = SDL_OpenAudioDevice(IntPtr.Zero, 0, ref wanted, out _, 0);
         if (device == 0) throw new IOException(SDL_GetError());
-        Seek(start);
+        return device;
     }
 
     void DiscoverMixes()
@@ -101,32 +119,47 @@ internal sealed class AudioPlayer : IDisposable
     {
         Stop();
         origin = Math.Clamp(position, -1, Duration > 0 ? Duration : double.MaxValue);
-        queued = 0;
+        queuedBytes = 0;
         cancel = new();
         reader = Task.Run(() => Pump(cancel.Token));
         Pause(Paused);
     }
 
-    string Backing => requested == song.Audio && song.Instrumental != null &&
-        (song.Vocals != null || settings.MutedVocals) ? song.Instrumental : requested;
+    string Backing
+    {
+        get
+        {
+            if (requested != song.Audio || song.Instrumental == null) return requested;
+            // A separate vocal stem lets us mix from the instrumental even
+            // with vocals on. Otherwise use it only while vocals are muted.
+            return song.Vocals != null || settings.MutedVocals ? song.Instrumental : requested;
+        }
+    }
 
     void Pump(CancellationToken token)
     {
-        AudioStream? playing = null, pending = null;
+        AudioStream? playing = null;
+        AudioStream? pending = null;
         long frame = 0;
-        int note = 0;
+        int noteIndex = 0;
 
-        AudioStream Open(string path) => new(path, path == song.Audio ? Media.Stems(song) : [],
-            Math.Max(0, origin), frame, song.End, settings.Normalize, token);
+        AudioStream Open(string path)
+        {
+            string[] stems = path == song.Audio ? Media.Stems(song) : [];
+            return new AudioStream(path, stems, Math.Max(0, origin), frame, song.End, settings.Normalize, token);
+        }
+
         try
         {
             playing = Open(Backing);
             using var vocals = song.Vocals != null && song.Vocals != song.Audio ? Open(song.Vocals) : null;
             var silence = new float[FramesPerBlock * 2];
+
+            // Negative chart starts insert silence without advancing the decoder.
             int lead = (int)Math.Max(0, -origin * Rate);
             while (!token.IsCancellationRequested)
             {
-                if (SDL_GetQueuedAudioSize(device) >= Rate * BytesPerFrame / 8)
+                if (SDL_GetQueuedAudioSize(device) >= QueueLimitBytes)
                 {
                     Thread.Sleep(4);
                     continue;
@@ -140,6 +173,8 @@ internal sealed class AudioPlayer : IDisposable
                     continue;
                 }
 
+                // Let the old mix play while FFmpeg prepares the first block
+                // of its replacement. ReadAt below catches it up to this frame.
                 if (pending == null && Backing != playing.Path) pending = Open(Backing);
                 if (pending?.Ready == true)
                 {
@@ -148,14 +183,17 @@ internal sealed class AudioPlayer : IDisposable
                     pending = null;
                 }
 
-                int count = playing.ReadAt(frame);
-                if (count == 0) break;
-                int extra = vocals?.ReadAt(frame) ?? 0;
-                if (requested != song.Audio) extra = 0;
+                int framesRead = playing.ReadAt(frame);
+                if (framesRead == 0) break;
 
-                MixBlock(playing.Samples, vocals?.Samples ?? silence, playing.Gain, count, extra, ref note);
-                Queue(playing.Samples, count);
-                frame += count;
+                // Keep the vocal stream in sync even when an alternate mix
+                // is playing and its samples will be discarded.
+                int vocalFrames = vocals?.ReadAt(frame) ?? 0;
+                if (requested != song.Audio) vocalFrames = 0;
+
+                MixBlock(playing.Samples, vocals?.Samples ?? silence, playing.Gain, framesRead, vocalFrames, ref noteIndex);
+                Queue(playing.Samples, framesRead);
+                frame += framesRead;
             }
         }
         catch (Exception e)
@@ -169,35 +207,51 @@ internal sealed class AudioPlayer : IDisposable
         }
     }
 
-    void MixBlock(float[] audio, float[] voice, double level, int count, int extra, ref int index)
+    void MixBlock(float[] audio, float[] vocals, double level, int frames, int vocalFrames, ref int noteIndex)
     {
-        double start = origin + queued / (double)(Rate * BytesPerFrame) - GapMs * .001;
-        while (index > 0 && notes[index - 1].End >= start) index--;
-        double target = level * settings.Volume * (preview ? .004 : .01);
-        for (int i = 0; i < count; i++)
+        // Mix against the next frame to be queued. A gap correction can
+        // move the guide backwards into an earlier syllable.
+        double start = origin + queuedBytes / (double)BytesPerSecond - GapMs * .001;
+        while (noteIndex > 0 && notes[noteIndex - 1].End >= start) noteIndex--;
+
+        double targetGain = level * settings.Volume * (preview ? .004 : .01);
+        for (int i = 0; i < frames; i++)
         {
-            double left = audio[2 * i], right = audio[2 * i + 1];
-            if (settings.Suppress) (left, right) = ((left - right) * .5, (right - left) * .5);
-            if (!settings.MutedVocals && i < extra)
+            int sample = i * 2;
+            double left = audio[sample];
+            double right = audio[sample + 1];
+
+            if (settings.Suppress)
+                (left, right) = ((left - right) * .5, (right - left) * .5);
+
+            if (!settings.MutedVocals && i < vocalFrames)
             {
-                left += voice[2 * i];
-                right += voice[2 * i + 1];
+                left += vocals[sample];
+                right += vocals[sample + 1];
             }
-            double t = start + i / (double)Rate;
-            while (index < notes.Length && notes[index].End < t) index++;
-            if (Guide && index < notes.Length && notes[index].Start <= t)
+
+            double time = start + i / (double)Rate;
+            while (noteIndex < notes.Length && notes[noteIndex].End < time) noteIndex++;
+            if (Guide && noteIndex < notes.Length && notes[noteIndex].Start <= time)
             {
-                var n = notes[index];
-                var hz = 440 * Math.Pow(2, (n.Pitch - 33) / 12);
-                double envelope = Math.Min(1, 100 * Math.Min(t - n.Start, n.End - t));
-                var tone = .18 * envelope * Math.Sin(Math.Tau * hz * (t - n.Start));
+                double tone = GuideSample(notes[noteIndex], time);
                 left += tone;
                 right += tone;
             }
-            gain += .005 * (target - gain);
-            audio[2 * i] = (float)Math.Clamp(left * gain, -1, 1);
-            audio[2 * i + 1] = (float)Math.Clamp(right * gain, -1, 1);
+
+            // Ease volume changes to avoid clicks, then clip to SDL's float range.
+            gain += .005 * (targetGain - gain);
+            audio[sample] = (float)Math.Clamp(left * gain, -1, 1);
+            audio[sample + 1] = (float)Math.Clamp(right * gain, -1, 1);
         }
+    }
+
+    static double GuideSample(Syllable note, double time)
+    {
+        // Pitch 33 is A440 in the chart. Fade for 10 ms at both ends.
+        double frequency = 440 * Math.Pow(2, (note.Pitch - 33) / 12);
+        double envelope = Math.Min(1, 100 * Math.Min(time - note.Start, note.End - time));
+        return .18 * envelope * Math.Sin(Math.Tau * frequency * (time - note.Start));
     }
 
     unsafe void Queue(float[] data, int frames)
@@ -207,7 +261,7 @@ internal sealed class AudioPlayer : IDisposable
         {
             fixed (float* p = data)
                 if (SDL_QueueAudio(device, (nint)p, bytes) != 0) throw new IOException(SDL_GetError());
-            queued += bytes;
+            queuedBytes += bytes;
         }
     }
 

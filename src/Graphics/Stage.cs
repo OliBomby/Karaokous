@@ -17,6 +17,8 @@ internal sealed class Stage : IDisposable
     public Song Song { get; }
     public AudioPlayer Audio { get; }
     public int Gap => settings.Gaps.GetValueOrDefault(Song.File);
+    // The global video delay shifts the entire stage. The per-song gap
+    // then adjusts only lyrics relative to that stage clock.
     public double Position => Audio.Position - settings.VideoDelayMs * .001;
 
     public Stage(Canvas canvas, Settings settings, Song song, Chart? chart, Part[] parts, double start)
@@ -28,16 +30,27 @@ internal sealed class Stage : IDisposable
         Song = song;
         if (chart != null && Assets.Find(settings.Theme, "sing_progressfg.svg") is string file)
             contrast = (double?)System.Xml.Linq.XElement.Load(file).Attribute("data-contrast") ?? 0;
-        background = song.Background ?? (chart == null ? "songs_bg_default.svg" :
-            Assets.Files(settings.Theme, "backgrounds").OrderBy(_ => Random.Shared.Next()).FirstOrDefault());
-        if (chart != null) lyrics = new(canvas, parts, settings);
-        try { Audio = new(settings, song, parts.FirstOrDefault(), start, chart == null); }
+        background = song.Background ?? FallbackBackground();
+        if (chart != null) lyrics = new Lyrics(canvas, parts, settings);
+
+        try
+        {
+            Audio = new AudioPlayer(settings, song, parts.FirstOrDefault(), start, preview: chart == null);
+        }
         catch
         {
             lyrics?.Dispose();
             throw;
         }
         OpenVideo();
+    }
+
+    string? FallbackBackground()
+    {
+        if (chart == null) return "songs_bg_default.svg";
+        return Assets.Files(settings.Theme, "backgrounds")
+            .OrderBy(_ => Random.Shared.Next())
+            .FirstOrDefault();
     }
 
     void OpenVideo()
@@ -67,13 +80,18 @@ internal sealed class Stage : IDisposable
 
     public void Jump(int direction)
     {
-        double t = Position;
+        // Avoid jumping back to the marker we just crossed. Without a
+        // suitable section marker, the same shortcut skips five seconds.
+        double time = Position;
         double[] sections = chart?.Sections ?? [];
-        var target = direction > 0 ? sections.FirstOrDefault(s => s > t + .5, t + 5)
-            : sections.LastOrDefault(s => s < t - 2, t - 5);
+        double target = direction > 0
+            ? sections.FirstOrDefault(section => section > time + .5, time + 5)
+            : sections.LastOrDefault(section => section < time - 2, time - 5);
+
         Seek(target);
     }
 
+    // A line already in progress counts. Take the earliest cue across all singers.
     double NextLine(double time)
     {
         double next = double.PositiveInfinity;
@@ -97,33 +115,43 @@ internal sealed class Stage : IDisposable
 
     public void Draw(bool showLyrics = true)
     {
-        double t = Position;
+        double time = Position;
         var still = canvas.Image(background);
         canvas.Background(still);
         if (video != null)
         {
-            video.Update(canvas, t + Song.VideoGap);
+            video.Update(canvas, time + Song.VideoGap);
             if (video.Frame != null) DrawVideo(video.Frame);
         }
+
+        // A preview ends here. Menus draw their own labels over the media.
         if (chart == null) return;
 
-        double aspect = still?.Aspect ?? Canvas.Width / canvas.Height;
-        double y = Canvas.Width * (.5 / Math.Clamp(aspect, 1.33, 2.35) + .2);
-        void DrawBorder(bool top)
-        {
-            var border = canvas.Image(top ? "sing_bg_top.svg" : "sing_bg_bottom.svg");
-            if (border == null) return;
-            double h = Canvas.Width / border.Aspect;
-            canvas.Draw(border, 0, canvas.Height / 2 + (top ? -y : y - h), Canvas.Width, h);
-        }
-
-        DrawBorder(true);
-        DrawBorder(false);
-
-        double lyricTime = t - Gap * .001;
+        DrawBorders(still?.Aspect ?? Canvas.Width / canvas.Height);
+        double lyricTime = time - Gap * .001;
         if (showLyrics) lyrics!.Draw(lyricTime);
-        DrawClock(t, NextLine(lyricTime) - lyricTime);
+
+        DrawClock(time, NextLine(lyricTime) - lyricTime);
         canvas.Text.Label("sing-songinfo", Song.Caption, 7, canvas.Height - 13.66);
+    }
+
+    void DrawBorders(double aspect)
+    {
+        // The themed masks extend past the background image to cover the
+        // top and bottom of the window on different display shapes.
+        double offset = Canvas.Width * (.5 / Math.Clamp(aspect, 1.33, 2.35) + .2);
+        double middle = canvas.Height / 2;
+
+        var top = canvas.Image("sing_bg_top.svg");
+        if (top != null)
+            canvas.Draw(top, 0, middle - offset, Canvas.Width, Canvas.Width / top.Aspect);
+
+        var bottom = canvas.Image("sing_bg_bottom.svg");
+        if (bottom != null)
+        {
+            double height = Canvas.Width / bottom.Aspect;
+            canvas.Draw(bottom, 0, middle + (offset - height), Canvas.Width, height);
+        }
     }
 
     void DrawClock(double time, double wait)
@@ -134,37 +162,49 @@ internal sealed class Stage : IDisposable
         double height = width / (track?.Aspect ?? 12.5);
         double fraction = Audio.Duration > 0 ? Math.Clamp(time / Audio.Duration, 0, 1) : 0;
         canvas.Draw(track, 0, 0, width, height);
-        double x = width * (.98 * fraction - .99);
-        if (fill != null && fraction > 0)
-        {
-            // Slide the theme mask across the track. For contrast masks, brighten
-            // the gradient beneath it instead of painting a flat white bar.
-            var bounds = new SDL_Rect
-            {
-                x = (int)(.01 * width * canvas.Scale),
-                w = (int)(width * canvas.Scale),
-                h = (int)Math.Ceiling(height * canvas.Scale)
-            };
-            SDL_RenderSetClipRect(canvas.Renderer, ref bounds);
-            if (contrast is > 1 and <= 4)
-            {
-                SDL_SetTextureBlendMode(fill.Handle, SDL_BlendMode.SDL_BLENDMODE_ADD);
-                canvas.Draw(fill, x, 0, width, height, .19 * (contrast - 1));
-            }
-            else canvas.Draw(fill, x, 0, width, height);
-            SDL_RenderSetClipRect(canvas.Renderer, IntPtr.Zero);
-        }
+        if (fill != null && fraction > 0) DrawProgress(fill, width, height, fraction);
+
         int seconds = (int)Math.Max(0, time);
-        var prompt = double.IsFinite(wait) && wait > 4 ? "   ENTER to skip instrumental break" :
-            !double.IsFinite(wait) && settings.Autoplay ? "   Autoplay enabled" : "";
-        canvas.Text.Label("sing_timetxt", $"{seconds / 60:00}:{seconds % 60:00}{prompt}", width, height / 2, 790);
+        string prompt = "";
+        if (double.IsFinite(wait) && wait > 4)
+            prompt = "   ENTER to skip instrumental break";
+        else if (!double.IsFinite(wait) && settings.Autoplay)
+            prompt = "   Autoplay enabled";
+
+        string label = $"{seconds / 60:00}:{seconds % 60:00}{prompt}";
+        canvas.Text.Label("sing_timetxt", label, width, height / 2, 790);
+    }
+
+    void DrawProgress(Texture fill, double width, double height, double fraction)
+    {
+        double x = width * (.98 * fraction - .99);
+        // Slide the theme mask across the track. For contrast masks, brighten
+        // the gradient beneath it instead of painting a flat white bar.
+        var bounds = new SDL_Rect
+        {
+            x = (int)(.01 * width * canvas.Scale),
+            w = (int)(width * canvas.Scale),
+            h = (int)Math.Ceiling(height * canvas.Scale)
+        };
+        SDL_RenderSetClipRect(canvas.Renderer, ref bounds);
+        if (contrast is > 1 and <= 4)
+        {
+            SDL_SetTextureBlendMode(fill.Handle, SDL_BlendMode.SDL_BLENDMODE_ADD);
+            canvas.Draw(fill, x, 0, width, height, .19 * (contrast - 1));
+        }
+        else canvas.Draw(fill, x, 0, width, height);
+        SDL_RenderSetClipRect(canvas.Renderer, IntPtr.Zero);
     }
 
     void DrawVideo(Texture frame)
     {
-        if (settings.Bars == 0) canvas.Box(0, 0, Canvas.Width, canvas.Height, 255);
-        if (settings.Bars == 3 && Math.Abs(frame.Aspect * canvas.Height - Canvas.Width) > 1)
+        var mode = (VideoBars)settings.Bars;
+        if (mode == VideoBars.Black) canvas.Box(0, 0, Canvas.Width, canvas.Height, 255);
+
+        bool hasBars = Math.Abs(frame.Aspect * canvas.Height - Canvas.Width) > 1;
+        if (mode == VideoBars.Blurred && hasBars)
         {
+            // Downsample and stretch behind the fitted video to soften the bars.
             if (blur == 0)
                 blur = SDL_CreateTexture(canvas.Renderer, SDL_PIXELFORMAT_ARGB8888, 2, 48, 32);
             if (blur != 0 && SDL_SetRenderTarget(canvas.Renderer, blur) == 0)
@@ -174,8 +214,9 @@ internal sealed class Stage : IDisposable
                 SDL_RenderCopy(canvas.Renderer, blur, 0, 0);
             }
         }
-        if (settings.Bars >= 2) canvas.Box(0, 0, Canvas.Width, canvas.Height, 135);
-        canvas.Background(frame, false);
+
+        if (mode >= VideoBars.Darkened) canvas.Box(0, 0, Canvas.Width, canvas.Height, 135);
+        canvas.Background(frame, crop: false);
     }
 
     public void Dispose()

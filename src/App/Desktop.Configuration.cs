@@ -2,7 +2,7 @@ namespace Karaoke;
 
 internal sealed partial class Desktop
 {
-    static readonly string[] VideoBars = ["Black", "Background", "Darkened", "Blurred"];
+    static readonly string[] BarLabels = Enum.GetNames<VideoBars>();
     int option;
 
     record Option(string Label, string Value, Action<int> Step);
@@ -19,8 +19,8 @@ internal sealed partial class Desktop
         new("Normalize volume", On(settings.Normalize), _ => settings.Normalize = !settings.Normalize),
         new("Write ReplayGain tags to audio files", On(settings.WriteTags), _ => settings.WriteTags = !settings.WriteTags),
         new("Video", On(settings.Video), _ => settings.Video = !settings.Video),
-        new("Video bars", VideoBars[settings.Bars],
-            d => settings.Bars = (settings.Bars + VideoBars.Length + d) % VideoBars.Length),
+        new("Video bars", BarLabels[settings.Bars],
+            d => settings.Bars = (settings.Bars + BarLabels.Length + d) % BarLabels.Length),
         new("Autoplay", On(settings.Autoplay), _ => settings.Autoplay = !settings.Autoplay),
         new("Playlist timeout", $"{settings.Timeout} s", d => settings.Timeout = Math.Clamp(settings.Timeout + d, 0, 120)),
         new("Confirm ahead", settings.Horizon == 61 ? "Always" : $"{settings.Horizon} min",

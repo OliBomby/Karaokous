@@ -31,10 +31,14 @@ internal static class Storage
     }
 }
 
+// These numbers are part of settings.json. Keep existing values stable.
+internal enum VideoBars { Black = 0, Background = 1, Darkened = 2, Blurred = 3 }
+
 internal sealed class Settings
 {
     public string Theme { get; set; } = "default";
     public string[] Folders { get; set; } = [];
+
     public string Output { get; set; } = "";
     public int Volume { get; set; } = 80;
     public bool Preview { get; set; } = true;
@@ -42,23 +46,30 @@ internal sealed class Settings
     public bool WriteTags { get; set; }
     public bool MutedVocals { get; set; }
     public bool Suppress { get; set; }
+
     public bool Centered { get; set; }
     public bool Wrap { get; set; } = true;
     public bool Shadow { get; set; } = true;
     public bool Progressive { get; set; } = true;
+
     public bool Autoplay { get; set; }
     public bool Fullscreen { get; set; }
     public int Monitor { get; set; }
     public int VideoDelayMs { get; set; }
     public bool Video { get; set; } = true;
-    public int Bars { get; set; } = 3;
+    public int Bars { get; set; } = (int)VideoBars.Blurred;
+
     public bool Roformer { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool RequireGpu { get; set; }
+
     public int Port { get; set; } = 8000;
     public bool Lan { get; set; }
     public string Url { get; set; } = "";
+
+    // The idle timeout is in seconds. The confirmation horizon is in minutes.
     public int Timeout { get; set; } = 15;
     public int Horizon { get; set; } = 8;
+
     public Dictionary<string, int> Gaps { get; set; } = [];
     public Dictionary<string, int> Plays { get; set; } = [];
     public HashSet<string> Broken { get; set; } = [];
@@ -72,11 +83,15 @@ internal static class Assets
     static readonly string Root = Environment.GetEnvironmentVariable("KARAOKE_DATA") ??
         Path.Combine(AppContext.BaseDirectory, "data");
 
+    // Look up each asset separately so a custom theme can replace just one file.
     public static IEnumerable<string> Folders(string theme)
     {
-        foreach (var root in new[] { Storage.Home, Root })
-            if (Path.GetFileName(theme) == theme && theme is not ("." or ".."))
-                yield return Path.Combine(root, "themes", theme);
+        if (Path.GetFileName(theme) == theme && theme is not ("." or ".."))
+        {
+            yield return Path.Combine(Storage.Home, "themes", theme);
+            yield return Path.Combine(Root, "themes", theme);
+        }
+
         yield return Path.Combine(Root, "themes", "default");
         yield return Root;
     }

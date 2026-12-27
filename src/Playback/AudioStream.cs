@@ -15,6 +15,8 @@ internal sealed class AudioStream : IDisposable
     readonly CancellationTokenRegistration stop;
     readonly Task<int> first;
     long frame;
+    bool started;
+
     public string Path { get; }
     public double Gain { get; }
     public float[] Samples { get; } = new float[FramesPerBlock * 2];
@@ -29,8 +31,12 @@ internal sealed class AudioStream : IDisposable
         double start = origin + offset / (double)Rate;
         string[] limit = end > 0 ? ["-t", Media.Seconds(Math.Max(.001, end - start))] : [];
         var inputs = new List<string>();
-        foreach (var file in stems.Prepend(path)) inputs.AddRange(["-ss", Media.Seconds(start), "-i", file]);
-        if (stems.Length > 0) inputs.AddRange(["-filter_complex", $"amix=inputs={stems.Length + 1}:normalize=0"]);
+        foreach (var file in stems.Prepend(path))
+            inputs.AddRange(["-ss", Media.Seconds(start), "-i", file]);
+
+        if (stems.Length > 0)
+            inputs.AddRange(["-filter_complex", $"amix=inputs={stems.Length + 1}:normalize=0"]);
+
         process = Media.Ffmpeg([.. inputs, "-vn", .. limit, "-ar", Rate.ToString(), "-ac", "2", "-f", "f32le", "pipe:1"]);
         stop = token.Register(() => Media.Stop(process));
         first = Task.Run(ReadBlock);
@@ -48,7 +54,8 @@ internal sealed class AudioStream : IDisposable
         return count;
     }
 
-    bool started;
+    // A replacement decoder starts at the frame where it was requested.
+    // Skip complete blocks if playback advanced while the process started.
     public int ReadAt(long target)
     {
         int count;
