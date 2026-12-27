@@ -6,7 +6,7 @@ A dedicated C# karaoke player for .NET 11. It opens Performous song folders, ren
 
 ## Start singing
 
-Extract the entire archive and open the player inside the `Karaokous` folder. You can put this folder next to Performous. Keep the two sets of bundled libraries in their own folders. The themes retain their original artwork and logos.
+Extract the entire archive and open the player inside the `Karaokous` folder. You can put this folder next to Performous. Keep the two sets of bundled libraries in their own folders. Each bundled theme displays the Karaokous name in its original lettering style.
 
 Each build includes .NET 11, ASP.NET Core, SDL2, Skia, HarfBuzz, theme fonts, FFmpeg, ffprobe, the guest website and the inference worker. No separate .NET, Rust, Homebrew or MSYS2 installation is needed for normal playback. The computer still provides the desktop, audio and graphics drivers and standard OS libraries. [Optional AI separation](#hardware-acceleration) has additional requirements.
 
@@ -129,6 +129,16 @@ Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts,
 The home and list screens cycle the hue of `intro_bg.svg` every 20 seconds. They draw the logo, singer and text separately so their colors stay fixed. A profile SVG takes precedence over packaged artwork. Editing an installed menu SVG changes its content hash, so the player renders the edited SVG on the next launch. A profile font directory also disables the menu cache for that theme.
 
 ![A custom highlight color using a one-file override](docs/custom.png)
+
+### Regenerating the logos
+
+The finished logos are checked in. Normal builds need no extra fonts. To regenerate the outlined logos and the two phone header images, supply local copies of Georgia Bold Italic and Arciform Regular.
+
+```sh
+dotnet run --project tools -c Release -- --wordmarks data /path/to/Georgiaz.TTF /path/to/Arciform.otf
+```
+
+The dark-green logo uses editable SVG text and the bundled NewRocker face. To use your own logo, add a `logo.svg` to your profile’s theme folder. The bundled designs use a 360 × 85 canvas.
 
 ## Develop and verify
 

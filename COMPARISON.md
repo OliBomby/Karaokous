@@ -10,18 +10,22 @@ The C# karaoke app has about **89% fewer application lines** than the full Rust 
 | ![Original browser](docs/ref-browser.png) | ![New browser](docs/new-browser.png) |
 | ![Original home](docs/ref-home.png) | ![New home](docs/new-home.png) |
 
+The Karaokous home and browser images show the updated wordmark at a fixed clock. The original Performous captures use a live clock, so the background tint can differ.
+
 The two stage images use the same 1366 × 768 display, default theme, fonts, progressive highlight, silent 18-second chart and blue-gray backing image. Both clocks show 00:04. The samples were taken at the same wall-clock offset after pressing Enter, with no registration or color correction. The actual playback positions can differ by a few frames.
 
 | Default theme example | Mean absolute difference per RGB channel, 0 to 255 |
 | --- | ---: |
 | Full stage | 0.78 |
 | Lyrics and shadow, x 340–1025 and y 565–729 | 3.35 |
-| Full song browser | 2.56 |
-| Full home screen | 8.99 |
+| Full song browser | 5.02 |
+| Full home screen | 18.76 |
 
 ### Visual regression results
 
-The readability refactor preserved all **187 fixed Linux x64 screenshots** from the previous release, `8cefade`. The 135 renderer checks use their original reference hashes. Another 52 checks cover real menu navigation across four themes. Both sets use exact RGB comparisons at fixed clocks.
+Compared with `c5436a1`, only the logo area changed in the 52 navigation captures and five additional menu examples. All 130 other captures matched pixel for pixel.
+
+The readability refactor preserved all **187 fixed Linux x64 screenshots** from the previous release, `8cefade`. The suite combines 135 renderer checks with 52 navigation checks across four themes. Both sets use exact RGB comparisons at fixed clocks.
 
 The earlier comparison below used **179 pairs of screenshots** on Linux x64. The table gives equal weight to each frame. Zero means identical RGB pixels. The two references answer different questions.
 

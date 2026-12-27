@@ -5,6 +5,12 @@ BS-RoFormer transforms, graph rewrites, adapter selection and reference tests.
 See LICENSE.md, Authors.txt, license/ and the individual theme credits.
 Third-party assets and libraries retain their own licenses.
 
+The Karaokous wordmarks use the original themes’ colors and positioning.
+The default logo was drawn with [Georgia Bold Italic](https://sourceforge.net/projects/corefonts/files/the%20fonts/final/georgi32.exe/).
+The two Performous+ themes use [Arciform by Matt Ellis](https://www.dafontfree.io/arciform-font-free/).
+Only the finished artwork is included for those faces. The dark-green
+theme uses the bundled NewRocker font.
+
 The optional local separation feature downloads [ONNX Runtime](https://onnxruntime.ai/),
 [DirectML on Windows](https://www.nuget.org/packages/Microsoft.AI.DirectML/1.15.4),
 and [UVR MDX-Net Inst HQ 3 by Anjok07 and aufr33](https://github.com/Anjok07/ultimatevocalremovergui)
