@@ -75,7 +75,12 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
             Height = height;
             Invalidate();
         }
-        if (actions == null) Show(screens.Current, actions = new MenuActions(desktop));
+
+        if (actions == null)
+        {
+            actions = new MenuActions(desktop);
+            Show(screens.Current, actions);
+        }
 
         Message = notifications.ActiveMessage;
         double now = screens.Now;

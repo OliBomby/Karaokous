@@ -54,8 +54,7 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         if (popup != null)
         {
             if (key == Key.Enter) return ChooseAction(popup.Index);
-            if (key == Key.Escape) ClosePopup();
-            else popup.Move(key);
+            popup.Move(key);
             return Result.Stay;
         }
 
@@ -68,6 +67,26 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         else if (Jukebox) JukeboxKey(key);
         else return PickerKey(key, song);
         return Result.Stay;
+    }
+
+    public Result Back()
+    {
+        if (popup != null) ClosePopup();
+        else if (Jukebox) Open();
+        else if (browser.ClearSearchOrFilter()) Refresh();
+        else
+        {
+            ClosePreview();
+            return Result.Home;
+        }
+        return Result.Stay;
+    }
+
+    public void Scroll(int direction)
+    {
+        if (popup != null) popup.Move(direction);
+        else if (Jukebox) playback.Jump(-direction);
+        else MoveAcross(direction);
     }
 
     void ClosePopup()
@@ -119,7 +138,6 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
     {
         switch (key)
         {
-            case Key.Escape: Open(); break;
             case Key.Left: playback.Select(browser.Index - 1); break;
             case Key.Right: playback.Select(browser.Index + 1); break;
             case Key.Up: playback.Jump(1); break;
@@ -131,14 +149,6 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
     {
         switch (key)
         {
-            case Key.Escape:
-                if (browser.ClearSearchOrFilter()) Refresh();
-                else
-                {
-                    ClosePreview();
-                    return Result.Home;
-                }
-                break;
             case Key.Back:
                 if (browser.Backspace()) Refresh();
                 break;

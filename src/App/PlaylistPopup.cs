@@ -52,10 +52,12 @@ internal sealed class PlaylistPopup
         return new PlaylistPopup(id, choices);
     }
 
+    public void Move(int direction) => index = Math.Clamp(index + direction, 0, choices.Length - 1);
+
     public void Move(Key key)
     {
-        if (key is Key.Up or Key.Left) index = Math.Max(0, index - 1);
-        if (key is Key.Down or Key.Right) index = Math.Min(choices.Length - 1, index + 1);
+        if (key is Key.Up or Key.Left) Move(-1);
+        if (key is Key.Down or Key.Right) Move(1);
     }
 
     public string[] Labels => labels;

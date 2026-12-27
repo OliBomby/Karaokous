@@ -20,12 +20,14 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
         Items[index].Activate();
     }
 
+    public void Move(int direction) => Selected = (Selected + direction + Items.Length) % Items.Length;
+
     public void HandleKey(Key key)
     {
         switch (key)
         {
-            case Key.Up: Selected = (Selected + Items.Length - 1) % Items.Length; break;
-            case Key.Down: Selected = (Selected + 1) % Items.Length; break;
+            case Key.Up: Move(-1); break;
+            case Key.Down: Move(1); break;
             case Key.Enter: Activate(Selected); break;
             case Key.Escape: quit(); break;
         }

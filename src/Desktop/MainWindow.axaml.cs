@@ -106,7 +106,7 @@ internal sealed partial class MainWindow : Window
         base.OnPointerPressed(e);
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && desktop.Current is not HomeMenu)
         {
-            Navigate(Key.Escape);
+            desktop.Back();
             e.Handled = true;
         }
     }
@@ -115,25 +115,16 @@ internal sealed partial class MainWindow : Window
     {
         base.OnPointerWheelChanged(e);
         if (e.Delta.Y == 0 || desktop.Current is PerformanceScreen { Pause: null }) return;
-        bool songs = desktop.Current is BrowserScreen { Popup: null, Jukebox: false };
-        Key up = songs ? Key.Left : Key.Up;
-        Key down = songs ? Key.Right : Key.Down;
-        Navigate(e.Delta.Y > 0 ? up : down);
+        desktop.Scroll(e.Delta.Y > 0 ? -1 : 1, menus.Height);
         e.Handled = true;
-    }
-
-    void Navigate(Key key, KeyModifiers modifiers = default)
-    {
-        double height = Canvas.Width * ClientSize.Height / Math.Max(1, ClientSize.Width);
-        try { desktop.KeyDown(key, modifiers, height); }
-        catch (Exception error) { notifications.Report(error); }
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (e.Handled) return;
-        Navigate(e.Key, e.KeyModifiers);
+        double height = Canvas.Width * ClientSize.Height / Math.Max(1, ClientSize.Width);
+        desktop.KeyDown(e.Key, e.KeyModifiers, height);
 
         // Avalonia generates TextInput only for unhandled keys. Consume
         // shortcuts and navigation, leaving printable text to the IME.
@@ -145,8 +136,7 @@ internal sealed partial class MainWindow : Window
     {
         base.OnTextInput(e);
         if (e.Handled || string.IsNullOrEmpty(e.Text) || e.Text.Any(char.IsControl)) return;
-        try { desktop.Type(e.Text); }
-        catch (Exception error) { notifications.Report(error); }
+        desktop.Type(e.Text);
         e.Handled = true;
     }
 

@@ -155,15 +155,46 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         else if (Current is BrowserScreen) browser.TogglePause();
     }
 
-    public void HandleKey(Key key, bool ctrl, bool shift, double height)
+    public void Back()
     {
         switch (Current)
         {
-            case HomeMenu: Home.HandleKey(key); break;
+            case HomeMenu: Quit = true; break;
             case SettingsScreen:
-                configuration.HandleKey(key, ctrl);
-                if (!configuration.IsOpen) Current = Home;
+                if (!configuration.TryGoBack()) Current = Home;
                 break;
+            case BrowserScreen: HandleBrowser(browser.Back()); break;
+            case PlaylistMenu: HandlePlaylist(playlist.Back()); break;
+            case VocalMenu vocals: HandleVocals(vocals, VocalMenu.Result.Cancel); break;
+            case PerformanceScreen: HandlePerformance(performance.Back()); break;
+        }
+    }
+
+    public void Scroll(int direction, double height)
+    {
+        switch (Current)
+        {
+            case HomeMenu: Home.Move(direction); break;
+            case SettingsScreen: configuration.Move(direction); break;
+            case BrowserScreen: browser.Scroll(direction); break;
+            case PlaylistMenu: playlist.Move(direction); break;
+            case VocalMenu vocals: vocals.MoveRow(direction, height); break;
+            case PerformanceScreen: performance.Pause?.Move(direction); break;
+        }
+    }
+
+    public void HandleKey(Key key, bool ctrl, bool shift, double height)
+    {
+        if (key == Key.Escape)
+        {
+            Back();
+            return;
+        }
+
+        switch (Current)
+        {
+            case HomeMenu: Home.HandleKey(key); break;
+            case SettingsScreen: configuration.HandleKey(key, ctrl); break;
             case BrowserScreen: HandleBrowser(browser.HandleKey(key, ctrl, shift)); break;
             case PlaylistMenu: HandlePlaylist(playlist.HandleKey(key, ctrl)); break;
             case VocalMenu vocals: HandleVocals(vocals, vocals.HandleKey(key, height)); break;

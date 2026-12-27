@@ -7,72 +7,81 @@ internal union SettingsPage(ConfigurationMenu, AudioDevices, FolderPicker);
 internal sealed class SettingsScreen(Settings settings, Display display, Playlist queue,
     GuestServer guests, BackgroundJobs jobs)
 {
-    enum Page { Closed, Options, Devices, Folders }
-
-    Page page;
+    SettingsPage? page;
     readonly AudioDevices devices = new();
     readonly FolderPicker folders = new(settings);
     ConfigurationMenu? menu;
     ConfigurationMenu Menu => menu ??= CreateConfiguration();
 
-    public bool IsOpen => page != Page.Closed;
+    public SettingsPage Current => page ?? Menu;
 
     public void Open()
     {
         Menu.Open();
-        page = Page.Options;
+        page = Menu;
     }
-
-    public SettingsPage Current => page switch
-    {
-        Page.Devices => devices,
-        Page.Folders => folders,
-        _ => Menu
-    };
 
     public void UseDevice(int index)
     {
         devices.Select(index);
         settings.Output = devices.Output;
         settings.Save();
-        page = Page.Options;
+        page = Menu;
+    }
+
+    // Return false at the top level so Navigation can take us home.
+    public bool TryGoBack()
+    {
+        if (Current is ConfigurationMenu options)
+        {
+            bool handled = options.Back();
+            SaveOptions();
+            return handled;
+        }
+
+        bool rescan = Current is FolderPicker;
+        page = Menu;
+        if (rescan)
+        {
+            settings.Save();
+            jobs.Scan();
+        }
+        return true;
+    }
+
+    public void Move(int direction)
+    {
+        switch (Current)
+        {
+            case ConfigurationMenu options: options.Move(direction); break;
+            case AudioDevices audio: audio.Move(direction); break;
+            case FolderPicker picker: picker.Move(direction); break;
+        }
+    }
+
+    void SaveOptions()
+    {
+        settings.Save();
+        queue.Reconsider();
+        jobs.Analyze();
     }
 
     public void HandleKey(Key key, bool ctrl)
     {
         bool save = ctrl && key == Key.S;
-        switch (page)
+        switch (Current)
         {
-            case Page.Devices:
-                if (key == Key.Escape) page = Page.Options;
-                else if (key == Key.Enter || save) UseDevice(devices.Selected);
+            case AudioDevices:
+                if (key == Key.Enter || save) UseDevice(devices.Selected);
                 else devices.HandleKey(key, ctrl);
                 break;
-
-            case Page.Folders:
-                if (key == Key.Escape)
-                {
-                    page = Page.Options;
-                    settings.Save();
-                    jobs.Scan();
-                }
-                else if (save) settings.Save();
+            case FolderPicker:
+                if (save) settings.Save();
                 else folders.HandleKey(key);
                 break;
-
-            case Page.Options:
-                if (key == Key.Escape)
-                {
-                    if (!Menu.Back()) page = Page.Closed;
-                }
+            case ConfigurationMenu:
+                if (save) SaveOptions();
                 else Menu.HandleKey(key, ctrl);
-
-                if (key == Key.Escape || save)
-                {
-                    settings.Save();
-                    queue.Reconsider();
-                    jobs.Analyze();
-                }
                 break;
         }
     }
@@ -165,13 +174,13 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
     void OpenDevices()
     {
         devices.Open(settings.Output);
-        page = Page.Devices;
+        page = devices;
     }
 
     void OpenFolders()
     {
         folders.Open();
-        page = Page.Folders;
+        page = folders;
     }
 
     void CycleDisplay(int direction)

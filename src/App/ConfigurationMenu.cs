@@ -36,7 +36,7 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
         else Move(direction);
     }
 
-    void Move(int direction) => Select(Math.Clamp(Selected + direction, 0, Count - 1));
+    public void Move(int direction) => Select(Math.Clamp(Selected + direction, 0, Count - 1));
 
     public void HandleKey(Key key, bool ctrl)
     {

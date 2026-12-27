@@ -28,6 +28,13 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
     public Result Update() => playback.Update() ? Result.Next : Result.Stay;
     public void Finish() => playback.Finish();
 
+    public Result Back()
+    {
+        if (pause == null && playback.Live.Position < 1) return Result.Browse;
+        TogglePause();
+        return Result.Stay;
+    }
+
     public Result HandleKey(Key key, bool ctrl, bool shift)
     {
         if (pause != null) return PauseKey(key, pause);
@@ -35,11 +42,6 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
         var live = playback.Live;
         switch (key)
         {
-            case Key.Escape:
-                if (live.Position < 1) return Result.Browse;
-                TogglePause();
-                break;
-
             case Key.Enter:
                 if (!live.SkipBreak()) return Result.Next;
                 break;
@@ -76,7 +78,6 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
         {
             case Key.Up: menu.Move(-1); break;
             case Key.Down: menu.Move(1); break;
-            case Key.Escape: TogglePause(); break;
             case Key.Enter: return ChoosePauseAction(menu.Index);
         }
         return Result.Stay;

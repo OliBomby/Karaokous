@@ -93,16 +93,21 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         jobs.Scan();
     }
 
+    public void Back() => Interact(screens.Back);
+
+    public void Scroll(int direction, double height) => Interact(() => screens.Scroll(direction, height));
+
     public void Type(string text)
     {
         if (Current is BrowserScreen { Jukebox: false, Popup: null })
             Interact(() => screens.Type(text));
     }
 
-    public void KeyDown(Key key, KeyModifiers modifiers, double height)
+    public void KeyDown(Key key, KeyModifiers modifiers, double height) =>
+        Interact(() => HandleKey(key, modifiers, height));
+
+    void HandleKey(Key key, KeyModifiers modifiers, double height)
     {
-        if (!loaded) return;
-        screens.ResetIdleTime();
         bool ctrl = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool shift = (modifiers & KeyModifiers.Shift) != 0;
         bool alt = (modifiers & KeyModifiers.Alt) != 0;
@@ -112,14 +117,14 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         else if (key is Key.PrintScreen or Key.Print || (ctrl && key == Key.F12))
             ScreenshotRequested = true;
         else if (key == Key.Pause || (ctrl && key == Key.P))
-            Interact(screens.TogglePause);
+            screens.TogglePause();
         else if (ctrl && (key is Key.Up or Key.Down) && !screens.InQueue)
         {
             int change = key == Key.Up ? 5 : -5;
             settings.Volume = Math.Clamp(settings.Volume + change, 0, 100);
             notifications.Flash($"Volume {settings.Volume}%");
         }
-        else Interact(() => screens.HandleKey(key, ctrl, shift, height));
+        else screens.HandleKey(key, ctrl, shift, height);
     }
 
     public void Dispose()

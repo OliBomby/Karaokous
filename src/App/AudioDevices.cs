@@ -18,12 +18,14 @@ internal sealed class AudioDevices
         if (selected < 0) selected = Default;
     }
 
+    public void Move(int direction) => selected = (selected + direction + outputs.Length) % outputs.Length;
+
     public void HandleKey(Key key, bool ctrl)
     {
         switch (key)
         {
-            case Key.Left or Key.Up: selected = selected == 0 ? Default : selected - 1; break;
-            case Key.Right or Key.Down: selected = selected == Default ? 0 : selected + 1; break;
+            case Key.Left or Key.Up: Move(-1); break;
+            case Key.Right or Key.Down: Move(1); break;
             case Key.R when ctrl: selected = Default; break;
         }
     }

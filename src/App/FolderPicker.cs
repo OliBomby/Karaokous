@@ -47,12 +47,14 @@ internal sealed class FolderPicker(Settings settings)
         _ => "Open folder"
     };
 
+    public void Move(int direction) => selected = Math.Clamp(selected + direction, 0, Count - 1);
+
     public void HandleKey(Key key)
     {
         switch (key)
         {
-            case Key.Up: selected = Math.Max(0, selected - 1); break;
-            case Key.Down: selected = Math.Min(FirstChild + children.Length - 1, selected + 1); break;
+            case Key.Up: Move(-1); break;
+            case Key.Down: Move(1); break;
             case Key.Home: selected = Hidden; break;
             case Key.Back: Activate(Parent); break;
             case Key.Enter: Activate(selected); break;

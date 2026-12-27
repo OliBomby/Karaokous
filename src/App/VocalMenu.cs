@@ -41,11 +41,7 @@ internal sealed class VocalMenu(SongSelection selection, Action drawBackground)
                 break;
 
             case Key.Up or Key.Down:
-                int columns = VoiceGrid.Fit(names.Length, height).Columns;
-                if (key == Key.Down)
-                    cursor = cursor == 0 ? 1 : Math.Min(Quit, cursor + columns);
-                else
-                    cursor = cursor == Quit ? Quit - 1 : Math.Max(0, cursor - columns);
+                MoveRow(key == Key.Up ? -1 : 1, height);
                 break;
             default: return Result.Stay;
         }
@@ -53,6 +49,14 @@ internal sealed class VocalMenu(SongSelection selection, Action drawBackground)
         // Once the singer interacts, wait for a deliberate choice.
         CanAutoStart = false;
         return Result.Stay;
+    }
+
+    public void MoveRow(int direction, double height)
+    {
+        int columns = VoiceGrid.Fit(names.Length, height).Columns;
+        if (direction > 0) cursor = cursor == 0 ? 1 : Math.Min(Quit, cursor + columns);
+        else cursor = cursor == Quit ? Quit - 1 : Math.Max(0, cursor - columns);
+        CanAutoStart = false;
     }
 
     public void DrawReady() => drawBackground();

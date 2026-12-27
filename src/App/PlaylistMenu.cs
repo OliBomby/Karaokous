@@ -48,21 +48,48 @@ internal sealed class PlaylistMenu(Playlist queue)
         popup = id == null ? PlaylistPopup.Options() : PlaylistPopup.Song(id.Value, index, rows.Length);
     }
 
+    public Result Back()
+    {
+        if (popup == null) return new(Browse: true);
+        popup = null;
+        return default;
+    }
+
+    public void Move(int direction)
+    {
+        if (popup != null)
+        {
+            popup.Move(direction);
+            return;
+        }
+
+        var rows = Rows();
+        Index = Math.Clamp(Index + direction, 0, rows.Length);
+        optionsSelected = Index == rows.Length && rows.Length > 0;
+        selectedId = rows.ElementAtOrDefault(Index)?.Entry.Id;
+    }
+
     public Result HandleKey(Key key, bool ctrl)
     {
-        var rows = Rows();
+        if (key == Key.Escape) return Back();
         if (popup != null)
         {
             if (key == Key.Enter) return ChooseAction(popup.Index);
-            if (key == Key.Escape) popup = null;
-            else popup.Move(key);
+            popup.Move(key);
             return default;
         }
+
+        if (!ctrl && key is Key.Up or Key.Down)
+        {
+            Move(key == Key.Up ? -1 : 1);
+            return default;
+        }
+
+        var rows = Rows();
         var entry = rows.ElementAtOrDefault(Index)?.Entry;
 
         switch (key)
         {
-            case Key.Escape: return new(Browse: true);
             case Key.Enter when entry != null: return new(Play: entry);
             case Key.Left:
                 popup = PlaylistPopup.Options();
@@ -76,17 +103,10 @@ internal sealed class PlaylistMenu(Playlist queue)
             case Key.Delete when entry != null:
                 queue.Edit(Index, entry.Id);
                 break;
-            case Key.Up or Key.Down:
+            case Key.Up or Key.Down when ctrl && entry != null:
                 int direction = key == Key.Up ? -1 : 1;
-                if (ctrl)
-                {
-                    if (entry != null) queue.Edit(Index, entry.Id, Index + direction);
-                    Rows();
-                    break;
-                }
-                Index = Math.Clamp(Index + direction, 0, rows.Length);
-                optionsSelected = Index == rows.Length && rows.Length > 0;
-                selectedId = rows.ElementAtOrDefault(Index)?.Entry.Id;
+                queue.Edit(Index, entry.Id, Index + direction);
+                Rows();
                 break;
         }
         return default;
