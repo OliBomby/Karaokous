@@ -52,15 +52,16 @@ internal sealed class PlaylistPopup
         return new PlaylistPopup(id, choices);
     }
 
-    public void Move(SDL_Keycode key)
+    public void Move(int direction) => index = Math.Clamp(index + direction, 0, choices.Length - 1);
+
+    public void Move(Key key)
     {
-        if (key is SDLK_UP or SDLK_LEFT) index = Math.Max(0, index - 1);
-        if (key is SDLK_DOWN or SDLK_RIGHT) index = Math.Min(choices.Length - 1, index + 1);
+        if (key is Key.Up or Key.Left) Move(-1);
+        if (key is Key.Down or Key.Right) Move(1);
     }
 
-    public void Draw(Canvas canvas, bool fullPage = false)
-    {
-        // Leave the last song readable when all seven rows are occupied.
-        MenuOverlay.Draw(canvas, labels, index, choices[index].Hint, bottomMargin: fullPage ? .105 : .12);
-    }
+    public string[] Labels => labels;
+    public int Index => index;
+    public string Hint => choices[index].Hint;
+    public void Select(int row) => index = row;
 }

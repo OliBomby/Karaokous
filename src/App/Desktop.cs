@@ -1,149 +1,135 @@
+using Avalonia.Input;
 using Microsoft.Extensions.Hosting;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 namespace Karaokous;
 
-// The entry thread owns SDL. Each frame applies completed work, processes
-// input, updates the current screen and presents one image.
-internal sealed class Desktop(Settings settings, DesktopWindow window, Navigation screens,
+// All input and frame updates run on the UI thread. The desktop has no
+// message loop of its own, so the same actions can drive a fixed test frame.
+internal sealed class Desktop(Settings settings, Display display, Navigation screens,
     BrowserScreen browser, BackgroundJobs jobs, GuestServer guests, Notifications notifications,
     IHostApplicationLifetime lifetime) : IDisposable
 {
-    bool running = true;
     bool loaded;
-    bool screenshot;
+    public bool ScreenshotRequested { get; set; }
+    public bool Loaded => loaded;
+    public event Action? MenuChanged;
+    string? startSong;
 
-    public void Run(bool openBrowser, string? play)
+    public Screen Current => screens.Current;
+    public bool Closing => screens.Quit || lifetime.ApplicationStopping.IsCancellationRequested || guests.Stopping;
+
+    public void Open(bool openBrowser, string? play)
     {
-        jobs.LibraryChanged += browser.Refresh;
+        jobs.LibraryChanged += Refresh;
+        startSong = play;
         if (openBrowser) screens.Browse();
-
-        const double frameInterval = 1d / 60;
-        while (running && !screens.Quit && !lifetime.ApplicationStopping.IsCancellationRequested && !guests.Stopping)
-        {
-            long frameStart = Stopwatch.GetTimestamp();
-            if (!loaded && jobs.InitialLoad.IsCompleted) FinishLoading(play);
-
-            jobs.Update();
-            ReadInput();
-            if (loaded) screens.Update();
-            DrawFrame();
-
-            double delay = frameInterval - Stopwatch.GetElapsedTime(frameStart).TotalSeconds;
-            if (delay > 0) Thread.Sleep(TimeSpan.FromSeconds(delay));
-        }
     }
 
-    void FinishLoading(string? play)
+    public void Update()
+    {
+        if (!loaded && jobs.InitialLoad.IsCompleted) FinishLoading();
+        jobs.Update();
+        if (loaded) screens.Update();
+    }
+
+    void FinishLoading()
     {
         jobs.InitialLoad.GetAwaiter().GetResult();
         loaded = true;
         jobs.Analyze();
         browser.Refresh();
         guests.Restart();
-        if (play != null) screens.Choose(play);
+        if (startSong != null) screens.Choose(startSong);
+        MenuChanged?.Invoke();
     }
 
-    void ReadInput()
+    void Refresh()
     {
-        while (SDL_PollEvent(out var e) == 1)
-        {
-            try { Input(e); }
-            catch (Exception error) { notifications.Report(error); }
-        }
+        browser.Refresh();
+        if (Current is BrowserScreen) MenuChanged?.Invoke();
     }
 
-    void DrawFrame()
+    public FrameBuffer? RenderStage(int width, int height)
     {
+        if (Current is not (PerformanceScreen or VocalMenu or BrowserScreen { ShowVideo: true }))
+            return null;
+
+        var canvas = display.Canvas;
+        canvas.Resize(width, height);
+        canvas.Begin();
         try
         {
-            var canvas = window.Canvas;
-            canvas.Begin();
-            screens.Draw(canvas, loaded);
-            notifications.Draw(canvas);
-            if (screenshot) SaveScreenshot();
-            canvas.Present();
+            switch (Current)
+            {
+                case PerformanceScreen performance: performance.DrawStage(); break;
+                case VocalMenu vocals: vocals.DrawReady(); break;
+                case BrowserScreen: browser.DrawVideo(canvas, screens.IdleSeconds); break;
+            }
+            return canvas.Frame;
         }
-        catch (Exception error) when (screens.HasActiveMedia)
+        catch (Exception error)
         {
             notifications.Report(error);
             screens.Browse();
+            return null;
         }
+        finally { canvas.End(); }
     }
 
-    void SaveScreenshot()
+    public void Interact(Action action)
     {
-        screenshot = false;
-        string path = Path.Combine(Storage.Home, $"karaokous-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
-        window.Canvas.Screenshot(path);
-        notifications.Flash(path);
+        if (!loaded) return;
+        screens.ResetIdleTime();
+        try { action(); }
+        catch (Exception error) { notifications.Report(error); }
+        finally { MenuChanged?.Invoke(); }
     }
 
-    // SDL owns the dropped path. Its C# package omits this deallocator.
-    [DllImport("SDL2")]
-    static extern void SDL_free(nint pointer);
-
-    const SDL_Keymod Shortcut = SDL_Keymod.KMOD_CTRL | SDL_Keymod.KMOD_GUI;
-
-    unsafe void Input(SDL_Event e)
+    public void AddFolders(IEnumerable<string> paths)
     {
-        switch (e.type)
-        {
-            case SDL_EventType.SDL_QUIT:
-                running = false;
-                break;
-            case SDL_EventType.SDL_DROPFILE:
-                AddDroppedFolder(e.drop.file);
-                break;
-            case SDL_EventType.SDL_TEXTINPUT:
-                if ((SDL_GetModState() & Shortcut) != 0) return;
-                screens.Type(Marshal.PtrToStringUTF8((nint)e.text.text));
-                break;
-            case SDL_EventType.SDL_KEYDOWN when loaded:
-                screens.ResetIdleTime();
-                var key = e.key.keysym.sym;
-                KeyDown(key == SDLK_KP_ENTER ? SDLK_RETURN : key, e.key.keysym.mod);
-                break;
-        }
-    }
-
-    void AddDroppedFolder(nint pointer)
-    {
-        var path = Marshal.PtrToStringUTF8(pointer);
-        SDL_free(pointer);
-        if (path == null) return;
-
-        var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
-        settings.Folders = settings.Folders.Append(folder).Distinct().ToArray();
+        var folders = paths.Select(path => Directory.Exists(path) ? path : Path.GetDirectoryName(path));
+        settings.Folders = settings.Folders.Concat(folders.OfType<string>()).Distinct().ToArray();
         settings.Save();
         jobs.Scan();
     }
 
-    void KeyDown(SDL_Keycode key, SDL_Keymod modifiers)
-    {
-        bool ctrl = (modifiers & Shortcut) != 0;
-        bool shift = (modifiers & SDL_Keymod.KMOD_SHIFT) != 0;
-        bool alt = (modifiers & SDL_Keymod.KMOD_ALT) != 0;
+    public void Back() => Interact(screens.Back);
 
-        if (key == SDLK_F11 || (alt && key == SDLK_RETURN))
-            window.SetFullscreen(!settings.Fullscreen);
-        else if (key == SDLK_PRINTSCREEN || (ctrl && key == SDLK_F12))
-            screenshot = true;
-        else if (key == SDLK_PAUSE || (ctrl && key == SDLK_p))
+    public void Scroll(int direction, double height) => Interact(() => screens.Scroll(direction, height));
+
+    public void Type(string text)
+    {
+        if (Current is BrowserScreen { Jukebox: false, Popup: null })
+            Interact(() => screens.Type(text));
+    }
+
+    public void KeyDown(Key key, KeyModifiers modifiers, double height) =>
+        Interact(() => HandleKey(key, modifiers, height));
+
+    void HandleKey(Key key, KeyModifiers modifiers, double height)
+    {
+        bool ctrl = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        bool shift = (modifiers & KeyModifiers.Shift) != 0;
+        bool alt = (modifiers & KeyModifiers.Alt) != 0;
+
+        if (key == Key.F11 || (alt && key == Key.Enter))
+            display.SetFullscreen(!settings.Fullscreen);
+        else if (key is Key.PrintScreen or Key.Print || (ctrl && key == Key.F12))
+            ScreenshotRequested = true;
+        else if (key == Key.Pause || (ctrl && key == Key.P))
             screens.TogglePause();
-        else if (ctrl && (key is SDLK_UP or SDLK_DOWN) && !screens.InQueue)
+        else if (ctrl && (key is Key.Up or Key.Down) && !screens.InQueue)
         {
-            int change = key == SDLK_UP ? 5 : -5;
+            int change = key == Key.Up ? 5 : -5;
             settings.Volume = Math.Clamp(settings.Volume + change, 0, 100);
             notifications.Flash($"Volume {settings.Volume}%");
         }
-        else screens.HandleKey(key, ctrl, shift, window.Canvas.Measure().Height);
+        else screens.HandleKey(key, ctrl, shift, height);
     }
 
     public void Dispose()
     {
-        jobs.LibraryChanged -= browser.Refresh;
+        jobs.LibraryChanged -= Refresh;
         settings.Save();
     }
 }

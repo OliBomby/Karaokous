@@ -2,7 +2,7 @@ namespace Karaokous;
 
 // Start sings all parts. A singer's name is a shortcut to just that part.
 // Duets share one name row, while larger groups show every name at once.
-internal sealed class VocalMenu(SongSelection selection)
+internal sealed class VocalMenu(SongSelection selection, Action drawBackground)
 {
     internal enum Result { Stay, Start, Cancel }
 
@@ -12,7 +12,7 @@ internal sealed class VocalMenu(SongSelection selection)
 
     public SongSelection Selection => selection;
     public bool CanAutoStart { get; private set; } = true;
-    bool Duet => names.Length == 2;
+    public bool Duet => names.Length == 2;
     int Quit => Duet ? 2 : names.Length + 1;
 
     static string[] PartNames(Part[] parts)
@@ -23,18 +23,15 @@ internal sealed class VocalMenu(SongSelection selection)
             : $"{part.Name} (P{i + 1})").ToArray();
     }
 
-    public Result HandleKey(SDL_Keycode key, double height)
+    public Result HandleKey(Key key, double height)
     {
         switch (key)
         {
-            case SDLK_ESCAPE: return Result.Cancel;
-            case SDLK_RETURN when cursor == Quit: return Result.Cancel;
-            case SDLK_RETURN:
-                if (cursor != 0) selection.PartIndex = Duet ? duetPart : cursor - 1;
-                return Result.Start;
+            case Key.Escape: return Result.Cancel;
+            case Key.Enter: return Choose(cursor);
 
-            case SDLK_LEFT or SDLK_RIGHT:
-                int direction = key == SDLK_LEFT ? -1 : 1;
+            case Key.Left or Key.Right:
+                int direction = key == Key.Left ? -1 : 1;
                 if (Duet)
                 {
                     if (cursor == 1) duetPart = (duetPart + direction + names.Length) % names.Length;
@@ -43,12 +40,8 @@ internal sealed class VocalMenu(SongSelection selection)
                 else cursor = Math.Clamp(cursor + direction, 0, Quit);
                 break;
 
-            case SDLK_UP or SDLK_DOWN:
-                int columns = VoiceGrid.Fit(names.Length, height).Columns;
-                if (key == SDLK_DOWN)
-                    cursor = cursor == 0 ? 1 : Math.Min(Quit, cursor + columns);
-                else
-                    cursor = cursor == Quit ? Quit - 1 : Math.Max(0, cursor - columns);
+            case Key.Up or Key.Down:
+                MoveRow(key == Key.Up ? -1 : 1, height);
                 break;
             default: return Result.Stay;
         }
@@ -58,17 +51,27 @@ internal sealed class VocalMenu(SongSelection selection)
         return Result.Stay;
     }
 
-    public void Draw(Canvas canvas)
+    public void MoveRow(int direction, double height)
     {
-        string hint = cursor == 0 ? "Start performing"
-            : cursor == Quit ? "Exit to song browser"
-            : Duet ? "Change vocal track" : "Sing this part";
+        int columns = VoiceGrid.Fit(names.Length, height).Columns;
+        if (direction > 0) cursor = cursor == 0 ? 1 : Math.Min(Quit, cursor + columns);
+        else cursor = cursor == Quit ? Quit - 1 : Math.Max(0, cursor - columns);
+        CanAutoStart = false;
+    }
 
-        if (Duet) MenuOverlay.Draw(canvas, ["Start", names[duetPart], "Quit"], cursor, hint);
-        else
-        {
-            var grid = VoiceGrid.Fit(names.Length, canvas.Height);
-            MenuOverlay.DrawGroup(canvas, grid, names, cursor, hint);
-        }
+    public void DrawReady() => drawBackground();
+    public int Cursor => cursor;
+    public string[] Labels => Duet ? ["Start", names[duetPart], "Quit"] : names;
+    public string Hint => cursor == 0 ? "Start performing"
+        : cursor == Quit ? "Exit to song browser"
+        : Duet ? "Change vocal track" : "Sing this part";
+
+    public Result Choose(int index)
+    {
+        CanAutoStart = false;
+        cursor = index;
+        if (cursor == Quit) return Result.Cancel;
+        if (cursor != 0) selection.PartIndex = Duet ? duetPart : cursor - 1;
+        return Result.Start;
     }
 }

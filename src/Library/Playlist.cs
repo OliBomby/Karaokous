@@ -16,6 +16,8 @@ internal sealed class Playlist(Settings settings)
     readonly Lock gate = new();
     readonly List<Request> requests = [];
     readonly GuestScheduler scheduler = new();
+    public event Action? Changed;
+
     long nextId;
     // The first confirmedCount entries keep their slots during automatic scheduling.
     int confirmedCount;
@@ -34,6 +36,7 @@ internal sealed class Playlist(Settings settings)
                 if (row.Confirmed) confirmedCount++;
                 nextId = Math.Max(nextId, row.Id);
             }
+            Changed?.Invoke();
         }
     }
 
@@ -193,6 +196,10 @@ internal sealed class Playlist(Settings settings)
         Save();
     }
 
-    void Save() => Storage.Save("queue.json", requests.Select((r, i) =>
-        new Saved(r.Id, r.Song.File, r.Name, r.Duration, i < confirmedCount)));
+    void Save()
+    {
+        Changed?.Invoke();
+        Storage.Save("queue.json", requests.Select((r, i) =>
+            new Saved(r.Id, r.Song.File, r.Name, r.Duration, i < confirmedCount)));
+    }
 }

@@ -15,16 +15,16 @@ internal sealed class PauseMenu(bool canSkip)
 
     public void Move(int direction) => index = (index + direction + items.Length) % items.Length;
 
-    public void Draw(Canvas canvas)
+    public string[] Labels => items.Select(item => item.ToString()).ToArray();
+    public int Index => index;
+    public void Select(int row) => index = row;
+
+    public string Hint => Selected switch
     {
-        string hint = Selected switch
-        {
-            Action.Resume => "Back to performing!",
-            Action.Restart => "Start the song\nfrom the beginning",
-            Action.Skip => "Skip current song",
-            Action.Abort => "Exit to song browser and mark song broken",
-            _ => "Exit to song browser"
-        };
-        MenuOverlay.Draw(canvas, items.Select(item => item.ToString()).ToArray(), index, hint);
-    }
+        Action.Resume => "Back to performing!",
+        Action.Restart => "Start the song\nfrom the beginning",
+        Action.Skip => "Skip current song",
+        Action.Abort => "Exit to song browser and mark song broken",
+        _ => "Exit to song browser"
+    };
 }

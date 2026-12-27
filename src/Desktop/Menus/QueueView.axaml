@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Karaokous"
+             x:Class="Karaokous.QueueView" x:ClassModifier="internal"
+             x:DataType="app:QueuePage" x:CompileBindings="True">
+    <Grid>
+        <ItemsControl ItemsSource="{Binding Rows}" Margin="{Binding Offset}" VerticalAlignment="Top">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="app:QueueRow">
+                    <Button Command="{Binding Command}" Height="{Binding Step}" AutomationProperties.Name="{Binding Title}">
+                        <Grid ColumnDefinitions="922.05,*,245.88" Margin="{Binding Lift}">
+                            <app:ThemeText Text="{Binding Title}" Face="{Binding Face}" Height="{Binding TextHeight}" Zoom="2" />
+                            <app:ThemeText Text="{Binding Time}" Face="{Binding Face}" Height="{Binding TextHeight}" Zoom="2"
+                                           Grid.Column="2" Alignment="Right" />
+                        </Grid>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <app:CoversView ItemsSource="{Binding Covers}" />
+    </Grid>
+</UserControl>

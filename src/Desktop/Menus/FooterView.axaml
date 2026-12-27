@@ -1,0 +1,10 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Karaokous"
+             x:Class="Karaokous.FooterView" x:ClassModifier="internal"
+             x:DataType="app:Footer" x:CompileBindings="True">
+    <Grid Height="48" Margin="0,0,0,14" VerticalAlignment="Bottom">
+        <Image Source="{Binding Background}" Stretch="Fill" />
+        <app:ThemeText Text="{Binding Text}" Margin="27,0,59,0" />
+    </Grid>
+</UserControl>

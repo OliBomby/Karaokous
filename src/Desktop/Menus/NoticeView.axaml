@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Karaokous"
+             x:Class="Karaokous.NoticeView" x:ClassModifier="internal"
+             x:DataType="app:NoticeModel" x:CompileBindings="True">
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Margin="{Binding Offset}" Height="136.6" Spacing="10.928"
+                IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel VerticalAlignment="Center" Width="{Binding TextWidth}">
+            <app:ThemeText Text="{x:Static app:NoticeModel.Heading}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
+            <app:ThemeText Text="{x:Static app:NoticeModel.Prompt}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
+            <app:ThemeText Text="{Binding Link}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
+        </StackPanel>
+        <Image Source="{Binding Code}" Width="136.6" RenderOptions.BitmapInterpolationMode="None" />
+    </StackPanel>
+</UserControl>

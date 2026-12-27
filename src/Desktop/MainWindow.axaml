@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:Karaokous"
+        x:Class="Karaokous.MainWindow" x:ClassModifier="internal"
+        Title="Karaokous" Width="1366" Height="768"
+        UseLayoutRounding="False" Background="Black" DragDrop.AllowDrop="True">
+    <Window.Styles>
+        <StyleInclude Source="/Desktop/MenuStyles.axaml" />
+    </Window.Styles>
+    <Window.Template>
+        <ControlTemplate>
+            <ContentPresenter Background="{TemplateBinding Background}"
+                              Content="{TemplateBinding Content}" />
+        </ControlTemplate>
+    </Window.Template>
+
+    <Panel x:DataType="app:MenuPresenter" x:CompileBindings="True" x:Name="Scene" ClipToBounds="True" Focusable="True" Background="Black">
+        <app:StageSurface x:Name="Stage" Stretch="Fill" RenderOptions.BitmapInterpolationMode="None" />
+
+        <!-- Theme units are relative to width. Playback stays at physical resolution. -->
+        <Viewbox Stretch="Fill">
+            <Grid Width="1366" Height="{Binding Height}" RenderOptions.BitmapInterpolationMode="LowQuality">
+                <Image Source="{Binding Background}" Stretch="UniformToFill" />
+                <Image Source="{Binding Tint}" Opacity="{Binding Blend}" Stretch="UniformToFill" />
+
+                <Image Source="{Binding Page.Background}" Stretch="UniformToFill" />
+                <ContentPresenter x:Name="PageHost" Content="{Binding $parent[Grid].((app:MenuPresenter)DataContext).Page}"
+                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <ContentPresenter.DataTemplates>
+                        <DataTemplate DataType="app:HomePage"><app:HomeView /></DataTemplate>
+                        <DataTemplate DataType="app:OptionsPage"><app:OptionsView /></DataTemplate>
+                        <DataTemplate DataType="app:FolderPage"><app:FolderView /></DataTemplate>
+                        <DataTemplate DataType="app:DevicePage"><app:DeviceView /></DataTemplate>
+                        <DataTemplate DataType="app:BrowserPage"><app:BrowserView /></DataTemplate>
+                        <DataTemplate DataType="app:QueuePage"><app:QueueView /></DataTemplate>
+                    </ContentPresenter.DataTemplates>
+                </ContentPresenter>
+
+                <app:NoticeView DataContext="{Binding Notice}" IsHitTestVisible="False" />
+                <Image Source="{Binding Logo}" Height="136.6" HorizontalAlignment="Left"
+                       VerticalAlignment="Top" Margin="68.3,13.66,0,0" IsHitTestVisible="False" />
+                <app:PopupView DataContext="{Binding Popup}" />
+                <Border Background="#C3000000" Width="980" Height="80" Margin="0,72,0,0"
+                        IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        IsHitTestVisible="False" VerticalAlignment="Top">
+                    <app:ThemeText Face="mainmenu_option_selected" Text="{Binding Message}"
+                                   Width="920" Zoom="0.84" Alignment="Center" />
+                </Border>
+            </Grid>
+        </Viewbox>
+    </Panel>
+</Window>

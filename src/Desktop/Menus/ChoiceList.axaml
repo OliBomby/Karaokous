@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Karaokous"
+             x:Class="Karaokous.ChoiceList" x:ClassModifier="internal"
+             x:DataType="app:ChoicePage" x:CompileBindings="True">
+    <Panel>
+        <!-- The highlight moves independently of the scrolling rows. -->
+        <Grid Height="{Binding Step}" VerticalAlignment="Top">
+            <Grid.RenderTransform>
+                <TranslateTransform Y="{Binding SelectionY}" />
+            </Grid.RenderTransform>
+            <Image Source="{Binding Highlight}" Stretch="Fill" HorizontalAlignment="Left"
+                   Width="{Binding BarWidth}" Height="{Binding BarHeight}" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="app:MenuRow">
+                    <StackPanel>
+                        <Button Command="{Binding Command}" Height="{Binding Height}" AutomationProperties.Name="{Binding Title}">
+                            <app:ThemeText Text="{Binding Title}" Face="{Binding Face}" Zoom="{Binding Zoom}"
+                                           Margin="41,0,0,0" MaxWidth="1100" HorizontalAlignment="Left" />
+                        </Button>
+                        <Panel Height="{Binding Height}" IsVisible="{Binding Gap}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Panel>
+</UserControl>

@@ -1,0 +1,27 @@
+<ItemsControl xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:app="using:Karaokous"
+         x:Class="Karaokous.CoversView" x:ClassModifier="internal"
+         x:CompileBindings="True">
+    <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><Panel /></ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="app:Cover">
+            <StackPanel Margin="{Binding Offset}" Width="{Binding ImageWidth}" VerticalAlignment="Top"
+                        HorizontalAlignment="Left" RenderTransformOrigin="50%,50%" RenderTransform="{Binding Projection}">
+                <Button Height="{Binding ImageHeight}" Command="{Binding Command}" AutomationProperties.Name="{Binding Name}">
+                    <Panel>
+                        <Image Source="{Binding Image}" Stretch="Fill" />
+                        <Border Background="Black" Opacity="{Binding Shade}" />
+                    </Panel>
+                </Button>
+                <Panel Height="{Binding ImageHeight}" IsVisible="{Binding Reflect}" Opacity="0.4"
+                       IsHitTestVisible="False" RenderTransform="scale(1,-1)">
+                    <Image Source="{Binding Image}" Stretch="Fill" />
+                    <Border Background="Black" Opacity="{Binding ReflectionShade}" />
+                </Panel>
+            </StackPanel>
+        </DataTemplate>
+    </ItemsControl.ItemTemplate>
+</ItemsControl>

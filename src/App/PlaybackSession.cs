@@ -2,7 +2,7 @@ namespace Karaokous;
 
 // A performance owns one turn in the playlist, even when the host restarts
 // or reloads the chart. Previews never enter this session.
-internal sealed class PlaybackSession(DesktopWindow window, Settings settings, Playlist queue) : IDisposable
+internal sealed class PlaybackSession(Display display, Settings settings, Playlist queue) : IDisposable
 {
     SongSelection? choice;
     StageView? prepared;
@@ -13,8 +13,8 @@ internal sealed class PlaybackSession(DesktopWindow window, Settings settings, P
 
     public void Prepare(Song song)
     {
-        window.Canvas.ClearImages();
-        prepared = new StageView(window.Canvas, settings, song);
+        display.Canvas.ClearImages();
+        prepared = new StageView(display.Canvas, settings, song);
         prepared.OpenVideo(Math.Max(0, song.Start));
     }
 
@@ -22,7 +22,7 @@ internal sealed class PlaybackSession(DesktopWindow window, Settings settings, P
 
     public bool TryStart(SongSelection selection)
     {
-        if (prepared == null) window.Canvas.ClearImages();
+        if (prepared == null) display.Canvas.ClearImages();
         var song = selection.Song;
         stage = Open(selection, song.Start > 0 ? song.Start : -1);
 
@@ -41,7 +41,7 @@ internal sealed class PlaybackSession(DesktopWindow window, Settings settings, P
 
     Stage Open(SongSelection selection, double start)
     {
-        var next = new Stage(window.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start, prepared);
+        var next = new Stage(display.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start, prepared);
         prepared = null; // The live stage now owns the background and video decoder.
         lastProgress = Math.Max(0, next.Position);
         return next;

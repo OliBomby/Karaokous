@@ -23,7 +23,7 @@ internal sealed class PlaylistMenu(Playlist queue)
 
     // Follow the highlighted request across phone edits. If it disappears,
     // stay on the nearest song. An empty queue selects the first new arrival.
-    Upcoming[] Rows()
+    public Upcoming[] Rows()
     {
         var rows = queue.Snapshot();
         int found = selectedId == null ? -1 : Array.FindIndex(rows, row => row.Entry.Id == selectedId);
@@ -33,61 +33,91 @@ internal sealed class PlaylistMenu(Playlist queue)
         return rows;
     }
 
-    public void Draw(Canvas canvas)
+    public string? Background => background;
+    public PlaylistPopup? Popup => popup;
+
+    public void OpenActions(long? id)
     {
-        var rows = Rows();
-        PlaylistView.Draw(canvas, background, rows, Index);
-        popup?.Draw(canvas, fullPage: rows.Length + 1 >= PlaylistView.VisibleRows);
+        // A guest may have moved or removed this request since the last frame.
+        var rows = queue.Snapshot();
+        int index = id == null ? rows.Length : Array.FindIndex(rows, row => row.Entry.Id == id);
+        if (index < 0) return;
+        Index = index;
+        selectedId = id;
+        optionsSelected = id == null && rows.Length > 0;
+        popup = id == null ? PlaylistPopup.Options() : PlaylistPopup.Song(id.Value, index, rows.Length);
     }
 
-    public Result HandleKey(SDL_Keycode key, bool ctrl)
+    public Result Back()
     {
+        if (popup == null) return new(Browse: true);
+        popup = null;
+        return default;
+    }
+
+    public void Move(int direction)
+    {
+        if (popup != null)
+        {
+            popup.Move(direction);
+            return;
+        }
+
         var rows = Rows();
-        if (popup != null) return PopupKey(popup, key, rows);
+        Index = Math.Clamp(Index + direction, 0, rows.Length);
+        optionsSelected = Index == rows.Length && rows.Length > 0;
+        selectedId = rows.ElementAtOrDefault(Index)?.Entry.Id;
+    }
+
+    public Result HandleKey(Key key, bool ctrl)
+    {
+        if (key == Key.Escape) return Back();
+        if (popup != null)
+        {
+            if (key == Key.Enter) return ChooseAction(popup.Index);
+            popup.Move(key);
+            return default;
+        }
+
+        if (!ctrl && key is Key.Up or Key.Down)
+        {
+            Move(key == Key.Up ? -1 : 1);
+            return default;
+        }
+
+        var rows = Rows();
         var entry = rows.ElementAtOrDefault(Index)?.Entry;
 
         switch (key)
         {
-            case SDLK_ESCAPE: return new(Browse: true);
-            case SDLK_RETURN when entry != null: return new(Play: entry);
-            case SDLK_LEFT:
+            case Key.Enter when entry != null: return new(Play: entry);
+            case Key.Left:
                 popup = PlaylistPopup.Options();
                 break;
-            case SDLK_RETURN or SDLK_RIGHT or SDLK_SPACE:
-                popup = entry == null ? PlaylistPopup.Options() : PlaylistPopup.Song(entry.Id, Index, rows.Length);
+            case Key.Enter or Key.Right or Key.Space:
+                OpenActions(entry?.Id);
                 break;
-            case SDLK_s when ctrl:
+            case Key.S when ctrl:
                 queue.Shuffle();
                 break;
-            case SDLK_DELETE when entry != null:
+            case Key.Delete when entry != null:
                 queue.Edit(Index, entry.Id);
                 break;
-            case SDLK_UP or SDLK_DOWN:
-                int direction = key == SDLK_UP ? -1 : 1;
-                if (ctrl)
-                {
-                    if (entry != null) queue.Edit(Index, entry.Id, Index + direction);
-                    Rows();
-                    break;
-                }
-                Index = Math.Clamp(Index + direction, 0, rows.Length);
-                optionsSelected = Index == rows.Length && rows.Length > 0;
-                selectedId = rows.ElementAtOrDefault(Index)?.Entry.Id;
+            case Key.Up or Key.Down when ctrl && entry != null:
+                int direction = key == Key.Up ? -1 : 1;
+                queue.Edit(Index, entry.Id, Index + direction);
+                Rows();
                 break;
         }
         return default;
     }
 
-    Result PopupKey(PlaylistPopup menu, SDL_Keycode key, Upcoming[] rows)
+    public Result ChooseAction(int row)
     {
-        if (key is not (SDLK_RETURN or SDLK_ESCAPE))
-        {
-            menu.Move(key);
-            return default;
-        }
-
+        if (popup is not { } menu) return default;
+        menu.Select(row);
         popup = null;
-        if (key == SDLK_ESCAPE) return default;
+        var rows = Rows();
 
         // A popup belongs to the original request, even if a guest has
         // moved or removed it while the operator was reading the choices.

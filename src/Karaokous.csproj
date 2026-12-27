@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="QRCoder" Version="1.7.0" />
     <PackageReference Include="FFMpegCore" Version="6.0.0" />
     <PackageReference Include="OggVorbisEncoder" Version="1.2.2" />

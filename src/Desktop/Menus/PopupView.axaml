@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Karaokous"
+             x:Class="Karaokous.PopupView" x:ClassModifier="internal"
+             x:DataType="app:PopupModel" x:CompileBindings="True">
+    <Grid Background="Transparent" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Panel Width="{Binding PanelWidth}" Height="{Binding PanelHeight}">
+            <Image Source="{Binding Background}" Stretch="Fill" />
+            <ItemsControl ItemsSource="{Binding Rows}" VerticalAlignment="Center">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:PopupRow">
+                        <ItemsControl ItemsSource="{Binding Options}" Height="{Binding Height}" HorizontalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="app:PopupOption">
+                                    <Button Command="{Binding Command}" Width="{Binding CellWidth}" AutomationProperties.Name="{Binding Title}">
+                                        <app:ThemeText Face="{Binding Face}" Text="{Binding Title}" Alignment="{Binding Alignment}"
+                                                       Width="{Binding TextWidth}" Height="{Binding TextHeight}" Margin="0,-20" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Panel>
+        <ItemsControl ItemsSource="{Binding Lines}" Width="{Binding CommentWidth}" Margin="{Binding CommentOffset}"
+                      VerticalAlignment="Top" HorizontalAlignment="Center">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                    <app:ThemeText Text="{Binding}" Face="instrumentmenu_comment"
+                                   Height="{Binding $parent[ItemsControl].((app:PopupModel)DataContext).LineHeight}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
+</UserControl>

@@ -5,7 +5,7 @@ namespace Karaokous;
 
 // Previews and jukebox tracks share one player. Neither takes a turn in
 // the playlist. The desktop host disposes this player before the window.
-internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, DesktopWindow window) : IDisposable
+internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Display display) : IDisposable
 {
     const double RefreshDelay = .35;
     const double SelectionDelay = .30;
@@ -14,6 +14,8 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, De
     readonly Stopwatch clock = Stopwatch.StartNew();
     double previewAt = double.PositiveInfinity;
     Stage? player;
+
+    public event Action? PlayerChanged;
 
     public bool Active => player != null;
     public bool Jukebox { get; private set; }
@@ -67,7 +69,8 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, De
         if (!Jukebox)
             start = song.Preview > 0 ? song.Preview : Math.Min(30, Media.Duration(song) / 3);
 
-        player = new Stage(window.Canvas, settings, song, null, [], start);
+        player = new Stage(display.Canvas, settings, song, null, [], start);
+        PlayerChanged?.Invoke();
     }
 
     public void TogglePause()
@@ -77,18 +80,12 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, De
 
     public void Jump(int direction) => player?.Jump(direction);
 
+    public bool ShowVideo => Jukebox || player != null && player.Song == browser.Selected;
+
     public void Draw(Canvas canvas, double idleSeconds)
     {
-        if (!Jukebox)
-        {
-            // The previous preview can still be playing while the cursor moves.
-            var song = browser.Selected;
-            if (player != null && player.Song == song) player.Draw();
-            else canvas.Background(canvas.Image(song?.Background ?? "songs_bg_default.svg"));
-            return;
-        }
-
         player?.Draw();
+        if (!Jukebox) return;
         if (player?.Audio.Paused == true)
             canvas.Text.Label("songs_song", "Paused", Width / 2, canvas.Height / 2, center: true);
         if (idleSeconds < JukeboxTitleSeconds)
@@ -99,8 +96,10 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, De
     // preview delay. Stopping the old player must leave that timer intact.
     public void Stop()
     {
-        player?.Dispose();
+        if (player == null) return;
+        player.Dispose();
         player = null;
+        PlayerChanged?.Invoke();
     }
 
     public void Dispose() => Stop();

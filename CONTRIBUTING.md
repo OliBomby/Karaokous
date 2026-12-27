@@ -6,7 +6,7 @@ For installation, controls and guest requests, see the [player guide](README.md)
 
 ## Build from source
 
-Install the .NET 11 SDK, Python 3 and [stable Rust](https://rustup.rs/) with a platform linker. On Windows use the MSVC Rust toolchain with the Visual Studio C++ Build Tools. On macOS use the Xcode command line tools. The .NET build runs Cargo with the checked-in lockfile. NuGet supplies the graphics packages and the SDL bindings. Run from the repository root.
+Install the .NET 11 SDK, Python 3 and [stable Rust](https://rustup.rs/) with a platform linker. On Windows use the MSVC Rust toolchain with the Visual Studio C++ Build Tools. On macOS use the Xcode command line tools. The .NET build runs Cargo with the checked-in lockfile. NuGet supplies Avalonia, the graphics packages and the SDL bindings. Run from the repository root.
 
 ```sh
 dotnet restore --locked-mode
@@ -46,15 +46,17 @@ Want to change the hint under **Perform**? Open [HomeMenu.cs](src/App/HomeMenu.c
 | I want to change… | Start here | Check the result |
 | --- | --- | --- |
 | Desktop startup and service lifetimes | [DesktopHost](src/App/DesktopHost.cs) and [Program](src/Program.cs) | Start with `--browser`, `--play` and `--server-only` |
+| Window, fullscreen or keyboard events | [MainWindow](src/Desktop/MainWindow.axaml.cs) | [Desktop test](tests/desktop.py) |
+| The view for each screen | [MainWindow.axaml](src/Desktop/MainWindow.axaml) and [menu layouts](src/Desktop/Menus) | [Headless captures](tests/MenuFrames.cs) |
 | Which screen opens next | [Navigation](src/App/Navigation.cs) | [Desktop test](tests/desktop.py) |
-| A home menu item or hint | [HomeMenu](src/App/HomeMenu.cs) | `CheckHomeMenu` and the menu screenshots |
+| A home menu item or hint | [HomeMenu](src/App/HomeMenu.cs) and [HomeView](src/Desktop/Menus/HomeView.axaml) | `CheckHomeMenu` and the menu screenshots |
 | Settings navigation and layout | [ConfigurationMenu](src/App/ConfigurationMenu.cs), [AudioDevices](src/App/AudioDevices.cs) and [FolderPicker](src/App/FolderPicker.cs) | [Menu frames](tests/MenuFrames.cs) and [desktop test](tests/desktop.py) |
 | A setting or its default | [SettingsScreen](src/App/SettingsScreen.cs) and [Settings](src/App/Settings.cs) | Change it, save, reopen the player |
 | Search, sort, filters or autoplay eligibility | [SongBrowser](src/App/SongBrowser.cs) | `CheckBrowser` and the [library benchmark](#library-benchmark) |
 | Browser shortcuts and playlist popup actions | [BrowserScreen](src/App/BrowserScreen.cs) | [Desktop test](tests/desktop.py) |
 | Preview timing and jukebox playback | [BrowserPlayback](src/App/BrowserPlayback.cs) | [Desktop test](tests/desktop.py) |
 | Part selection and group layout | [VocalMenu](src/App/VocalMenu.cs) and [VoiceGrid](src/Graphics/VoiceGrid.cs) | `CheckSongSelection` and the menu screenshots |
-| Popup spacing and cover perspective | [MenuOverlay](src/Graphics/MenuOverlay.cs) and [CoverCarousel](src/Graphics/CoverCarousel.cs) | Menu screenshots |
+| Popup spacing and cover perspective | [PopupModel](src/Desktop/Menus/PopupModel.cs) and [Cover](src/Desktop/Menus/Cover.cs) | Menu screenshots |
 | Start, restart or finish a guest turn | [PlaybackSession](src/App/PlaybackSession.cs) | Play counts and guest cancellation in the desktop test |
 | Effects, vocals or guide tone | [AudioMixer](src/Playback/AudioMixer.cs) | `CheckAudioMixer` |
 | A playback shortcut | [PerformanceScreen](src/App/PerformanceScreen.cs) | [Desktop test](tests/desktop.py) |
@@ -78,7 +80,15 @@ The named checks live in [tests/Program.cs](tests/Program.cs). The [verification
 
 [BackgroundJobs](src/App/BackgroundJobs.cs) runs the initial scan and restores the queue while the window opens. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
 
-[DesktopWindow](src/App/DesktopWindow.cs) owns the current canvas. Changing the theme or monitor replaces it. Fetch the current canvas when starting a song and keep the old one out of long-lived menu state.
+[KaraokeApplication](src/Desktop/KaraokeApplication.cs) opens one Avalonia window and schedules updates on its dispatcher. [Navigation](src/App/Navigation.cs) owns the active `Screen`. Settings has its own `SettingsPage`. Both are C# unions, so adding a destination also points you to the page mappings that need updating. The screen owns its selection and actions.
+
+[MenuPresenter](src/Desktop/MenuPresenter.cs) listens for navigation, input, library, preview and playlist changes. A phone edit can arrive on a server thread, so the presenter posts it to the UI dispatcher. It retires the old [button commands](src/Desktop/MenuActions.cs) immediately on invalidation and builds one page on the next frame, even when several things changed together. Idle frames keep the page and update the animations and message.
+
+The six data templates in [MainWindow.axaml](src/Desktop/MainWindow.axaml) select a layout by page type. For example, [HomeMenu](src/App/HomeMenu.cs) defines the four choices, [HomePage](src/Desktop/Menus/HomePage.cs) supplies the labels, images and commands, and [HomeView](src/Desktop/Menus/HomeView.axaml) positions the list. Home and Configure share [ChoiceList](src/Desktop/Menus/ChoiceList.axaml), including the moving selection bar. The browser and queue share [cover buttons](src/Desktop/Menus/CoversView.axaml). The vocal picker, playlist actions and pause menu share [PopupView](src/Desktop/Menus/PopupView.axaml).
+
+[MenuStyles](src/Desktop/MenuStyles.axaml) defines the control templates. Keep keyboard focus on the screen so typing in the browser still reaches the IME. Buttons invoke the same actions as the keyboard. Use [ThemeText](src/Desktop/Controls/ThemeText.cs) for a single SVG-styled label. It shares the stage’s font shaping and outline code. Avalonia handles layout, image transforms, hit testing and compositing. [MenuTheme](src/Desktop/Controls/MenuTheme.cs) caches the pictures and shaped runs.
+
+[Display](src/App/Display.cs) creates the playback canvas on demand. The SDL renderer draws the video preview, jukebox or karaoke stage into memory. [StageSurface](src/Desktop/Controls/StageSurface.cs) copies that frame into an Avalonia bitmap at the monitor’s physical resolution. The part picker and pause buttons sit above the stage in the visual tree. Print Screen captures the whole scene including overlays.
 
 ## Follow one guest request
 
@@ -95,7 +105,7 @@ The named checks live in [tests/Program.cs](tests/Program.cs). The [verification
 
 **Two threads can touch the playlist.** Phone requests and desktop controls go through the same locked operations. A row number can become stale while a guest is looking at it. Pass the entry ID when moving or removing a request. Scheduling predicts future turns on a copy of the balances. Only elapsed singing time affects the permanent balance for this session.
 
-**One thread owns the display.** A scan or export posts its result to the pending queue in `BackgroundJobs`. [MenuBackground](src/Graphics/MenuBackground.cs) prepares tinted pixels in the background. The display thread uploads the texture. Keep SDL window and texture operations on that thread.
+**One thread owns the display.** A scan or export posts its result to the pending queue in `BackgroundJobs`. [MenuBackground](src/Desktop/Controls/MenuBackground.cs) prepares tinted pixels in the background. The display thread updates the two background images. Keep Avalonia controls and SDL texture operations on that thread.
 
 ## Run the tests
 
@@ -111,7 +121,7 @@ dotnet format whitespace Karaokous.slnx --verify-no-changes
 python3 tests/desktop.py src/bin/Release/net11.0/Karaokous
 ```
 
-The desktop test creates silent media, drives the actual player under Xvfb and checks state on disk and over HTTP.
+The desktop test creates silent media, drives keyboard and mouse controls under Xvfb and checks state on disk and over HTTP. It also checks that typing filters the browser and that Print Screen saves exactly the paused image shown in the window.
 
 ### Phone requests
 
@@ -142,7 +152,7 @@ The checks use an isolated profile, time full and cached scans, and compare the 
 
 ### Visual regression checks
 
-The test renderer uses SDL's software driver and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. [Frames](tests/Frames.cs) supplies fixed playback times. [MenuFrames](tests/MenuFrames.cs) sends SDL keys before the first frame so the tint is repeatable.
+The tests use the desktop’s windowless renderer and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. [Frames](tests/Frames.cs) supplies fixed playback times. [MenuFrames](tests/MenuFrames.cs) opens the actual AXAML window on Avalonia.Headless, sends key events before the first draw and captures the composited pixels. It also renders pause and guest overlays with fixed clocks and addresses.
 
 There are 135 fixed rendering samples and 168 menu and webserver notice screenshots. The menu set covers the browser playlist popup, duet and group selectors, and all five pause actions. Each theme has a fixed playlist background for these checks. The notice tests draw a sample address without opening a network listener.
 
@@ -251,4 +261,4 @@ Run `python3 tools/package.py linux-x64` for a native Linux build. The same scri
 
 See [the comparison and acceptance report](COMPARISON.md) for measurements and limits.
 
-The archives include the .NET 11 runtime, ASP.NET Core, SDL2, Skia, HarfBuzz, theme fonts, FFmpeg, ffprobe, the phone client and the Rust inference worker. Linux x64 needs a glibc desktop. The Windows and macOS builds were cross-published and inspected on Linux. Verify playback on native machines before release. The packages are unsigned and the macOS packages are not notarized.
+The archives include the .NET 11 runtime, ASP.NET Core, Avalonia, SDL2, Skia, HarfBuzz, theme fonts, FFmpeg, ffprobe, the phone client and the Rust inference worker. Linux x64 needs a glibc desktop. The Windows and macOS builds were cross-published and inspected on Linux. Verify playback on native machines before release. The packages are unsigned and the macOS packages are not notarized.

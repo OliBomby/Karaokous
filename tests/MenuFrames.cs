@@ -1,12 +1,15 @@
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Karaokous;
 using SkiaSharp;
 using static SDL2.SDL;
-using static SDL2.SDL.SDL_Keycode;
+using Avalonia.Input;
 
-// Drive the same key handlers and screenshot command as a real user.
-// All input is queued before the first frame so the tint always starts at zero.
+// Load the real AXAML pages and send the same routed key events as a user.
+// The test controls the first draw so the background tint starts at zero.
 internal static class MenuFrames
 {
     public static void Capture(string folder, string library)
@@ -16,11 +19,14 @@ internal static class MenuFrames
 
         // Paths shows the profile's subdirectories. Give it an empty, stable list.
         Storage.UserProfile = Directory.CreateDirectory(Path.Combine(library, "empty")).FullName;
+        AppBuilder.Configure<Application>()
+            .UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .SetupWithoutStarting();
+
         SDL_SetMainReady();
         SDL_SetHint("SDL_AUDIODRIVER", "dummy");
-        SDL_SetHint("SDL_VIDEODRIVER", "dummy");
-        SDL_SetHint("SDL_RENDER_DRIVER", "software");
-        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
+        if (SDL_Init(SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
 
         try
         {
@@ -50,10 +56,39 @@ internal static class MenuFrames
             image.Encode(file, SKEncodedImageFormat.Png, 100);
     }
 
+    static void CheckMenuChanges(IServiceProvider services, MainWindow window, Desktop desktop)
+    {
+        var menus = services.GetRequiredService<MenuPresenter>();
+        var home = (HomePage)menus.Page!;
+        window.RenderFrame();
+        if (menus.Page != home) throw new InvalidOperationException("Idle frame replaced the home page");
+
+        desktop.Scroll(1, menus.Height);
+        window.RenderFrame();
+        if (menus.Page is not HomePage selected || !selected.Rows[1].Selected)
+            throw new InvalidOperationException("Wheel did not select Playlist");
+
+        // A late pointer release on Perform must not undo the navigation.
+        selected.Rows[1].Command.Execute(null);
+        home.Rows[0].Command.Execute(null);
+        window.RenderFrame();
+        if (menus.Page is not QueuePage) throw new InvalidOperationException("Retired button accepted a click");
+
+        // A phone can change the visible queue without any desktop input.
+        var queue = services.GetRequiredService<Playlist>();
+        var song = services.GetRequiredService<Catalog>().Songs.Single();
+        Task.Run(() => queue.Add(song, 200, "Guest")).GetAwaiter().GetResult();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.RenderFrame();
+        if (menus.Page is not QueuePage page || !page.Rows[0].Title.Contains("Guest"))
+            throw new InvalidOperationException("Guest request did not reach the open playlist");
+        queue.Clear();
+    }
+
     static void CaptureTheme(string folder, string library, string theme)
     {
         string prefix = theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();
-        void Capture(string name, params SDL_Keycode[] keys)
+        void Capture(string name, params Key[] keys)
         {
             var settings = new Settings
             {
@@ -73,49 +108,53 @@ internal static class MenuFrames
                     throw new InvalidDataException("Missing menu fixture");
 
                 var desktop = host.Services.GetRequiredService<Desktop>();
-                foreach (var key in keys) Press(key);
-                Press(SDLK_PRINTSCREEN);
-                Push(new SDL_Event { type = SDL_EventType.SDL_QUIT });
-                desktop.Run(openBrowser: false, play: null);
+                desktop.Open(openBrowser: false, play: null);
+                desktop.Update();
+                var window = host.Services.GetRequiredService<MainWindow>();
+                window.Show();
+                foreach (var key in keys) window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+                window.RenderFrame();
+                using var captured = window.CaptureRenderedFrame()
+                    ?? throw new InvalidDataException($"No frame for {name}");
+                captured.Save(Path.Combine(folder, $"{prefix}-{name}.png"), PngBitmapEncoderOptions.Default);
+                if (name == "home") CheckMenuChanges(host.Services, window, desktop);
+                window.Close();
             }
             finally { host.StopAsync().GetAwaiter().GetResult(); }
-
-            string screenshot = Directory.GetFiles(Storage.Home, "karaokous-*.png").Single();
-            File.Move(screenshot, Path.Combine(folder, $"{prefix}-{name}.png"), overwrite: true);
         }
 
         Capture("home");
-        Capture("playlist", SDLK_DOWN);
-        Capture("config", SDLK_DOWN, SDLK_DOWN);
-        Capture("quit", SDLK_UP);
-        Capture("wrap", SDLK_UP, SDLK_DOWN);
+        Capture("playlist", Key.Down);
+        Capture("config", Key.Down, Key.Down);
+        Capture("quit", Key.Up);
+        Capture("wrap", Key.Up, Key.Down);
 
-        SDL_Keycode[] configure = [SDLK_DOWN, SDLK_DOWN, SDLK_RETURN];
-        SDL_Keycode[] game = [.. configure, SDLK_RETURN];
-        SDL_Keycode[] audio = [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN];
+        Key[] configure = [Key.Down, Key.Down, Key.Enter];
+        Key[] game = [.. configure, Key.Enter];
+        Key[] audio = [.. configure, Key.Down, Key.Down, Key.Down, Key.Enter];
         Capture("options", configure);
-        Capture("last-option", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN]);
+        Capture("last-option", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down]);
         Capture("game", game);
-        Capture("game-highlight", [.. game, SDLK_DOWN]);
-        Capture("game-last", [.. game, .. Enumerable.Repeat(SDLK_DOWN, 8)]);
-        Capture("graphic", [.. configure, SDLK_DOWN, SDLK_RETURN]);
-        Capture("devices", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN]);
+        Capture("game-highlight", [.. game, Key.Down]);
+        Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 8)]);
+        Capture("graphic", [.. configure, Key.Down, Key.Enter]);
+        Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
         Capture("audio", audio);
-        Capture("audio-last", [.. audio, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN]);
-        Capture("paths", [.. configure, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN]);
+        Capture("audio-last", [.. audio, Key.Down, Key.Down, Key.Down]);
+        Capture("paths", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down, Key.Enter]);
 
         // The real playlist picks a random background on entry. Supply just
         // one image in this temporary profile so every capture is repeatable.
         string art = Directory.CreateDirectory(Path.Combine(Storage.Home, "themes", theme, "backgrounds")).FullName;
         File.Copy(Assets.Find(theme, "backgrounds/blue_band.svg")!, Path.Combine(art, "blue_band.svg"));
         File.Delete(Path.Combine(Storage.Home, "queue.json"));
-        Capture("queue", SDLK_DOWN, SDLK_RETURN);
+        Capture("queue", Key.Down, Key.Enter);
 
-        Capture("browser", SDLK_RETURN);
-        Capture("sort", SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
-        Capture("filter", SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT, SDLK_DOWN, SDLK_RIGHT);
-        Capture("details", SDLK_RETURN, SDLK_UP, SDLK_UP);
-        Capture("request", SDLK_RETURN, SDLK_UP);
+        Capture("browser", Key.Enter);
+        Capture("sort", Key.Enter, Key.Down, Key.Right);
+        Capture("filter", Key.Enter, Key.Down, Key.Right, Key.Down, Key.Right);
+        Capture("details", Key.Enter, Key.Up, Key.Up);
+        Capture("request", Key.Enter, Key.Up);
 
         // These are separate requests for the same recording. Persist them
         // once and let each new host restore the list on startup.
@@ -124,28 +163,28 @@ internal static class MenuFrames
         foreach (string singer in new[] { "Jo", "Lena", "Sam", "Mia", "Max", "Ari", "Rin", "Leo" })
             queue.Add(song, 200, singer);
 
-        SDL_Keycode[] playlist = [SDLK_DOWN, SDLK_RETURN];
-        Capture("queued-browser", SDLK_RETURN);
-        Capture("browser-popup", SDLK_RETURN, SDLK_UP, SDLK_RETURN);
-        Capture("browser-view", SDLK_RETURN, SDLK_UP, SDLK_RETURN, SDLK_DOWN, SDLK_DOWN);
+        Key[] playlist = [Key.Down, Key.Enter];
+        Capture("queued-browser", Key.Enter);
+        Capture("browser-popup", Key.Enter, Key.Up, Key.Enter);
+        Capture("browser-view", Key.Enter, Key.Up, Key.Enter, Key.Down, Key.Down);
         Capture("queued", playlist);
-        Capture("queued-actions", [.. playlist, SDLK_DOWN, SDLK_RIGHT]);
-        Capture("queued-options", [.. playlist, SDLK_LEFT]);
-        Capture("queued-end", [.. playlist, .. Enumerable.Repeat(SDLK_DOWN, 8)]);
+        Capture("queued-actions", [.. playlist, Key.Down, Key.Right]);
+        Capture("queued-options", [.. playlist, Key.Left]);
+        Capture("queued-end", [.. playlist, .. Enumerable.Repeat(Key.Down, 8)]);
 
         File.Delete(Path.Combine(Storage.Home, "queue.json"));
         string chart = Path.Combine(library, "song.txt");
         string solo = File.ReadAllText(chart);
         WriteParts(chart, "Mira", "Leo");
-        Capture("duet", SDLK_RETURN, SDLK_RETURN);
-        Capture("duet-track", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
-        Capture("duet-quit", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_DOWN);
+        Capture("duet", Key.Enter, Key.Enter);
+        Capture("duet-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
+        Capture("duet-quit", Key.Enter, Key.Enter, Key.Down, Key.Down);
 
         WriteParts(chart, "Mira", "Leo", "Sam", "Bea");
-        Capture("group", SDLK_RETURN, SDLK_RETURN);
-        Capture("group-track", SDLK_RETURN, SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
+        Capture("group", Key.Enter, Key.Enter);
+        Capture("group-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
         WriteParts(chart, "Mira", "Leo", "Sam", "Sam", "Bea");
-        Capture("group-odd", SDLK_RETURN, SDLK_RETURN);
+        Capture("group-odd", Key.Enter, Key.Enter);
         File.WriteAllText(chart, solo);
 
         CapturePause(folder, theme, prefix, chart);
@@ -169,57 +208,65 @@ internal static class MenuFrames
         File.WriteAllLines(chart, lines);
     }
 
+    // Isolate overlays in the real window with the same templates and fonts.
+    // The playback clock and guest URL are fixed for reproducible captures.
+    static void CaptureOverlay(string path, MenuTheme theme, params Avalonia.Controls.Control[] layers)
+    {
+        using var host = DesktopHost.Create(new Settings { Theme = theme.Name, Port = 0 });
+        var window = host.Services.GetRequiredService<MainWindow>();
+        var scene = new Avalonia.Controls.Panel();
+        scene.SetValue(ThemeText.PaletteProperty, theme);
+        scene.Children.AddRange(layers);
+        window.Content = scene;
+        window.Show();
+        using var captured = window.CaptureRenderedFrame() ?? throw new InvalidDataException(path);
+        captured.Save(path, PngBitmapEncoderOptions.Default);
+        window.Close();
+    }
+
     static void CapturePause(string folder, string theme, string prefix, string chart)
     {
         var settings = new Settings { Theme = theme };
+        using var palette = new MenuTheme(theme);
         using var canvas = new Canvas(settings);
         using var stage = new StageView(canvas, settings, Charts.Read(chart).Song);
         var menu = new PauseMenu(canSkip: true);
 
-        // A fixed clock keeps the progress bar identical across captures.
+        canvas.Begin();
+        stage.DrawBackground(42);
+        stage.DrawClock(42, 120);
+        canvas.End();
         foreach (string name in new[] { "resume", "restart", "skip", "abort", "quit" })
         {
-            canvas.Begin();
-            stage.DrawBackground(42);
-            stage.DrawClock(42, 120);
-            menu.Draw(canvas);
-            canvas.Screenshot(Path.Combine(folder, $"{prefix}-pause-{name}.png"));
-            canvas.Present();
+            var surface = new StageSurface();
+            surface.Present(canvas.Frame);
+            var popup = new PopupView { DataContext = PopupModel.Pause(palette, 768, menu, null) };
+            CaptureOverlay(Path.Combine(folder, $"{prefix}-pause-{name}.png"), palette, surface, popup);
             menu.Move(1);
         }
     }
 
     static void CaptureNotices(string folder, string theme, string prefix)
     {
-        using var canvas = new Canvas(new Settings { Theme = theme });
-        using var notice = new WebserverNotice();
+        using var palette = new MenuTheme(theme);
         var lan = new GuestAddress("192.0.2.1:8000", "");
         var local = new GuestAddress("127.0.0.1:8000", "");
 
+        Avalonia.Controls.Image Art(string name) => new()
+        {
+            Source = palette.Picture(name),
+            Stretch = Avalonia.Media.Stretch.UniformToFill
+        };
+
         void Draw(string name, GuestAddress address, bool home)
         {
-            canvas.Begin();
-            canvas.DrawMenuBackground(0);
-            canvas.Background(canvas.Image(home ? "intro_sing.svg" : "intro_configure.svg"));
-            notice.Draw(canvas, address, showCode: home);
-            canvas.Screenshot(Path.Combine(folder, $"{prefix}-{name}.png"));
-            canvas.Present();
+            var notice = new NoticeView { DataContext = NoticeModel.Create(palette, 768, address, home) };
+            CaptureOverlay(Path.Combine(folder, $"{prefix}-{name}.png"), palette,
+                Art("intro_bg.svg"), Art(home ? "intro_sing.svg" : "intro_configure.svg"), notice);
         }
 
         Draw("guest-qr", lan, home: true);
         Draw("guest-settings", lan, home: false);
         Draw("guest-local", local, home: true);
-    }
-
-    static void Press(SDL_Keycode key)
-    {
-        var input = new SDL_Event { type = SDL_EventType.SDL_KEYDOWN };
-        input.key.keysym.sym = key;
-        Push(input);
-    }
-
-    static void Push(SDL_Event input)
-    {
-        if (SDL_PushEvent(ref input) != 1) throw new IOException(SDL_GetError());
     }
 }

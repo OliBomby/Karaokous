@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Karaokous;
 
-// Workers never call SDL. Queue completion handlers for the desktop thread
+// Workers never touch the UI. Queue completion handlers for the desktop thread
 // so rendering and input see one consistent screen for the entire frame.
 internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlist queue, Notifications notifications)
     : IHostedService
@@ -33,7 +33,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         closing.Cancel();
-        try { await Task.WhenAll(scanTask, analysis, separation); }
+        try { await Task.WhenAll(scanTask, analysis, separation).ConfigureAwait(false); }
         finally { closing.Dispose(); }
     }
 

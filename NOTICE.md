@@ -17,6 +17,12 @@ and [UVR MDX-Net Inst HQ 3 by Anjok07 and aufr33](https://github.com/Anjok07/ult
 or [ViperX BS-RoFormer EP317, exported by xycld and packaged by clementoeee](https://huggingface.co/clementoeee/bs-roformer-ep317-onnx).
 The model files are separate downloads. Consult their respective terms.
 
+The desktop uses [Avalonia](https://avaloniaui.net/) and includes ANGLE on Windows.
+See [Avalonia](license/Avalonia.txt) and [ANGLE](license/ANGLE.txt) for their licenses.
+
+The menu view models use [CommunityToolkit.Mvvm](license/CommunityToolkit.Mvvm.md).
+See its [third-party notices](license/CommunityToolkit.Notices.txt).
+
 Dependencies include SDL2, ppy.SDL2-CS, DryWetMIDI, TagLibSharp, QRCoder,
 ort, prost, rustfft and the Windows bindings. The release includes FFmpeg.
 Package versions are

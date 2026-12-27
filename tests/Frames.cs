@@ -1,8 +1,8 @@
 using Karaokous;
 using static SDL2.SDL;
 
-// Exercise the real renderer and SDL texture uploads. The video device is
-// independent of desktop scaling, and each lyric clock is explicit.
+// The same windowless renderer serves the desktop. Fix both its physical
+// dimensions and the playback clock so the lyrics land on known pixels.
 internal static class Frames
 {
     static Phrase Line(double start, params string[] pieces) => new(pieces.Select((text, i) =>
@@ -28,10 +28,8 @@ internal static class Frames
         if (silence.ExitCode != 0) throw new IOException("Could not make silent fixture");
 
         SDL_SetMainReady();
-        SDL_SetHint("SDL_VIDEODRIVER", "dummy");
         SDL_SetHint("SDL_AUDIODRIVER", "dummy");
-        SDL_SetHint("SDL_RENDER_DRIVER", "software");
-        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
+        if (SDL_Init(SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
         try
         {
             foreach (string name in Assets.Themes())
@@ -66,7 +64,7 @@ internal static class Frames
         void Save(string name)
         {
             canvas.Screenshot(Path.Combine(folder, $"{prefix}-{name}.png"));
-            canvas.Present();
+            canvas.End();
         }
         void Sample(string name, double time, params Part[] parts)
         {
@@ -124,7 +122,7 @@ internal static class Frames
         Sample("rtl", 5.3, new Part("RTL", [Line(4, "مرحبا", " يا", " عالم"), Line(6, "שלום", " עולם")]));
 
         Background();
-        canvas.DrawMenuBackground(0);
+        canvas.Background(canvas.Image("intro_bg.svg"));
         canvas.Background(canvas.Image("intro_sing.svg"));
         var logo = canvas.Image("logo.svg") ?? throw new Exception("Missing logo");
         canvas.Draw(logo, 68, 14, logo.Aspect * 136.6, 136.6);
@@ -136,16 +134,25 @@ internal static class Frames
         Background();
         canvas.Background(canvas.Image("songs_bg_default.svg"));
         canvas.Background(canvas.Image("songs_bg.svg"));
-        canvas.VoiceIcons(2);
+        // Preserve the original sprite sampling fixture. The real browser
+        // is exercised separately through its Avalonia window in MenuFrames.
+        if (canvas.Image("instruments.svg") is { } strip)
+        {
+            var icon = new SDL_Rect { w = strip.Width / 8, h = strip.Height };
+            float scale = (float)canvas.Scale;
+            foreach (int left in new[] { 1175, 1138 })
+            {
+                var bounds = new SDL_FRect { x = left * scale, y = 27 * scale, w = 123 * scale, h = 123 * scale };
+                SDL_RenderCopyF(canvas.Renderer, strip.Handle, ref icon, ref bounds);
+            }
+        }
         canvas.Text.Label("songs_song", "Studio • Acceptance Test", 683, 500, center: true);
         canvas.Text.Label("songs_order", "Artist", 683, 556, center: true);
         Save("browser");
 
-        // Exactly one window is alive at a time under the dummy driver.
-        var window = Enumerable.Range(1, 100).Select(i => SDL_GetWindowFromID((uint)i)).First(p => p != 0);
         foreach (var (w, h) in new[] { (960, 540), (1280, 960), (1920, 1080) })
         {
-            SDL_SetWindowSize(window, w, h);
+            canvas.Resize(w, h);
             Sample($"size-{w}", 5.4);
             Sample($"duet-{w}", 5.4, Solo, wide);
         }

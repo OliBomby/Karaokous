@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Karaokous"
+             x:Class="Karaokous.BrowserView" x:ClassModifier="internal"
+             x:DataType="app:BrowserPage" x:CompileBindings="True" Focusable="True">
+    <Grid ClipToBounds="True">
+        <Image Source="{Binding Ground}" Stretch="UniformToFill" />
+        <Image Source="{Binding Mask}" Stretch="UniformToFill" />
+        <app:ThemeText Face="songs_song" Text="{Binding Title}" Margin="44,142,72,0" />
+
+        <app:CoversView ItemsSource="{Binding Songs}" />
+        <Panel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,27,68,0">
+            <Image Source="{Binding Icon}" Width="123" Height="123" Stretch="Fill" HorizontalAlignment="Right" />
+            <Image Source="{Binding Icon}" Width="123" Height="123" Stretch="Fill"
+                   IsVisible="{Binding Multiple}" Margin="0,0,37,0" />
+        </Panel>
+        <app:CoversView ItemsSource="{Binding Requests}" />
+
+        <Button Command="{Binding CaptionCommand}" Height="60" Margin="128,0,58,12" VerticalAlignment="Bottom"
+                AutomationProperties.Name="{Binding Caption}">
+            <app:ThemeText Face="songs_order" Text="{Binding Caption}" Alignment="Center" />
+        </Button>
+    </Grid>
+</UserControl>

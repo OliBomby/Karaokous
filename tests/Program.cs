@@ -1,5 +1,5 @@
 using static SDL2.SDL;
-using static SDL2.SDL.SDL_Keycode;
+using Avalonia.Input;
 using Karaokous;
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Common;
@@ -160,12 +160,12 @@ void CheckHomeMenu()
 
     foreach (string expected in new[] { "perform", "playlist", "configure", "quit", "perform" })
     {
-        home.HandleKey(SDL_Keycode.SDLK_RETURN);
+        home.HandleKey(Key.Enter);
         Check(action == expected, $"home selects {expected}");
-        home.HandleKey(SDL_Keycode.SDLK_DOWN);
+        home.HandleKey(Key.Down);
     }
 
-    home.HandleKey(SDL_Keycode.SDLK_ESCAPE);
+    home.HandleKey(Key.Escape);
     Check(action == "quit", "Escape exits from any home item");
 }
 
@@ -214,13 +214,11 @@ void CheckBrowser(Catalog catalog, Song song)
     Check(browser.Count == catalog.Songs.Length && !browser.ClearSearchOrFilter(), "third Escape leaves the browser");
 }
 
-// SDL video must initialize on the main thread, before any async tests.
+// This uses the windowless renderer, even on a desktop with no display.
 void CheckGraphics()
 {
     SDL_SetMainReady();
-    SDL_SetHint("SDL_VIDEODRIVER", "dummy");
-    SDL_SetHint("SDL_RENDER_DRIVER", "software");
-    Check(SDL_Init(SDL_INIT_VIDEO) == 0, "test video device");
+    Check(SDL_Init(0) == 0, "windowless SDL initialization");
     try
     {
         using var canvas = new Canvas(new());
@@ -238,7 +236,7 @@ void CheckGraphics()
         Check(canvas.Text.Label("songs_song", "Karaokous", 50, 50) > 0, "theme font and text layout");
         var png = Path.Combine(temp.FullName, "stage.png");
         canvas.Screenshot(png);
-        canvas.Present();
+        canvas.End();
         Check(canvas.Image(png) is { Width: Canvas.Width, Height: 768 }, "PNG render and reload");
 
         // A word split over three notes must measure and draw identically
@@ -251,7 +249,7 @@ void CheckGraphics()
             canvas.Begin();
             lyrics.Draw(1.3);
             canvas.Screenshot(png);
-            canvas.Present();
+            canvas.End();
             return File.ReadAllBytes(png);
         }
         Check(RenderWord("o").SequenceEqual(RenderWord("\u043e")), "mixed-script lyric pixels");
@@ -353,18 +351,18 @@ void CheckSongSelection(Song song)
     var guest = new Request(1, song, "Guest", 120);
     var choice = new SongSelection(file, guest);
     Check(choice.Voices.Length == 2, "part selection starts with all voices");
-    var cancel = new VocalMenu(choice);
-    cancel.HandleKey(SDLK_DOWN, 768);
-    cancel.HandleKey(SDLK_DOWN, 768);
-    Check(!cancel.CanAutoStart && cancel.HandleKey(SDLK_RETURN, 768) == VocalMenu.Result.Cancel,
+    var cancel = new VocalMenu(choice, () => { });
+    cancel.HandleKey(Key.Down, 768);
+    cancel.HandleKey(Key.Down, 768);
+    Check(!cancel.CanAutoStart && cancel.HandleKey(Key.Enter, 768) == VocalMenu.Result.Cancel,
         "Quit leaves the guest request unclaimed");
 
-    var menu = new VocalMenu(choice);
+    var menu = new VocalMenu(choice, () => { });
     Check(menu.CanAutoStart, "unattended duet can start");
-    menu.HandleKey(SDLK_DOWN, 768);
-    menu.HandleKey(SDLK_LEFT, 768);
+    menu.HandleKey(Key.Down, 768);
+    menu.HandleKey(Key.Left, 768);
     Check(!menu.CanAutoStart, "wait while choosing a part");
-    Check(menu.HandleKey(SDLK_RETURN, 768) == VocalMenu.Result.Start, "start a duet part");
+    Check(menu.HandleKey(Key.Enter, 768) == VocalMenu.Result.Start, "start a duet part");
     Check(choice.Voices.Single() == choice.Chart.Parts[1], "part selection wraps to the last singer");
 
     choice.Reload();
@@ -375,13 +373,13 @@ void CheckSongSelection(Song song)
 
     File.WriteAllText(file, "#P3:Sam\n#P4:Bea\n" + solo + "\nP 2\n: 0 16 4 Two\nP 3\n: 0 16 5 Three\nP 4\n: 0 16 6 Four\nE\n");
     choice.Reload();
-    menu = new VocalMenu(choice);
-    Check(menu.HandleKey(SDLK_RETURN, 768) == VocalMenu.Result.Start && choice.Voices.Length == 4,
+    menu = new VocalMenu(choice, () => { });
+    Check(menu.HandleKey(Key.Enter, 768) == VocalMenu.Result.Start && choice.Voices.Length == 4,
         "group Start keeps every voice");
-    menu.HandleKey(SDLK_DOWN, 768);
-    menu.HandleKey(SDLK_RIGHT, 768);
-    menu.HandleKey(SDLK_DOWN, 768);
-    menu.HandleKey(SDLK_RETURN, 768);
+    menu.HandleKey(Key.Down, 768);
+    menu.HandleKey(Key.Right, 768);
+    menu.HandleKey(Key.Down, 768);
+    menu.HandleKey(Key.Enter, 768);
     Check(choice.Voices.Single() == choice.Chart.Parts[3], "group navigation follows the lyric grid");
     // Six singers fit in two columns at 16:9 and three on a short window.
     // Resize between keys without ever drawing a frame.
@@ -391,10 +389,10 @@ void CheckSongSelection(Song song)
     int? SelectSecondRow(double height)
     {
         var group = new SongSelection(file, guest);
-        var picker = new VocalMenu(group);
-        picker.HandleKey(SDLK_DOWN, 768);
-        picker.HandleKey(SDLK_DOWN, height);
-        picker.HandleKey(SDLK_RETURN, height);
+        var picker = new VocalMenu(group, () => { });
+        picker.HandleKey(Key.Down, 768);
+        picker.HandleKey(Key.Down, height);
+        picker.HandleKey(Key.Enter, height);
         return group.PartIndex;
     }
 
@@ -466,51 +464,51 @@ void CheckQueue(Song song)
 
     var menu = new PlaylistMenu(q);
     var first = q.Snapshot()[0].Entry;
-    menu.HandleKey(SDL_Keycode.SDLK_DOWN, ctrl: true);
+    menu.HandleKey(Key.Down, ctrl: true);
     Check(menu.Index == 1 && q.Snapshot()[1].Entry == first, "playlist cursor follows a moved entry");
 
     q.Edit(1, first.Id);
-    menu.HandleKey(SDL_Keycode.SDLK_RETURN, ctrl: false);
+    menu.HandleKey(Key.Enter, ctrl: false);
     Check(menu.Index == 0, "selection stays in bounds after a phone cancels a request");
 
-    Check(PlaylistView.StartTime(new(first, 3723, false)) == "~1:02:03", "tentative playlist hour");
-    Check(PlaylistView.StartTime(new(first, 63, true)) == "01:03", "confirmed playlist minute");
+    Check(QueuePage.StartTime(new(first, 3723, false)) == "~1:02:03", "tentative playlist hour");
+    Check(QueuePage.StartTime(new(first, 63, true)) == "01:03", "confirmed playlist minute");
     CheckPlaylistActions(q, song);
 }
 
 void CheckPlaylistActions(Playlist queue, Song song)
 {
     var menu = new PlaylistMenu(queue);
-    PlaylistMenu.Result Key(SDL_Keycode key) => menu.HandleKey(key, ctrl: false);
+    PlaylistMenu.Result Press(Key key) => menu.HandleKey(key, ctrl: false);
 
     queue.Clear();
     queue.Add(song, 90, "Alex");
     queue.Add(song, 90, "Bea");
     var first = queue.Snapshot()[0].Entry;
     Check(queue.Snapshot(limit: 1).Single().Entry == first, "preview only reads the requested number of rows");
-    Key(SDL_Keycode.SDLK_RIGHT);
-    Key(SDL_Keycode.SDLK_DOWN); // Remove
+    Press(Key.Right);
+    Press(Key.Down); // Remove
     queue.Edit(0, first.Id, 1);
-    Key(SDL_Keycode.SDLK_RETURN);
+    Press(Key.Enter);
     Check(queue.Snapshot().Single().Entry.Name == "Bea", "popup follows a request moved from a phone");
 
-    Key(SDL_Keycode.SDLK_RIGHT);
-    Key(SDL_Keycode.SDLK_DOWN);
+    Press(Key.Right);
+    Press(Key.Down);
     queue.Edit(0, queue.Snapshot()[0].Entry.Id);
     queue.Add(song, 100, "Chris");
-    Key(SDL_Keycode.SDLK_RETURN);
+    Press(Key.Enter);
     Check(queue.Snapshot().Single().Entry.Name == "Chris", "popup cannot remove a replacement request");
 
-    Key(SDL_Keycode.SDLK_LEFT);
-    Check(menu.HasPopup && !Key(SDL_Keycode.SDLK_ESCAPE).Browse && !menu.HasPopup, "dismiss options in place");
-    Check(Key(SDL_Keycode.SDLK_RETURN).Play?.Name == "Chris", "Enter still plays the highlighted request");
-    Key(SDL_Keycode.SDLK_DOWN);
-    Key(SDL_Keycode.SDLK_RETURN);
+    Press(Key.Left);
+    Check(menu.HasPopup && !Press(Key.Escape).Browse && !menu.HasPopup, "dismiss options in place");
+    Check(Press(Key.Enter).Play?.Name == "Chris", "Enter still plays the highlighted request");
+    Press(Key.Down);
+    Press(Key.Enter);
     Check(menu.HasPopup, "activate View more options");
-    Key(SDL_Keycode.SDLK_DOWN);
-    Key(SDL_Keycode.SDLK_DOWN);
-    Key(SDL_Keycode.SDLK_DOWN);
-    Check(Key(SDL_Keycode.SDLK_RETURN).Browse && queue.Count == 0, "clear and exit");
+    Press(Key.Down);
+    Press(Key.Down);
+    Press(Key.Down);
+    Check(Press(Key.Enter).Browse && queue.Count == 0, "clear and exit");
 
     var restored = new Playlist(new Settings());
     restored.Restore([song]);

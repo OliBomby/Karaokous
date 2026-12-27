@@ -27,62 +27,52 @@ internal sealed class FolderPicker(Settings settings)
         selected = Hidden;
     }
 
-    public void Draw(Canvas canvas)
+    public int Selected => selected;
+    public int Count => FirstChild + children.Length;
+
+    public string Label(int index) => index switch
     {
-        canvas.Background(canvas.Image("audiodevices_bg.svg"));
+        Hidden => settings.ShowHiddenFolders ? "Hide hidden folders" : "Show hidden folders",
+        Toggle => settings.Folders.Contains(directory) ? "Remove this folder" : "Add this folder",
+        Parent => "..",
+        _ => children[index - FirstChild]
+    };
 
-        bool saved = settings.Folders.Contains(directory);
-        string hidden = settings.ShowHiddenFolders ? "Hide hidden folders" : "Show hidden folders";
-        string toggle = saved ? "Remove this folder" : "Add this folder";
+    public string Hint => selected switch
+    {
+        Hidden => Label(Hidden),
+        Toggle => settings.Folders.Contains(directory)
+            ? "Remove current folder from song folders" : "Add current folder to song folders",
+        Parent => "Go to parent folder",
+        _ => "Open folder"
+    };
 
-        double top = Math.Max(170, canvas.Height / 2 - 205);
-        int capacity = Math.Clamp((int)((canvas.Height - top - 83) / 41) + 1, 1, 13);
-        int count = FirstChild + children.Length;
-        int first = Math.Clamp(selected - 1, 0, Math.Max(0, count - capacity));
-        for (int i = first; i < Math.Min(first + capacity, count); i++)
-        {
-            string label = i switch
-            {
-                Hidden => hidden,
-                Toggle => toggle,
-                Parent => "..",
-                _ => children[i - FirstChild]
-            };
-            canvas.Text.Label("mainmenu_comment", label, 68, top + (i - first) * 41, 1230,
-                opacity: i == selected ? 1 : .65);
-        }
+    public void Move(int direction) => selected = Math.Clamp(selected + direction, 0, Count - 1);
 
-        string hint = selected switch
-        {
-            Hidden => hidden,
-            Toggle => saved ? "Remove current folder from song folders" : "Add current folder to song folders",
-            Parent => "Go to parent folder",
-            _ => "Open folder"
-        };
-        canvas.DrawMenuFooter(hint);
-    }
-
-    public void HandleKey(SDL_Keycode key)
+    public void HandleKey(Key key)
     {
         switch (key)
         {
-            case SDLK_UP: selected = Math.Max(0, selected - 1); break;
-            case SDLK_DOWN: selected = Math.Min(FirstChild + children.Length - 1, selected + 1); break;
-            case SDLK_HOME: selected = Hidden; break;
-            case SDLK_RETURN when selected == Hidden:
+            case Key.Up: Move(-1); break;
+            case Key.Down: Move(1); break;
+            case Key.Home: selected = Hidden; break;
+            case Key.Back: Activate(Parent); break;
+            case Key.Enter: Activate(selected); break;
+        }
+    }
+
+    public void Activate(int index)
+    {
+        selected = index;
+        switch (index)
+        {
+            case Hidden:
                 settings.ShowHiddenFolders = !settings.ShowHiddenFolders;
                 Open();
                 break;
-            case SDLK_RETURN when selected == Toggle:
-                ToggleFolder();
-                break;
-            case SDLK_BACKSPACE:
-            case SDLK_RETURN when selected == Parent:
-                Visit(Directory.GetParent(directory)?.FullName ?? directory);
-                break;
-            case SDLK_RETURN:
-                Visit(children[selected - FirstChild]);
-                break;
+            case Toggle: ToggleFolder(); break;
+            case Parent: Visit(Directory.GetParent(directory)?.FullName ?? directory); break;
+            default: Visit(children[index - FirstChild]); break;
         }
     }
 
