@@ -100,14 +100,9 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         return true;
     }
 
-    public void Draw(Canvas canvas, Stage? preview, Playlist queue)
+    public void DrawPicker(Canvas canvas, Playlist queue)
     {
         var song = Selected;
-        if (preview != null && preview.Song == song)
-            preview.Draw();
-        else
-            canvas.Background(canvas.Image(song?.Background ?? "songs_bg_default.svg"));
-
         canvas.Background(canvas.Image("songs_bg_ground.svg"));
         canvas.Background(canvas.Image("songs_bg.svg"));
         canvas.Text.Label("songs_song", Title(song), 44, canvas.Height / 2 + 71, 1250);

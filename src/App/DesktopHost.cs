@@ -30,6 +30,7 @@ internal static class DesktopHost
         services.AddSingleton<DesktopWindow>();
         services.AddSingleton<SettingsScreen>();
         services.AddSingleton<SongBrowser>();
+        services.AddSingleton<BrowserPlayback>();
         services.AddSingleton<BrowserScreen>();
         services.AddSingleton<PlaybackSession>();
         services.AddSingleton<PerformanceScreen>();

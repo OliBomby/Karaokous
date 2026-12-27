@@ -1,46 +1,30 @@
-using System.Diagnostics;
-using static Karaokous.Canvas;
-
 namespace Karaokous;
 
-// The browser owns its preview from selection through shutdown. Jukebox
-// mode uses the same player, starting at zero and advancing at song end.
-internal sealed class BrowserScreen(SongBrowser browser, Settings settings, DesktopWindow window,
-    Playlist queue, BackgroundJobs jobs, Notifications notifications) : IDisposable
+// Route browser input to the picker, playlist popup or jukebox. Navigation
+// handles requests to leave this screen or start a performance.
+internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playback, Settings settings,
+    Playlist queue, BackgroundJobs jobs, Notifications notifications)
 {
     public enum Result { Stay, Home, Queue, PlayQueue, Perform }
 
-    readonly Stopwatch clock = Stopwatch.StartNew();
-    double Now => clock.Elapsed.TotalSeconds;
-    double previewAt;
-    Stage? preview;
     PlaylistPopup? popup;
 
-    public bool HasPreview => preview != null;
-    public bool Jukebox { get; private set; }
+    public bool HasPreview => playback.Active;
+    public bool Jukebox => playback.Jukebox;
     public Song? Selected => browser.Selected;
     public Song? PickForAutoplay() => browser.PickForAutoplay();
 
     public void Open()
     {
-        ClosePreview();
         popup = null;
-        Jukebox = false;
-        previewAt = Now + .35;
+        playback.OpenBrowser();
         browser.FocusSongs();
         SDL_StartTextInput();
     }
 
-    public void ClosePreview()
-    {
-        preview?.Dispose();
-        preview = null;
-    }
-
-    public void TogglePause()
-    {
-        if (preview != null) preview.Audio.Pause(!preview.Audio.Paused);
-    }
+    public void ClosePreview() => playback.Stop();
+    public void TogglePause() => playback.TogglePause();
+    public void Update() => playback.Update();
 
     public void Type(string? text)
     {
@@ -49,62 +33,19 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
         Refresh();
     }
 
-    public void Update()
+    public void Refresh()
     {
-        if (!Jukebox && Now >= previewAt)
-        {
-            previewAt = double.PositiveInfinity;
-            if (settings.Preview) Preview();
-            else ClosePreview();
-        }
-
-        if (preview == null) return;
-        if (preview.Audio.Error is string error) throw new IOException(error);
-        if (!preview.Audio.Finished) return;
-
-        if (Jukebox && browser.Count > 0) Select((browser.Index + 1) % browser.Count);
-        else ClosePreview();
+        browser.Refresh();
+        playback.SchedulePreview();
     }
 
     public void Draw(Canvas canvas, double idleSeconds)
     {
-        if (!Jukebox)
-        {
-            browser.Draw(canvas, preview, queue);
-            popup?.Draw(canvas);
-            return;
-        }
+        playback.Draw(canvas, idleSeconds);
+        if (Jukebox) return;
 
-        preview?.Draw();
-        if (preview?.Audio.Paused == true)
-            canvas.Text.Label("songs_song", "Paused", Width / 2, canvas.Height / 2, center: true);
-        if (idleSeconds < 4)
-            canvas.Text.Label("songs_song", browser.Selected?.Caption ?? "", 42, canvas.Height - 75);
-    }
-
-    public void Refresh()
-    {
-        browser.Refresh();
-        previewAt = Now + .35;
-    }
-
-    void Select(int index)
-    {
-        browser.Select(index);
-        previewAt = Now + .3;
-        if (Jukebox) Preview();
-    }
-
-    void Preview()
-    {
-        ClosePreview();
-        if (browser.Selected is not Song song) return;
-
-        double start = 0;
-        if (!Jukebox)
-            start = song.Preview > 0 ? song.Preview : Math.Min(30, Media.Duration(song) / 3);
-
-        preview = new Stage(window.Canvas, settings, song, null, [], start);
+        browser.DrawPicker(canvas, queue);
+        popup?.Draw(canvas);
     }
 
     public Result HandleKey(SDL_Keycode key, bool ctrl, bool shift)
@@ -163,14 +104,8 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
 
     void ToggleJukebox()
     {
-        if (Jukebox)
-        {
-            Open();
-            return;
-        }
-
-        Jukebox = true;
-        Preview();
+        if (Jukebox) Open();
+        else playback.StartJukebox();
     }
 
     void JukeboxKey(SDL_Keycode key)
@@ -178,10 +113,10 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
         switch (key)
         {
             case SDLK_ESCAPE: Open(); break;
-            case SDLK_LEFT: Select(browser.Index - 1); break;
-            case SDLK_RIGHT: Select(browser.Index + 1); break;
-            case SDLK_UP: preview?.Jump(1); break;
-            case SDLK_DOWN: preview?.Jump(-1); break;
+            case SDLK_LEFT: playback.Select(browser.Index - 1); break;
+            case SDLK_RIGHT: playback.Select(browser.Index + 1); break;
+            case SDLK_UP: playback.Jump(1); break;
+            case SDLK_DOWN: playback.Jump(-1); break;
         }
     }
 
@@ -202,10 +137,10 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
                 break;
             case SDLK_TAB: ChangeOrder(1); break;
             case SDLK_F5: ChangeFilter(1); break;
-            case SDLK_HOME: Select(0); break;
-            case SDLK_END: Select(browser.Count - 1); break;
-            case SDLK_PAGEUP: Select(browser.Index - 10); break;
-            case SDLK_PAGEDOWN: Select(browser.Index + 10); break;
+            case SDLK_HOME: playback.Select(0); break;
+            case SDLK_END: playback.Select(browser.Count - 1); break;
+            case SDLK_PAGEUP: playback.Select(browser.Index - 10); break;
+            case SDLK_PAGEDOWN: playback.Select(browser.Index + 10); break;
             case SDLK_UP: browser.MoveFocus(-1); break;
             case SDLK_DOWN: browser.MoveFocus(1); break;
             case SDLK_LEFT: MoveAcross(-1); break;
@@ -236,7 +171,7 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
         {
             case SongBrowser.Row.Sort: ChangeOrder(direction); break;
             case SongBrowser.Row.Filter: ChangeFilter(direction); break;
-            default: Select(browser.Index + direction); break;
+            default: playback.Select(browser.Index + direction); break;
         }
     }
 
@@ -251,6 +186,4 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
         browser.ChangeFilter(direction);
         Refresh();
     }
-
-    public void Dispose() => ClosePreview();
 }
