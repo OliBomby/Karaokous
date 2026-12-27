@@ -1,70 +1,35 @@
 # Karaoke
 
-A dedicated C# karaoke player for .NET 11. It opens Performous song folders, renders timed lyrics with the original SVG themes and lets guests queue songs from their phones. Asian highlighting is the default. The app has no webcam capture, microphone input, scoring, practice mode or instrument gameplay. The C# desktop and phone server use a small native Rust process only when creating an off-vocal mix.
+A dedicated C# karaoke player for .NET 11. It opens Performous song folders, renders timed lyrics with the bundled Performous SVG themes and lets guests queue songs from their phones. Asian highlighting is the default. The app has no webcam capture, microphone input, scoring, practice mode or instrument gameplay. The C# desktop and phone server use a small native Rust process only when creating an off-vocal mix.
 
 ![The default karaoke screen during the silent acceptance chart](docs/new-stage.png)
 
 ## Start singing
 
-Choose your system below. Each archive includes the themes, SDL2, phone client and inference worker. The **slim** builds need the [ASP.NET Core Runtime 11](https://dotnet.microsoft.com/download/dotnet/11.0) and .NET Runtime 11 of the same architecture. The .NET 11 SDK includes both. A bundled worker needs no Rust installation.
+Extract the entire archive and open the player. Each build includes .NET 11, ASP.NET Core, SDL2, Skia, HarfBuzz, theme fonts, FFmpeg, ffprobe, the guest website and the inference worker. No separate .NET, Rust, Homebrew or MSYS2 installation is needed for normal playback. The computer still provides the desktop, audio and graphics drivers and standard OS libraries. [Optional AI separation](#hardware-acceleration) has additional requirements.
 
-The Linux builds passed local acceptance tests. The Windows and macOS builds were cross-published and checked for the correct architecture here. They are unsigned by a publisher and have not been run on their target systems. macOS Gatekeeper or Windows SmartScreen may prompt about the download.
+| Computer | Archive | How to start |
+| --- | --- | --- |
+| Windows x64 | `Karaoke-win-x64.zip` | Open `Karaoke.cmd` or run `.\Karaoke.exe --browser "$HOME\Songs"` in PowerShell |
+| Apple Silicon | `Karaoke-osx-arm64.tar.gz` | Open `Karaoke.command` or run `./Karaoke --browser "$HOME/Songs"` |
+| Intel Mac | `Karaoke-osx-x64.tar.gz` | Same commands as Apple Silicon |
+| Linux x64 | `Karaoke-linux-x64.tar.gz` | Run `./Karaoke --browser "$HOME/Songs"` on a glibc desktop |
 
-### Windows x64
-
-1. Install the x64 runtimes above, the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and [MSYS2](https://www.msys2.org/).
-2. In an MSYS2 UCRT64 terminal, install the graphics libraries and [FFmpeg with Vorbis](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg).
-
-```sh
-pacman -S --needed mingw-w64-ucrt-x86_64-{ffmpeg,librsvg,pango,fontconfig,gdk-pixbuf2}
-```
-
-3. Extract the Windows zip. Run `Karaoke.cmd` or use PowerShell in its directory.
-
-```powershell
-.\Karaoke.exe --browser "$HOME\Songs"
-```
-
-The player looks in `C:\msys64\ucrt64\bin` and `C:\msys64\mingw64\bin`. Set `KARAOKE_NATIVE` to the bin directory for a different installation.
-
-### macOS
-
-Use the arm64 archive and tools on Apple Silicon or x64 on Intel. Install the matching runtimes above and [Homebrew](https://brew.sh/). Use [ffmpeg-full](https://formulae.brew.sh/formula/ffmpeg-full) for the Vorbis encoder. The player searches the standard Homebrew directories including the keg-only FFmpeg tools.
-
-```sh
-brew install ffmpeg-full pango librsvg gdk-pixbuf fontconfig
-```
-
-Extract the archive. Open `Karaoke.command` or run `./Karaoke --browser "$HOME/Songs"` inside the extracted folder. This is a command-line distribution without an Apple-notarized app bundle.
-
-### Linux x64
-
-On Ubuntu or Debian, install the media and rendering dependencies.
-
-```sh
-sudo apt install ffmpeg libpango-1.0-0 libpangocairo-1.0-0 libcairo2 \
-  libfontconfig1 librsvg2-2 libgdk-pixbuf-2.0-0 libglib2.0-0t64
-```
-
-Use a recent distribution with librsvg 2.52 or later. Some older releases name the last package `libglib2.0-0`. Install system fonts for the languages in your library. FFmpeg and ffprobe must be on PATH or next to the executable.
-
-For the Linux archive, extract the directory and run the executable inside. It includes SDL, the .NET runtime and the ASP.NET Core runtime.
-
-```sh
-tar -xzf Karaoke-linux-x64.tar.gz
-./Karaoke/Karaoke --browser "$HOME/Songs"
-```
-
-The smaller `Karaoke-linux-x64-slim.tar.gz` uses installed .NET 11 and ASP.NET Core 11 runtimes. Extract it instead if you already have both.
+Linux x64 passed local acceptance tests. The Windows and macOS binaries were cross-published and inspected on Linux. Native runs on those systems are still needed. The releases have no publisher signature or notarization, so Gatekeeper or SmartScreen may prompt. On Windows, optional ONNX Runtime inference can require the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
 ### Build from source
 
-Install the native dependencies for your platform, the .NET 11 SDK and [stable Rust](https://rustup.rs/) with its platform linker. On Windows use the MSVC Rust toolchain with the Visual Studio C++ Build Tools. On macOS use the Xcode command line tools. The .NET build runs Cargo with the checked-in lockfile. Run from the repository root.
+Install the .NET 11 SDK, Python 3 and [stable Rust](https://rustup.rs/) with a platform linker. On Windows use the MSVC Rust toolchain with the Visual Studio C++ Build Tools. On macOS use the Xcode command line tools. The .NET build runs Cargo with the checked-in lockfile. NuGet supplies the graphics packages and the SDL bindings. Run from the repository root.
 
 ```sh
 dotnet restore --locked-mode
+python3 tools/package.py linux-x64 --tools-only artifacts/media
+export KARAOKE_NATIVE="$PWD/artifacts/media"
+export PATH="$KARAOKE_NATIVE:$PATH"
 dotnet run -c Release --project src -- --browser "$HOME/Songs"
 ```
+
+Select the target from the archive table, for example `osx-arm64` on Apple Silicon. In PowerShell use `python tools/package.py win-x64 --tools-only artifacts/media` and `$env:KARAOKE_NATIVE = "$PWD\artifacts\media"`. Source builds can also use existing FFmpeg and ffprobe executables on PATH. The player searches its own directory first.
 
 ### Open a library
 
@@ -93,11 +58,13 @@ Use Command for Ctrl on macOS. The selected display is zero-based on the command
 | Browser | ↑ / ↓ and ← / → | Choose a row and change its selection |
 | Browser | Home / End, Page Up / Down | Jump to an end or move ten songs |
 | Browser | Tab, F5, Ctrl+F | Change sort, change filter, toggle favorite |
+| Browser | Ctrl+B | Mark a song broken or clear the flag |
 | Browser | Enter, Insert | Play or append when a queue exists, always enqueue |
 | Browser | ↑ to Playlist, Enter | Open the queue or start one with the selected song |
 | Browser | Ctrl+R, F4 | Rescan, toggle jukebox. In jukebox use ↑ / ↓ to seek |
 | Playlist | Enter, Delete, Ctrl+↑ / ↓, Ctrl+S | Play, remove, move or shuffle |
-| Performance | Esc | Pause menu with resume, restart, skip and quit. During the opening second it returns directly |
+| Performance | Esc | Open the pause menu. During the opening second it returns directly |
+| Pause menu | ↑ / ↓, Enter | Resume, restart, abort to flag a broken song or quit to the browser. Skip is available with queued songs or autoplay |
 | Performance | Enter | Skip an instrumental break or finish after the last line |
 | Performance | Ctrl+← / →, Ctrl+Home | Seek by section or five seconds, go to the start |
 | Performance | Ctrl+R, Ctrl+Shift+R | Reload and restart, reload in place |
@@ -170,10 +137,29 @@ SDL_AUDIODRIVER=dummy dotnet run -c Release --no-build --project tests
 node --test tests/search.test.js
 dotnet format whitespace Karaoke.slnx --verify-no-changes
 python3 tests/desktop.py src/bin/Release/net11.0/Karaoke
-tools/package.sh linux-x64
 ```
 
 The desktop test runs under a private Xvfb display and requires Python with Pillow, Xvfb, xauth, setxkbmap and xdotool. It creates silent media, drives the actual player and checks state on disk and over HTTP. For the phone test, install Playwright locally, run the server with an empty temporary profile and the fixture directory, then run `node tests/phone.mjs http://127.0.0.1:8000`. Set `CHROMIUM` to use an existing Chromium executable.
+
+### Visual regression checks
+
+The test renderer uses SDL's software driver and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. Install Pillow for the image comparisons.
+
+```sh
+dotnet run --project tests -c Release --no-build -- --frames artifacts/frames
+python3 tests/visual.py artifacts/frames
+```
+
+The default check uses Linux x64 reference dimensions and SHA-256 hashes of the decoded RGB pixels. When a rendering change is intentional, compare the captures before updating references. Linux graphics library or CPU changes may require investigation. Native Mac and Windows runs upload their captures for review.
+
+```sh
+python3 tests/visual.py artifacts/frames --reference artifacts/before
+python3 tests/visual.py artifacts/frames --record
+```
+
+For live comparisons add menus to both folders with the same single-song fixture. Run `python3 tests/desktop.py src/bin/Release/net11.0/Karaoke --menus /tmp/karaoke-demo artifacts/frames` on Linux. Live frames have real clocks. The reference comparison reports their mean absolute RGB differences and the exact check excludes them.
+
+### Inference checks
 
 The optional end-to-end inference check downloads the models into the selected profile and uses a fresh noise fixture per model. The first run includes downloads. Repeat with a warm cache for timings. A hardware run should also be checked with the target machine's GPU tools.
 
@@ -189,6 +175,10 @@ cargo test --manifest-path worker/Cargo.toml --release --locked -- --include-ign
 cargo test --manifest-path worker/Cargo.toml --release --locked gpu_ -- --ignored --nocapture --test-threads=1
 ```
 
-The GitHub workflow runs the offline checks on Windows, both Mac architectures and Linux. For native releases use `tools/package.sh RID` with `linux-x64`, `win-x64`, `osx-arm64` or `osx-x64`. It uses Bash, tar and Python 3 for Windows zip archives. To cross-publish, set `WORKER_PATH` to an absolute path to the release worker built for the target. See [the comparison and acceptance report](COMPARISON.md) for measurements and limits.
+### Create a release
+
+Run `python3 tools/package.py linux-x64` for a native Linux build. The same script accepts `win-x64`, `osx-arm64` and `osx-x64`. It publishes the self-contained runtime, verifies the two pinned media binaries and creates the archive in `artifacts/`. For a cross-build supply `--worker PATH` to the release worker compiled for that target. To package offline with restored dependencies, set `KARAOKE_TOOL_CACHE` to a directory containing the original release assets, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`. Cached files are verified too.
+
+See [the comparison and acceptance report](COMPARISON.md) for measurements and limits.
 
 Distributed under [GPL version 2 or later](LICENSE.md). See [credits](Authors.txt), [notices](NOTICE.md) and [asset licenses](license).
