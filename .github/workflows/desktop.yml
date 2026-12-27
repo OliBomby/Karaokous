@@ -30,6 +30,7 @@ jobs:
       - run: python tools/package.py ${{ matrix.rid }} --tools-only artifacts/media
       - run: dotnet restore --locked-mode
       - run: dotnet build -c Release --no-restore
+      - run: dotnet run --project tools -c Release --no-build -- data tests/bin/Release/net11.0/menu
       - run: dotnet run --project tests -c Release --no-build
       - run: cargo test --release --locked --manifest-path worker/Cargo.toml
       - run: node --test tests/search.test.js

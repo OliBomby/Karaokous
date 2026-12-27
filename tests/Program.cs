@@ -81,6 +81,13 @@ void CheckGraphics()
     {
         using var canvas = new Canvas(new());
         canvas.Begin();
+        if (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "menu")))
+        {
+            Check(MenuArt.Names.All(name => canvas.Image(name) != null), "packaged menu artwork");
+            Check(!AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Svg.Skia"),
+                "bundled menu loads without the SVG parser");
+        }
+
         var overlay = canvas.Image("sing_bg_top.svg");
         Check(overlay is { Width: > 0 }, "theme SVG");
         canvas.Background(overlay);

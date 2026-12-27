@@ -1,5 +1,4 @@
 using SkiaSharp;
-using Svg.Skia;
 
 namespace Karaoke;
 
@@ -176,25 +175,8 @@ internal sealed class Canvas : IDisposable
 
     Texture? Svg(string path)
     {
-        using var svg = new SKSvg();
-        svg.Settings.EnableJavaScript = false;
-        (svg.Settings.TypefaceProviders ??= []).Insert(0, Text.Fonts);
-        var picture = svg.Load(path);
-        if (picture == null || picture.CullRect.IsEmpty) return null;
-
-        var bounds = picture.CullRect;
-        double scale = Math.Min(1.5, 2560 / Math.Max(bounds.Width, bounds.Height));
-        int width = Math.Max(1, (int)Math.Round(bounds.Width * scale));
-        int height = Math.Max(1, (int)Math.Round(bounds.Height * scale));
-        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
-        using (var dc = new SKCanvas(bitmap))
-        {
-            dc.Clear(SKColors.Transparent);
-            dc.Scale(width / bounds.Width, height / bounds.Height);
-            dc.Translate(-bounds.Left, -bounds.Top);
-            dc.DrawPicture(picture);
-        }
-
+        using var bitmap = MenuArt.Load(path, Text.Fonts);
+        if (bitmap == null) return null;
         bool overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg" or "instrumentmenu_bg.svg";
         return Texture.FromBitmap(Renderer, bitmap, overlay);
     }

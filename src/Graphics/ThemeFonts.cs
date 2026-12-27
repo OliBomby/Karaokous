@@ -1,15 +1,15 @@
 using SkiaSharp;
-using Svg.Skia.TypefaceProviders;
 using Topten.RichTextKit;
 
 namespace Karaoke;
 
 // Theme fonts stay private to this canvas. Resolve text and SVG font names
 // identically, including quoted names and families with several faces.
-internal sealed class ThemeFonts(string theme) : FontMapper, ITypefaceProvider, ICharacterMatcher, IDisposable
+internal sealed class ThemeFonts(string theme) : FontMapper, ICharacterMatcher, IDisposable
 {
     readonly SKTypeface[] faces = Load(Assets.Files(theme, "fonts"));
     readonly SKTypeface[] fallback = Load(Assets.Files(theme, "fallback"));
+    internal bool HasCustomFonts { get; } = Directory.Exists(Path.Combine(Storage.Home, "themes", theme, "fonts"));
     int requestedWeight;
 
     static SKTypeface[] Load(IEnumerable<string> paths) =>

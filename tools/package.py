@@ -44,13 +44,16 @@ def media_tools(rid, destination):
 def package(rid, output, worker):
     with tempfile.TemporaryDirectory() as work:
         app = Path(work) / "Karaoke"
-        command = ["dotnet", "publish", "src", "-c", "Release", "-r", rid,
-                   "--self-contained", "true", "-o", str(app),
-                   f"-p:NuGetLockFilePath={work}/publish.lock.json"]
-        if worker:
-            command.append(f"-p:WorkerPath={worker.resolve()}")
-        subprocess.run(command, cwd=ROOT, check=True)
+        worker_path = [f"-p:WorkerPath={worker.resolve()}"] if worker else []
+        subprocess.run(["dotnet", "publish", "src", "-c", "Release", "-r", rid,
+                        "--self-contained", "true", "-p:PublishReadyToRun=true", "-o", str(app), *worker_path,
+                        f"-p:NuGetLockFilePath={work}/publish.lock.json"], cwd=ROOT, check=True)
 
+        # The artwork generator runs locally, including for cross-published archives.
+        subprocess.run(["dotnet", "run", "--project", "tools", "-c", "Release",
+                        "-p:UseCurrentRuntimeIdentifier=true", *worker_path,
+                        f"-p:NuGetLockFilePath={work}/art.lock.json",
+                        "--", app / "data", app / "menu"], cwd=ROOT, check=True)
         media_tools(rid, app)
         # Native graphics packages also ship large Windows debugger symbols.
         for symbols in app.glob("*.pdb"):
