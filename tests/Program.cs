@@ -16,6 +16,12 @@ int checks = 0;
 
 try
 {
+    if (args is ["--menus", var menus])
+    {
+        MenuFrames.Capture(Path.GetFullPath(menus), root);
+        return;
+    }
+
     if (args is ["--frames", var output])
     {
         Frames.Capture(Path.GetFullPath(output), temp.FullName);

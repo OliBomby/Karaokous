@@ -1,0 +1,97 @@
+using Karaoke;
+using SkiaSharp;
+using static SDL2.SDL;
+using static SDL2.SDL.SDL_Keycode;
+
+// Drive the same key handlers and screenshot command as a real user.
+// All input is queued before the first frame so the tint always starts at zero.
+internal static class MenuFrames
+{
+    public static void Capture(string folder, string library)
+    {
+        Directory.CreateDirectory(folder);
+        var catalog = CreateLibrary(library);
+
+        SDL_SetMainReady();
+        SDL_SetHint("SDL_VIDEODRIVER", "dummy");
+        SDL_SetHint("SDL_RENDER_DRIVER", "software");
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) throw new IOException(SDL_GetError());
+
+        try
+        {
+            foreach (string theme in Assets.Themes())
+                CaptureTheme(folder, catalog, theme);
+        }
+        finally { SDL_Quit(); }
+    }
+
+    static Catalog CreateLibrary(string library)
+    {
+        // Previews are disabled. The catalog only needs the track to exist.
+        File.WriteAllBytes(Path.Combine(library, "silence.wav"), []);
+        File.WriteAllText(Path.Combine(library, "song.txt"), """
+            #TITLE:Acceptance Test
+            #ARTIST:Studio
+            #BPM:120
+            #AUDIO:silence.wav
+            #BACKGROUND:back.png
+            : 0 16 3 Test
+            E
+            """);
+
+        using var image = new SKBitmap(1366, 768);
+        image.Erase(new SKColor(81, 102, 128));
+        using (var file = File.Create(Path.Combine(library, "back.png")))
+            image.Encode(file, SKEncodedImageFormat.Png, 100);
+
+        var catalog = new Catalog();
+        catalog.Scan([library]);
+        if (catalog.Songs.Length != 1) throw new InvalidDataException("Missing menu fixture");
+        return catalog;
+    }
+
+    static void CaptureTheme(string folder, Catalog catalog, string theme)
+    {
+        string prefix = theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();
+        void Capture(string name, params SDL_Keycode[] keys)
+        {
+            var settings = new Settings { Theme = theme, Port = 0, Normalize = false, Preview = false };
+            using var desktop = new Desktop(settings, catalog, new Playlist(settings));
+
+            foreach (var key in keys) Press(key);
+            Press(SDLK_PRINTSCREEN);
+            Push(new SDL_Event { type = SDL_EventType.SDL_QUIT });
+            desktop.Run(Task.CompletedTask, openBrowser: false, play: null);
+
+            string screenshot = Directory.GetFiles(Storage.Home, "karaoke-*.png").Single();
+            File.Move(screenshot, Path.Combine(folder, $"{prefix}-{name}.png"), overwrite: true);
+        }
+
+        Capture("home");
+        Capture("playlist", SDLK_DOWN);
+        Capture("config", SDLK_DOWN, SDLK_DOWN);
+        Capture("quit", SDLK_UP);
+        Capture("wrap", SDLK_UP, SDLK_DOWN);
+        Capture("options", SDLK_DOWN, SDLK_DOWN, SDLK_RETURN);
+        Capture("last-option", SDLK_DOWN, SDLK_DOWN, SDLK_RETURN, SDLK_UP);
+        Capture("queue", SDLK_DOWN, SDLK_RETURN);
+
+        Capture("browser", SDLK_RETURN);
+        Capture("sort", SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT);
+        Capture("filter", SDLK_RETURN, SDLK_DOWN, SDLK_RIGHT, SDLK_DOWN, SDLK_RIGHT);
+        Capture("details", SDLK_RETURN, SDLK_UP, SDLK_UP);
+        Capture("request", SDLK_RETURN, SDLK_UP);
+    }
+
+    static void Press(SDL_Keycode key)
+    {
+        var input = new SDL_Event { type = SDL_EventType.SDL_KEYDOWN };
+        input.key.keysym.sym = key;
+        Push(input);
+    }
+
+    static void Push(SDL_Event input)
+    {
+        if (SDL_PushEvent(ref input) != 1) throw new IOException(SDL_GetError());
+    }
+}
