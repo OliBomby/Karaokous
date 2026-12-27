@@ -14,6 +14,7 @@ internal sealed class SettingsScreen(Settings settings, DesktopWindow window, Pl
     ConfigurationMenu Menu => menu ??= CreateConfiguration();
 
     public bool IsOpen => page != Page.Closed;
+    public bool ShowNotice => page == Page.Options;
 
     public void Open()
     {

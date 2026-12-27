@@ -1,14 +1,19 @@
 using System.Drawing;
+using System.Globalization;
 using System.Xml.Linq;
 
 namespace Karaokous;
 
 internal record Style(string Family, int Size, int Weight, int Slant, double Border, Color Fill, Color Stroke, string Anchor)
 {
+    // Theme positions are relative to the center of the SVG, in units of its width.
+    public (double X, double Y) Origin { get; init; }
+
     internal static Style Load(string path)
     {
         // Performous themes put the text style on the first styled SVG text node.
-        var node = XDocument.Load(path).Descendants()
+        var svg = XElement.Load(path);
+        var node = svg.Descendants()
             .First(n => n.Name.LocalName == "text" && n.Attribute("style") != null);
 
         var css = new Dictionary<string, string>();
@@ -37,6 +42,25 @@ internal record Style(string Family, int Size, int Weight, int Slant, double Bor
             Number("stroke-width", "0"),
             Paint("fill"),
             Paint("stroke"),
-            css.GetValueOrDefault("text-anchor", "start"));
+            css.GetValueOrDefault("text-anchor", "start"))
+        {
+            Origin = ReadOrigin(svg, node)
+        };
+    }
+
+    static (double, double) ReadOrigin(XElement svg, XElement node)
+    {
+        static double Pixels(XElement element, string name, double fallback)
+        {
+            string? value = element.Attribute(name)?.Value.TrimEnd('p', 'x');
+            return double.TryParse(value, CultureInfo.InvariantCulture, out double n) && double.IsFinite(n)
+                ? n : fallback;
+        }
+
+        double width = Pixels(svg, "width", 800);
+        double height = Pixels(svg, "height", 600);
+        double x = Pixels(node, "x", width / 2) - width / 2;
+        double y = Pixels(node, "y", height / 2) - height / 2;
+        return width > 0 ? (x / width, y / width) : default;
     }
 }

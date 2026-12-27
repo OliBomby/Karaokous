@@ -1,9 +1,8 @@
-using QRCoder;
 using static Karaokous.Canvas;
 
 namespace Karaokous;
 
-internal sealed class HomeMenu(Action perform, Action playlist, Action configure, Action quit) : IDisposable
+internal sealed class HomeMenu(Action perform, Action playlist, Action configure, Action quit)
 {
     record Item(string Label, string Hint, string Artwork, Action Activate);
 
@@ -16,8 +15,6 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
     ];
 
     int selected;
-    QRCodeData? code;
-    string? encodedUrl;
 
     public void HandleKey(SDL_Keycode key)
     {
@@ -30,7 +27,7 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
         }
     }
 
-    public void Draw(Canvas canvas, bool loaded, string? guestUrl)
+    public void Draw(Canvas canvas, bool loaded)
     {
         var current = items[selected];
         canvas.DrawMenuBackground((long)SDL_GetTicks64());
@@ -50,38 +47,5 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
         }
 
         MenuList.DrawFooter(canvas, loaded ? current.Hint : "Scanning songs…");
-        if (guestUrl != null) DrawGuestCode(canvas, guestUrl);
     }
-
-    void DrawGuestCode(Canvas canvas, string url)
-    {
-        if (code == null || url != encodedUrl)
-        {
-            code?.Dispose();
-            code = QRCodeGenerator.GenerateQrCode(url, QRCodeGenerator.ECCLevel.M);
-            encodedUrl = url;
-        }
-
-        // Each square needs an integer number of display pixels to stay sharp.
-        var modules = code.ModuleMatrix;
-        double pixels = Math.Max(1, Math.Floor(180 / modules.Count * canvas.Scale));
-        double size = modules.Count * pixels / canvas.Scale;
-        double left = Width - size - 26;
-        canvas.Box(left, 20, size, size, 255, 255);
-
-        for (int row = 0; row < modules.Count; row++)
-        {
-            for (int column = 0; column < modules.Count; column++)
-            {
-                if (!modules[row][column]) continue;
-                double x = left + column * pixels / canvas.Scale;
-                double y = 20 + row * pixels / canvas.Scale;
-                canvas.Box(x, y, pixels / canvas.Scale, pixels / canvas.Scale, 255);
-            }
-        }
-
-        canvas.Text.Label("songs_order", url, Width - 116, size + 42, 212, center: true);
-    }
-
-    public void Dispose() => code?.Dispose();
 }

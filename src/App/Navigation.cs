@@ -11,6 +11,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
 {
     enum Screen { Home, Configure, Browser, Queue, Parts, Stage }
 
+    readonly WebserverNotice notice = new();
     readonly PlaylistMenu playlist = new(queue);
     readonly Stopwatch clock = Stopwatch.StartNew();
     HomeMenu? home;
@@ -198,7 +199,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
     {
         switch (screen)
         {
-            case Screen.Home: Home.Draw(canvas, loaded, guests.GuestUrl); break;
+            case Screen.Home: Home.Draw(canvas, loaded); break;
             case Screen.Configure: configuration.Draw(canvas, clock.Elapsed.TotalSeconds); break;
             case Screen.Browser: browser.Draw(canvas, IdleSeconds); break;
             case Screen.Queue: playlist.Draw(canvas, Math.Max(0, settings.Timeout - (int)IdleSeconds)); break;
@@ -207,10 +208,13 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         }
 
         if (screen == Screen.Stage || (screen == Screen.Browser && browser.Jukebox)) return;
+        if (screen == Screen.Home || (screen == Screen.Configure && configuration.ShowNotice))
+            notice.Draw(canvas, guests.Address, showCode: screen == Screen.Home);
+
         const double height = 136.6;
         var logo = canvas.Image("logo.svg");
         if (logo != null) canvas.Draw(logo, 68.3, 13.66, logo.Aspect * height, height);
     }
 
-    public void Dispose() => home?.Dispose();
+    public void Dispose() => notice.Dispose();
 }

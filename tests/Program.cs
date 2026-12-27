@@ -34,6 +34,7 @@ try
         return;
     }
     Check(new Settings().Port == 8000, "The guest server defaults to port 8000");
+    CheckGuestAddress();
     CheckHomeMenu();
     CheckLyricText();
     CheckGraphics();
@@ -131,10 +132,25 @@ void CheckLyricText()
     Check(LyricText.ForDisplay(Notes("É", "о")).Last().Text == "o", "recognize accented Latin letters");
 }
 
+void CheckGuestAddress()
+{
+    const string local = "127.0.0.1:8000";
+    var lan = new GuestAddress("192.0.2.1:8001", "");
+    Check(lan.CanScan && lan.Text == "192.0.2.1:8001" && lan.Url == "http://192.0.2.1:8001",
+        "show the actual port and encode a complete address");
+
+    var proxy = new GuestAddress(local, " https://karaoke.example/room ");
+    Check(proxy.CanScan && proxy.Text == proxy.Url && proxy.Url == "https://karaoke.example/room",
+        "an event address can point to a local listener");
+
+    foreach (string url in new[] { "", "http://localhost:8000", "http://[::1]/", "bad url", "file:///songs" })
+        Check(!new GuestAddress(local, url).CanScan, $"text only for '{url}'");
+}
+
 void CheckHomeMenu()
 {
     string? action = null;
-    using var home = new HomeMenu(
+    var home = new HomeMenu(
         () => action = "perform",
         () => action = "playlist",
         () => action = "configure",
