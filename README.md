@@ -48,7 +48,8 @@ Anyone who can reach the guest page can edit the queue. Choose **This computer**
 
 Open **Playlist** from the home screen. In the song browser, **Insert** queues the selected song. **Enter** plays it immediately if the queue is empty, or adds it to the queue if people are waiting.
 
-- Press **Enter** to play a request, **Delete** to remove it, **Ctrl+↑ / ↓** to move it or **Ctrl+S** to shuffle.
+- Use **↑ / ↓** to select a request. Press **→** or **Space** for song actions. Press **←** or choose **View more options** to add songs, shuffle or clear the playlist.
+- Press **Enter** to play a request directly, **Delete** to remove it, **Ctrl+↑ / ↓** to move it or **Ctrl+S** to shuffle. **Esc** closes a popup or returns to the song browser.
 - First-time singers get priority. A `~` marks a start time that may change. Under **Configure → Game**, set **Confirm songs ahead** to control how far ahead turns are fixed. Set **Playlist screen timeout** to zero to start each song yourself.
 - **Autoplay** picks from the current search and filter when the queue runs out. It skips songs marked broken. You can still play them manually.
 

@@ -38,12 +38,12 @@ internal sealed class Playlist(Settings settings)
         }
     }
 
-    public Upcoming[] Snapshot()
+    public Upcoming[] Snapshot(int limit = int.MaxValue)
     {
         lock (gate)
         {
             double start = secondsUntilNext;
-            var rows = new Upcoming[requests.Count];
+            var rows = new Upcoming[Math.Min(limit, requests.Count)];
             for (int i = 0; i < rows.Length; i++)
             {
                 rows[i] = new(requests[i], start, i < confirmedCount);
@@ -99,6 +99,16 @@ internal sealed class Playlist(Settings settings)
             // Preserve a manual move. Removing a request frees up a turn.
             Update(reorder: destination == null);
             return entry;
+        }
+    }
+
+    public void Clear()
+    {
+        lock (gate)
+        {
+            requests.Clear();
+            confirmedCount = 0;
+            Save();
         }
     }
 

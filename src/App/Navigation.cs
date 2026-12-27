@@ -39,7 +39,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         selection = null;
         if (screen == Screen.Stage) performance.Finish();
         screen = Screen.Queue;
-        playlist.Reset();
+        playlist.Open(settings.Theme);
         ResetIdleTime();
     }
 
@@ -49,9 +49,9 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         screen = Screen.Configure;
     }
 
-    void PlayEntry(int index)
+    void PlayNext()
     {
-        var entry = queue.Snapshot().ElementAtOrDefault(index)?.Entry;
+        var entry = queue.Snapshot(limit: 1).FirstOrDefault()?.Entry;
         if (entry != null) Choose(entry.Song.File, entry);
         else if (settings.Autoplay && browser.PickForAutoplay() is Song song) Choose(song.File);
         else Browse();
@@ -114,8 +114,8 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
         const double partSelectionSeconds = 5;
         switch (screen)
         {
-            case Screen.Queue when settings.Timeout > 0 && IdleSeconds >= settings.Timeout:
-                PlayEntry(0);
+            case Screen.Queue when !playlist.HasPopup && settings.Timeout > 0 && IdleSeconds >= settings.Timeout:
+                PlayNext();
                 break;
             case Screen.Parts when selection != null && IdleSeconds >= partSelectionSeconds:
                 BeginSong(selection);
@@ -153,9 +153,10 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
                 break;
             case Screen.Browser: HandleBrowser(browser.HandleKey(key, ctrl, shift)); break;
             case Screen.Queue:
-                playlist.HandleKey(key, ctrl);
-                if (key == SDLK_ESCAPE) Browse();
-                if (key == SDLK_RETURN) PlayEntry(playlist.Index);
+                var result = playlist.HandleKey(key, ctrl);
+                if (result.Browse) Browse();
+                else if (result.Continue) PlayNext();
+                else if (result.Play is Request entry) Choose(entry.Song.File, entry);
                 break;
             case Screen.Parts when selection != null: PartKey(key, selection); break;
             case Screen.Stage: HandlePerformance(performance.HandleKey(key, ctrl, shift)); break;
@@ -202,7 +203,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
             case Screen.Home: Home.Draw(canvas, loaded); break;
             case Screen.Configure: configuration.Draw(canvas, clock.Elapsed.TotalSeconds); break;
             case Screen.Browser: browser.Draw(canvas, IdleSeconds); break;
-            case Screen.Queue: playlist.Draw(canvas, Math.Max(0, settings.Timeout - (int)IdleSeconds)); break;
+            case Screen.Queue: playlist.Draw(canvas); break;
             case Screen.Parts: selection?.Draw(canvas); break;
             case Screen.Stage: performance.Draw(canvas); break;
         }

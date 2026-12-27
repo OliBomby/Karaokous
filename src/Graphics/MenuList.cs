@@ -1,6 +1,6 @@
 namespace Karaokous;
 
-// The playlist and vocal parts share this scrolling panel.
+// Scrollable vocal part picker and the standard menu footer.
 internal static class MenuList
 {
     public static void Draw(Canvas canvas, string title, string[] items, int selection, string footer)

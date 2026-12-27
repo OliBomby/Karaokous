@@ -100,7 +100,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         return true;
     }
 
-    public void Draw(Canvas canvas, Stage? preview, int queueCount)
+    public void Draw(Canvas canvas, Stage? preview, Playlist queue)
     {
         var song = Selected;
         if (preview != null && preview.Song == song)
@@ -118,7 +118,8 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
             canvas.VoiceIcons(song.Voices);
         }
 
-        string caption = Caption(song, queueCount);
+        PlaylistView.DrawCovers(canvas, queue.Snapshot(PlaylistView.VisibleCovers), stacked: true);
+        string caption = Caption(song, queue.Count);
         canvas.Text.Label("songs_order", caption, 718, canvas.Height - 42, 1180, center: true);
     }
 

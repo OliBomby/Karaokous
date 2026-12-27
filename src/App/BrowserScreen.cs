@@ -68,7 +68,7 @@ internal sealed class BrowserScreen(SongBrowser browser, Settings settings, Desk
     {
         if (!Jukebox)
         {
-            browser.Draw(canvas, preview, queue.Count);
+            browser.Draw(canvas, preview, queue);
             return;
         }
 

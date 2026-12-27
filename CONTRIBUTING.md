@@ -80,7 +80,7 @@ The named checks live in [tests/Program.cs](tests/Program.cs). The [verification
 
 1. [Remote](src/Web/Remote.cs) validates the phone request and calls [Playlist.Add](src/Library/Playlist.cs). Both the desktop and phone use this queue.
 2. [Desktop](src/App/Desktop.cs) processes completed jobs and input, updates the visible screen and presents the next frame. [Navigation](src/App/Navigation.cs) decides which screen to show.
-3. Enter or a timeout calls `PlayEntry`. [SongSelection](src/App/SongSelection.cs) parses the chart before the browser closes its preview. A guest can still cancel while the host selects parts.
+3. Enter plays the request selected in [PlaylistMenu](src/App/PlaylistMenu.cs). A timeout plays the first request. [SongSelection](src/App/SongSelection.cs) parses the chart before the browser closes its preview. A guest can still cancel while the host selects parts.
 4. [PlaybackSession.TryStart](src/App/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
 5. [Stage](src/Graphics/Stage.cs) samples the audio clock. [LyricLayout](src/Graphics/LyricLayout.cs) measures the lines and [Lyrics](src/Graphics/Lyrics.cs) uses the time to animate them. [PerformanceScreen](src/App/PerformanceScreen.cs) handles the pause menu and shortcuts.
 6. When the song ends, navigation finishes the turn and opens the queue or browser. [BrowserScreen](src/App/BrowserScreen.cs) owns preview and jukebox playback separately, so neither changes a guest's turn.
@@ -140,7 +140,7 @@ The checks use an isolated profile, time full and cached scans, and compare the 
 
 The test renderer uses SDL's software driver and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. [Frames](tests/Frames.cs) supplies fixed playback times. [MenuFrames](tests/MenuFrames.cs) sends SDL keys before the first frame so the tint is repeatable.
 
-There are 135 fixed rendering samples and 84 desktop menu screenshots. The menu suite sends SDL key presses on the four bundled themes, captures the first frame and checks it against the reviewed menu pixels.
+There are 135 fixed rendering samples and 116 menu and webserver notice screenshots. Each theme has a fixed playlist background for these checks. The notice tests draw a sample address without opening a network listener.
 
 ```sh
 dotnet run --project tests -c Release --no-build -- --frames artifacts/frames

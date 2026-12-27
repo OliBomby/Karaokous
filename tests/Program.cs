@@ -397,6 +397,49 @@ void CheckQueue(Song song)
     q.Edit(1, first.Id);
     menu.HandleKey(SDL_Keycode.SDLK_RETURN, ctrl: false);
     Check(menu.Index == 0, "selection stays in bounds after a phone cancels a request");
+
+    Check(PlaylistView.StartTime(new(first, 3723, false)) == "~1:02:03", "tentative playlist hour");
+    Check(PlaylistView.StartTime(new(first, 63, true)) == "01:03", "confirmed playlist minute");
+    CheckPlaylistActions(q, song);
+}
+
+void CheckPlaylistActions(Playlist queue, Song song)
+{
+    var menu = new PlaylistMenu(queue);
+    PlaylistMenu.Result Key(SDL_Keycode key) => menu.HandleKey(key, ctrl: false);
+
+    queue.Clear();
+    queue.Add(song, 90, "Alex");
+    queue.Add(song, 90, "Bea");
+    var first = queue.Snapshot()[0].Entry;
+    Check(queue.Snapshot(limit: 1).Single().Entry == first, "preview only reads the requested number of rows");
+    Key(SDL_Keycode.SDLK_RIGHT);
+    Key(SDL_Keycode.SDLK_DOWN); // Remove
+    queue.Edit(0, first.Id, 1);
+    Key(SDL_Keycode.SDLK_RETURN);
+    Check(queue.Snapshot().Single().Entry.Name == "Bea", "popup follows a request moved from a phone");
+
+    Key(SDL_Keycode.SDLK_RIGHT);
+    Key(SDL_Keycode.SDLK_DOWN);
+    queue.Edit(0, queue.Snapshot()[0].Entry.Id);
+    queue.Add(song, 100, "Chris");
+    Key(SDL_Keycode.SDLK_RETURN);
+    Check(queue.Snapshot().Single().Entry.Name == "Chris", "popup cannot remove a replacement request");
+
+    Key(SDL_Keycode.SDLK_LEFT);
+    Check(menu.HasPopup && !Key(SDL_Keycode.SDLK_ESCAPE).Browse && !menu.HasPopup, "dismiss options in place");
+    Check(Key(SDL_Keycode.SDLK_RETURN).Play?.Name == "Chris", "Enter still plays the highlighted request");
+    Key(SDL_Keycode.SDLK_DOWN);
+    Key(SDL_Keycode.SDLK_RETURN);
+    Check(menu.HasPopup, "activate View more options");
+    Key(SDL_Keycode.SDLK_DOWN);
+    Key(SDL_Keycode.SDLK_DOWN);
+    Key(SDL_Keycode.SDLK_DOWN);
+    Check(Key(SDL_Keycode.SDLK_RETURN).Browse && queue.Count == 0, "clear and exit");
+
+    var restored = new Playlist(new Settings());
+    restored.Restore([song]);
+    Check(restored.Count == 0, "cleared playlist stays empty on restart");
 }
 
 async Task CheckWeb(Catalog library, Song song)

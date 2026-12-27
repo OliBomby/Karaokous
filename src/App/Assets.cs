@@ -26,6 +26,20 @@ internal static class Assets
     public static string? Find(string theme, string name) =>
         Folders(theme).Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
 
+    public static string? PlaylistBackground(string theme)
+    {
+        foreach (string folder in Folders(theme))
+        {
+            string path = Path.Combine(folder, "backgrounds");
+            if (!Directory.Exists(path)) continue;
+
+            var files = Directory.GetFiles(path).Where(file => Path.GetExtension(file).ToLowerInvariant()
+                is ".jpg" or ".jpeg" or ".png" or ".svg" or ".webp").ToArray();
+            if (files.Length > 0) return files[Random.Shared.Next(files.Length)];
+        }
+        return "songs_bg_default.svg";
+    }
+
     public static IEnumerable<string> Files(string theme, string folder) =>
         Folders(theme).Select(d => Path.Combine(d, folder)).Where(Directory.Exists)
             .SelectMany(d => Directory.GetFiles(d)).Distinct();
