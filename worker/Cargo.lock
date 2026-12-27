@@ -45,6 +45,7 @@ dependencies = [
 name = "karaoke-separate"
 version = "1.0.0"
 dependencies = [
+ "libloading",
  "ort",
  "prost",
  "rustfft",

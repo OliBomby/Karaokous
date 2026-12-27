@@ -12,6 +12,7 @@ prost = "0.14"
 rustfft = "6.4"
 
 [target.'cfg(windows)'.dependencies]
+libloading = "0.9"
 windows = { version = "0.62", default-features = false, features = ["Win32_Graphics_Dxgi"] }
 windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 

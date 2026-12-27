@@ -102,6 +102,19 @@ fn main() -> Result<()> {
     let gpu_only = args.next().as_deref() == Some(std::ffi::OsStr::new("--require-gpu"));
     let stop = DecoderStop::default();
     stop.watch_host();
+    // Load the verified redistributable before Windows can choose a
+    // different DirectML version from the system search path.
+    #[cfg(windows)]
+    let _directml = {
+        let path = library.with_file_name("DirectML.dll");
+        if path.is_file() {
+            // SAFETY: the C# host has verified the library or was explicitly
+            // given a trusted runtime directory. Keep it loaded through inference.
+            Some(unsafe { libloading::Library::new(path)? })
+        } else {
+            None
+        }
+    };
     init(&library)?;
     let mut model = model::Model::open(weights, kind, &stop, gpu_only)?;
 

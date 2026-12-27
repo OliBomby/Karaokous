@@ -27,7 +27,7 @@ internal static class Separator
         }
 
         progress("Checking model and runtime…");
-        var (runtime, weights) = await ModelFiles.Prepare(roformer, token);
+        var (runtime, weights) = await ModelFiles.Prepare(roformer, requireGpu, token);
         var temp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         var encoded = destination + $".{Guid.NewGuid():N}.ogg";
         try
