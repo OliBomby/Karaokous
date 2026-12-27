@@ -106,7 +106,13 @@ The data templates in [MainWindow.axaml](src/Desktop/MainWindow.axaml) map view 
 
 [MenuStyles](src/Desktop/MenuStyles.axaml) defines the control templates. Keep keyboard focus on the screen so typing in the browser still reaches the IME. Buttons invoke the same actions as the keyboard. Use [ThemeText](src/Controls/ThemeText.cs) for a single SVG-styled label. It shares the stage’s font shaping and outline code. Avalonia handles layout, image transforms, hit testing and compositing. [MenuTheme](src/Controls/MenuTheme.cs) caches the pictures and shaped runs.
 
-[Display](src/Desktop/Display.cs) creates the playback canvas on demand. The SDL renderer draws the video preview, jukebox or karaoke stage into memory. [StageSurface](src/Controls/StageSurface.cs) copies that frame into an Avalonia bitmap at the monitor’s physical resolution. Moving layers call `Canvas.RequestAnimationFrame()` during drawing. The surface requests the next frame from Avalonia only when a layer needs one. A paused stage keeps its bitmap beneath the controls. Resizing, seeking and newly decoded video can still change that picture. Print Screen captures the whole scene including overlays.
+### Playback rendering
+
+[StageSurface](src/Controls/StageSurface.cs) sits underneath the AXAML menus. On a song, overlay, window size or DPI change, the UI thread sends the current [scene](src/Graphics/StageScene.cs) and its dimensions to [StageRenderer](src/Controls/StageRenderer.cs). This Avalonia `CompositionCustomVisualHandler` borrows the compositor’s Skia canvas for one paint pass. Print Screen uses the same drawing code inside the control tree to include the stage below the menus.
+
+[Canvas](src/Graphics/Canvas.cs) maps theme coordinates to physical pixels. [StageImage](src/Graphics/StageImage.cs) uses SDL’s fixed-point image filter to preserve the original sampling of scaled artwork and video. It caches the result as an immutable Skia image. The compositor reuses it between video frames while drawing lyrics and progress at fractional positions. The complete window never passes through a software SDL renderer or an Avalonia bitmap during playback.
+
+A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The renderer asks Avalonia for another frame only if a layer requested one. A paused song stops scheduling updates. A resize, a seek or the arrival of the first decoded video frame can still change its picture.
 
 ## Follow one guest request
 
@@ -123,7 +129,7 @@ The data templates in [MainWindow.axaml](src/Desktop/MainWindow.axaml) map view 
 
 **Two threads can touch the playlist.** Phone requests and desktop controls go through the same locked operations. A row number can become stale while a guest is looking at it. Pass the entry ID when moving or removing a request. Scheduling predicts future turns on a copy of the balances. Only elapsed singing time affects the permanent balance for this session.
 
-**One thread owns the display.** Scans and exports post their results to Avalonia’s UI dispatcher. Workers can finish even when the window is closing. Keep Avalonia controls and SDL texture operations on that thread.
+**Keep UI state out of render callbacks.** Read controls and view models on the UI thread. Capture the selected player and visible captions when creating a scene. The compositor reads the audio clock as it paints. Call `Canvas.StopDrawing()` before replacing a decoder or releasing stage resources. It waits for the current paint to finish and makes a late callback harmless. [Video](src/Playback/Video.cs) returns each pinned frame to its decoder pool only after Skia releases the buffer.
 
 ## Run the tests
 
@@ -166,6 +172,8 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1366x768x24 -noreset" \
 
 The script generates silent audio and a 30 fps test video. It runs one warmup per build, then five pairs in alternating order. Each launch uses a new profile and records the time to the first visible menu. The five rows for that launch repeat the same startup time. Compare medians within each scene. Avoid running other tests while measuring.
 
+The window counter records full-width X11 damage events. A separate marker in the video changes once per source frame. Two solid bands in the video isolate the progress bar and the lyric area. The benchmark counts changes in each region and reports the 95th percentile of the gaps between them. The lyric area includes the shadow and can stay still between notes. These are observed pixel changes on the virtual display. They cannot measure the refresh rate of a physical monitor.
+
 ### Library benchmark
 
 After the Release build above, use a temporary directory on a volume that supports hard links. The generator creates 100,000 folders with a chart and a link to silent audio in each. It refuses to overwrite an existing directory. Allow space for 200,000 files plus the scan cache. Use `--count 10000` for a smaller run.
@@ -181,7 +189,7 @@ The checks use an isolated profile, time full and cached scans, and compare the 
 
 ### Visual regression checks
 
-The tests use the desktop’s windowless renderer and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. [Frames](tests/Frames.cs) supplies fixed playback times. [MenuFrames](tests/MenuFrames.cs) opens the actual AXAML window on Avalonia.Headless, routes key events, flushes pending bindings and renders the window to a bitmap before animations advance. It also renders pause and guest overlays with fixed clocks and addresses.
+The tests draw the stage onto an offscreen Skia canvas using a silent audio fixture. They cover 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. [Frames](tests/Frames.cs) supplies fixed playback times. [MenuFrames](tests/MenuFrames.cs) opens the actual AXAML window on Avalonia.Headless, routes key events, flushes pending bindings and renders the window to a bitmap before animations advance. It also renders pause and guest overlays with fixed clocks and addresses.
 
 There are 135 fixed rendering samples and 176 menu and webserver notice screenshots. The menu set covers the browser playlist popup, duet and group selectors, and all five pause actions. Each theme has a fixed playlist background for these checks. The notice tests draw a sample address without opening a network listener.
 

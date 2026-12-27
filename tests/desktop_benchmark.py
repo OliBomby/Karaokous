@@ -19,8 +19,13 @@ def fixture(folder):
     # lyrics, overlays and progress. Sampling counts distinct frames on X11.
     track = folder / 'track.mp4'
     marker = "nullsrc=s=32x32:r=30:duration=20,geq=lum='16+mod(40*N,216)':cb=128:cr=128"
+    # Put solid bands under the sampled parts of the progress bar and
+    # lyrics so the video alone cannot cause a change in those regions.
+    layers = ('[0][1]overlay=624:344,'
+              'drawbox=x=0:y=0:w=272:h=64:color=0x506480:t=fill,'
+              'drawbox=x=400:y=560:w=480:h=80:color=0x506480:t=fill')
     sp.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:duration=20',
-            '-f', 'lavfi', '-i', marker, '-filter_complex', '[0][1]overlay=624:344',
+            '-f', 'lavfi', '-i', marker, '-filter_complex', layers,
             '-threads', '3', '-c:v', 'mpeg4', '-q:v', '4', track], check=True)
     sp.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
             '-t', '20', '-c:a', 'libopus', folder / 'track.ogg'], check=True)
@@ -78,12 +83,43 @@ def count_updates():
     return count
 
 
+class Region:
+    """Count distinct visible states, including subpixel changes in a glyph."""
+
+    def __init__(self, x, y, width, height):
+        self.bounds = (x, y, width, height)
+        self.previous = self.read()
+        self.changes = []
+
+    def read(self):
+        return root.get_image(*self.bounds, X.ZPixmap, 0xffffffff).data
+
+    def observe(self):
+        current = self.read()
+        if current != self.previous:
+            self.previous = current
+            self.changes.append(monotonic())
+
+
+def motion(times, elapsed, name):
+    gaps = sorted(1000 * (b - a) for a, b in zip(times, times[1:]))
+    if not gaps:
+        raise RuntimeError(f'No {name} changes detected')
+    return {
+        f'{name}_fps': round(len(times) / elapsed, 2),
+        f'{name}_gap_p95_ms': round(gaps[int(.95 * len(gaps))], 1),
+    }
+
+
 def sample(app, scene):
     video = scene == 'play'
     seconds = 5 if video else 2.5
     cpu, rss = process_tree(app.pid)
     memory = [rss]
-    previous = blue(683, 384)
+    if video:
+        bar = Region(6, 1, 270, 42)
+        lyrics = Region(460, 618, 445, 43)
+        previous = blue(683, 384)
     changes = []
     updates = 0
     count_updates()
@@ -99,7 +135,11 @@ def sample(app, scene):
             if abs(value - previous) > 16:
                 previous = value
                 changes.append(monotonic())
-        updates += count_updates()
+        count = count_updates()
+        updates += count
+        if video and count:
+            bar.observe()
+            lyrics.observe()
         sleep(.002 if video else .008)
 
     elapsed = monotonic() - start
@@ -108,11 +148,9 @@ def sample(app, scene):
                   rss_mib=round(mean(memory), 1),
                   window_updates_s=round(updates / elapsed, 1))
     if video:
-        gaps = sorted(1000 * (b - a) for a, b in zip(changes, changes[1:]))
-        if not gaps:
-            raise RuntimeError('No video changes detected')
-        result['video_fps'] = round(len(changes) / elapsed, 2)
-        result['video_gap_p95_ms'] = round(gaps[int(.95 * len(gaps))], 1)
+        result.update(motion(changes, elapsed, 'video'))
+        result.update(motion(bar.changes, elapsed, 'bar'))
+        result.update(motion(lyrics.changes, elapsed, 'lyrics'))
     return result
 
 
@@ -187,7 +225,8 @@ if __name__ == '__main__':
     root = connection.screen().root
     watch = root.damage_create(damage.DamageReportRawRectangles)
     fields = ['name', 'run', 'scene', 'startup_ms', 'cpu_percent', 'rss_mib',
-              'window_updates_s', 'video_fps', 'video_gap_p95_ms']
+              'window_updates_s', 'video_fps', 'video_gap_p95_ms',
+              'bar_fps', 'bar_gap_p95_ms', 'lyrics_fps', 'lyrics_gap_p95_ms']
 
     with tempfile.TemporaryDirectory() as folder, options.output.open('x') as log:
         writer = csv.DictWriter(log, fields, lineterminator='\n')
