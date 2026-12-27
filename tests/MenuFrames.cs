@@ -160,7 +160,7 @@ internal static class MenuFrames
                 Dispatcher.UIThread.RunJobs();
 
                 using var captured = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, window.RenderScaling));
-                captured.Render(window);
+                window.Capture(captured);
                 captured.Save(Path.Combine(folder, $"{prefix}-{name}.png"), PngBitmapEncoderOptions.Default);
                 if (name == "home") CheckMenuChanges(host.Services, desktop);
                 if (name == "browser") CheckBrowserChanges(host.Services, desktop);
@@ -287,14 +287,14 @@ internal static class MenuFrames
         using var stage = new StageView(canvas, settings, Charts.Read(chart).Song);
         var menu = new PauseMenu(canSkip: true);
 
-        canvas.Begin();
-        stage.DrawBackground(42);
-        stage.DrawClock(42, 120);
-        canvas.End();
+        var scene = canvas.CreateScene(() =>
+        {
+            stage.DrawBackground(42);
+            stage.DrawClock(42, 120);
+        });
         foreach (string name in new[] { "resume", "restart", "skip", "abort", "quit" })
         {
-            var surface = new StageSurface();
-            surface.Present(canvas.Frame);
+            var surface = new StageSurface { DataContext = scene };
             var popup = new PopupView { DataContext = menu.CreateView(palette, 768, null) };
             CaptureOverlay(Path.Combine(folder, $"{prefix}-pause-{name}.png"), palette, surface, popup);
             menu.Move(1);

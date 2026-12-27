@@ -74,6 +74,12 @@ internal sealed partial class MainWindow : Window
     // Let pending bindings reach the visual tree before capturing it.
     void RequestScreenshot() => Dispatcher.UIThread.Post(SaveScreenshot, DispatcherPriority.Loaded);
 
+    internal void Capture(RenderTargetBitmap image)
+    {
+        Scene.UpdateLayout();
+        Stage.Capture(image, Scene);
+    }
+
     void SaveScreenshot()
     {
         if (!IsVisible) return;
@@ -83,8 +89,7 @@ internal sealed partial class MainWindow : Window
             string path = Path.Combine(Storage.Home, $"karaokous-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
             double dpi = 96 * RenderScaling;
             using var image = new RenderTargetBitmap(size, new Vector(dpi, dpi));
-            Scene.UpdateLayout();
-            image.Render(Scene);
+            Capture(image);
             image.Save(path, PngBitmapEncoderOptions.Default);
             notifications.Flash(path);
         }

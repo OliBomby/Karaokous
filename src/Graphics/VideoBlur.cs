@@ -3,7 +3,7 @@ namespace Karaokous;
 // Performous uses the same small sample grid at every movie resolution.
 // The texture keeps the movie's aspect ratio so it can fill the window
 // behind the sharp, fitted frame without stretching the image.
-internal sealed class VideoBlur(nint renderer, double aspect) : IDisposable
+internal sealed class VideoBlur(double aspect) : IDisposable
 {
     const int Width = 32;
     const int Height = 18;
@@ -11,7 +11,7 @@ internal sealed class VideoBlur(nint renderer, double aspect) : IDisposable
 
     static readonly byte[] Shading = Enumerable.Range(0, 256).Select(Dim).ToArray();
     readonly byte[] pixels = new byte[Stride * Height];
-    public Texture Image { get; } = new(renderer, Width, Height, aspect);
+    public Texture Image { get; } = new(Width, Height, aspect);
 
     public void Update(ReadOnlySpan<byte> frame, int width, int height)
     {

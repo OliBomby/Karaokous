@@ -274,7 +274,7 @@ void CheckBrowser(Catalog catalog, Song song)
     Check(browser.Count == catalog.Songs.Length && !browser.ClearSearchOrFilter(), "third Escape leaves the browser");
 }
 
-void CheckVideoBlur(Canvas canvas)
+void CheckVideoBlur(Canvas canvas, TestSurface surface)
 {
     // Independent horizontal and vertical steps reveal both filter passes.
     byte[] frame = new byte[128 * 72 * 4];
@@ -304,15 +304,13 @@ void CheckVideoBlur(Canvas canvas)
 
     SkiaSharp.SKColor Corner(double aspect)
     {
-        using var blur = new VideoBlur(canvas.Renderer, aspect);
+        using var blur = new VideoBlur(aspect);
         blur.Update(frame, 128, 72);
-        using var buffer = new SkiaSharp.SKBitmap(320, 180);
-        canvas.Resize(320, 180);
-        canvas.Begin();
+        surface.Resize(320, 180);
+        surface.Begin();
         canvas.Background(blur.Image);
-        canvas.Frame.CopyTo(buffer.GetPixels(), buffer.RowBytes);
         canvas.End();
-        return buffer.GetPixel(0, 0);
+        return surface.Bitmap.GetPixel(0, 0);
     }
 
     Check(Corner(1) is { Red: < 8, Blue: > 20 }, "pillarbox blur crops vertically");
@@ -327,7 +325,8 @@ void CheckGraphics()
     try
     {
         using var canvas = new Canvas(new());
-        canvas.Begin();
+        using var surface = new TestSurface(canvas);
+        surface.Begin();
         if (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "menu")))
         {
             Check(MenuArt.Names.All(name => canvas.Image(name) != null), "packaged menu artwork");
@@ -340,7 +339,7 @@ void CheckGraphics()
         canvas.Background(overlay);
         Check(canvas.Text.Label("songs_song", "Karaokous", 50, 50) > 0, "theme font and text layout");
         var png = Path.Combine(temp.FullName, "stage.png");
-        canvas.Screenshot(png);
+        surface.Screenshot(png);
         canvas.End();
         Check(canvas.Image(png) is { Width: Canvas.Width, Height: 768 }, "PNG render and reload");
 
@@ -351,9 +350,9 @@ void CheckGraphics()
             Syllable[] notes = [new(1, 2, "M"), new(2, 3, middle), new(3, 5, "on")];
             var part = new Part("Voice", [new Phrase(notes)]);
             using var lyrics = new Lyrics(canvas, [part], new Settings());
-            canvas.Begin();
+            surface.Begin();
             lyrics.Draw(1.3);
-            canvas.Screenshot(png);
+            surface.Screenshot(png);
             canvas.End();
             return File.ReadAllBytes(png);
         }
@@ -362,32 +361,30 @@ void CheckGraphics()
         // A short syllable should keep moving when a frame changes its
         // width by much less than one physical pixel.
         var glyph = canvas.Text.Raster("a", canvas.Text.StyleFor("sing_lyricscurrent"), true);
-        canvas.Resize(200, 120);
+        surface.Resize(200, 120);
         var frames = new HashSet<string>();
-        using (var buffer = new SkiaSharp.SKBitmap(200, 120))
         {
+            var buffer = surface.Bitmap;
             for (int i = 0; i < 12; i++)
             {
-                canvas.Begin();
+                surface.Begin();
                 canvas.Text.Draw(glyph, 683, 410, 4 + .01 * i);
-                canvas.Frame.CopyTo(buffer.GetPixels(), buffer.RowBytes);
                 frames.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(buffer.GetPixelSpan())));
                 canvas.End();
             }
         }
         Check(frames.Count == 12, "fractional lyric growth produces distinct frames");
-        canvas.Resize(Canvas.Width, 768);
+        surface.Resize(Canvas.Width, 768);
 
         // At 60 Hz a four-minute song moves just over two pixels per
         // second on this bar. The clock text stays fixed during the test.
         using (var stage = new StageView(canvas, new Settings(), new Song("", "Test", "Progress", "")))
-        using (var buffer = new SkiaSharp.SKBitmap(Canvas.Width, 768))
         {
+            var buffer = surface.Bitmap;
             string Progress(double time)
             {
-                canvas.Begin();
+                surface.Begin();
                 stage.DrawClock(time, 240);
-                canvas.Frame.CopyTo(buffer.GetPixels(), buffer.RowBytes);
                 canvas.End();
                 var bar = buffer.GetPixelSpan()[..(buffer.RowBytes * 44)];
                 return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bar));
@@ -400,11 +397,9 @@ void CheckGraphics()
         }
 
         // A counter (the hole in a letter) must reveal the background.
-        canvas.Begin();
-        SDL_SetRenderDrawColor(canvas.Renderer, 21, 64, 106, 255);
-        SDL_RenderClear(canvas.Renderer);
+        surface.Begin(new SkiaSharp.SKColor(21, 64, 106));
         canvas.Text.Label("mainmenu_option_selected", "Perform", 205, 246, scale: 3);
-        canvas.Screenshot(png);
+        surface.Screenshot(png);
         using var frame = SkiaSharp.SKBitmap.Decode(png);
         var background = frame.GetPixel(0, 0);
         Check(frame.GetPixel(240, 240).Red > 200, "menu letters keep their white fill");
@@ -431,7 +426,7 @@ void CheckGraphics()
         Check(rotated.GetPixel(0, 0).Blue > 250 && rotated.GetPixel(0, 0).Red < 5, "RGB rotation direction");
         Check(rotated.GetPixel(1, 0) == SkiaSharp.SKColors.Gray, "tint preserves gray");
         Check(rotated.GetPixel(0, 0) == repeated.GetPixel(0, 0), "20-second tint loop");
-        CheckVideoBlur(canvas);
+        CheckVideoBlur(canvas, surface);
     }
     finally { SDL_Quit(); }
 }
@@ -555,13 +550,13 @@ void CheckSongSelection(Song song)
     var guest = new Request(1, song, "Guest", 120);
     var choice = new SongSelection(file, guest);
     Check(choice.Voices.Length == 2, "part selection starts with all voices");
-    var cancel = new VocalSelectionViewModel(choice, () => { });
+    var cancel = new VocalSelectionViewModel(choice);
     cancel.HandleKey(Key.Down, 768);
     cancel.HandleKey(Key.Down, 768);
     Check(!cancel.CanAutoStart && cancel.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Cancel,
         "Quit leaves the guest request unclaimed");
 
-    var menu = new VocalSelectionViewModel(choice, () => { });
+    var menu = new VocalSelectionViewModel(choice);
     Check(menu.CanAutoStart, "unattended duet can start");
     menu.HandleKey(Key.Down, 768);
     menu.HandleKey(Key.Left, 768);
@@ -577,7 +572,7 @@ void CheckSongSelection(Song song)
 
     File.WriteAllText(file, "#P3:Sam\n#P4:Bea\n" + solo + "\nP 2\n: 0 16 4 Two\nP 3\n: 0 16 5 Three\nP 4\n: 0 16 6 Four\nE\n");
     choice.Reload();
-    menu = new VocalSelectionViewModel(choice, () => { });
+    menu = new VocalSelectionViewModel(choice);
     Check(menu.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Start && choice.Voices.Length == 4,
         "group Start keeps every voice");
     menu.HandleKey(Key.Down, 768);
@@ -593,7 +588,7 @@ void CheckSongSelection(Song song)
     int? SelectSecondRow(double height)
     {
         var group = new SongSelection(file, guest);
-        var picker = new VocalSelectionViewModel(group, () => { });
+        var picker = new VocalSelectionViewModel(group);
         picker.HandleKey(Key.Down, 768);
         picker.HandleKey(Key.Down, height);
         picker.HandleKey(Key.Enter, height);

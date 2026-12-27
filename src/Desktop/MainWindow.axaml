@@ -16,7 +16,7 @@
 
     <Panel x:DataType="app:MenuPresenter" x:CompileBindings="True" x:Name="Scene"
            app:ThemeText.Palette="{Binding Theme}" ClipToBounds="True" Focusable="True" Background="Black">
-        <app:StageSurface x:Name="Stage" Stretch="Fill" RenderOptions.BitmapInterpolationMode="None" />
+        <app:StageSurface x:Name="Stage" IsHitTestVisible="False" />
 
         <!-- Theme units are relative to width. Playback stays at physical resolution. -->
         <Viewbox Stretch="Fill">

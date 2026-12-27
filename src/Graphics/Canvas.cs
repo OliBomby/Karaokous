@@ -6,11 +6,15 @@ namespace Karaokous;
 // Vertical margins follow the actual window aspect just like the SVG themes.
 internal sealed class Canvas : IDisposable
 {
-    readonly Dictionary<string, Texture?> images = [];
+    readonly Dictionary<string, ThemeSprite?> images = [];
     readonly Queue<string> imageOrder = [];
 
-    public FrameBuffer Frame { get; } = new();
-    public nint Renderer => Frame.Renderer;
+    readonly SKPaint fadingShadow = ThemeBlend.FadingShadow();
+    readonly SKPaint paint = new();
+    SKCanvas target = null!;
+
+    public int PixelWidth { get; private set; }
+    public int PixelHeight { get; private set; }
     public double Scale { get; private set; }
     public double Height { get; private set; }
     public const int Width = 1366;
@@ -23,30 +27,39 @@ internal sealed class Canvas : IDisposable
         Text = new(this);
     }
 
-    public void Resize(int width, int height)
+    StageScene? scene;
+
+    public StageScene CreateScene(Action draw)
     {
-        Frame.Resize(width, height);
-        Scale = width / (double)Width;
-        Height = height / Scale;
+        StopDrawing();
+        return scene = new StageScene(this, draw);
     }
 
-    // Animation belongs to the layers being drawn. A still background or
-    // a paused performance leaves the last bitmap in place.
+    public void StopDrawing()
+    {
+        scene?.Close();
+        scene = null;
+    }
+
     public bool NeedsAnotherFrame { get; private set; }
     public void RequestAnimationFrame() => NeedsAnotherFrame = true;
 
-    public void Begin()
+    // Avalonia owns the target. It is valid only for this paint pass.
+    public void Begin(SKCanvas surface, int width, int height)
     {
-        if (Frame.Width == 0) Resize(Width, 768);
+        target = surface;
+        PixelWidth = width;
+        PixelHeight = height;
+        Scale = width / (double)Width;
+        Height = height / Scale;
         NeedsAnotherFrame = false;
-        Frame.ClearOverlays();
         Text.TrimCache();
-        SDL_SetRenderDrawColor(Renderer, 0, 0, 0, 255);
-        SDL_RenderClear(Renderer);
+        target.DrawColor(SKColors.Black);
     }
 
     public void End()
     {
+        target = null!;
         // Never retire a texture until every draw in this frame has finished.
         while (imageOrder.Count > 24)
             if (images.Remove(imageOrder.Dequeue(), out var old)) old?.Dispose();
@@ -54,43 +67,46 @@ internal sealed class Canvas : IDisposable
 
     public void ClearImages()
     {
+        StopDrawing();
         foreach (var image in images.Values) image?.Dispose();
         images.Clear();
         imageOrder.Clear();
     }
 
-    public void Screenshot(string path)
+    // Theme sprites use whole pixels. Lyric growth and the progress
+    // indicator keep their subpixel positions all the way to Skia.
+    int Pixel(double value) => (int)(float)(value * Scale);
+
+    public void Dim(byte alpha)
     {
-        using var buffer = new SKBitmap(Frame.Width, Frame.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
-        Frame.CopyTo(buffer.GetPixels(), buffer.RowBytes);
-        using var file = File.Create(path);
-        if (!buffer.Encode(file, SKEncodedImageFormat.Png, 100)) throw new IOException(path);
+        target.DrawColor(SKColors.Black.WithAlpha(alpha));
     }
 
-    SDL_FRect Bounds(double x, double y, double w, double h) => new()
+    public void Draw(ThemeSprite? image, double x, double y, double w, double h, double opacity = 1)
     {
-        x = (float)(x * Scale),
-        y = (float)(y * Scale),
-        w = (float)(w * Scale),
-        h = (float)(h * Scale)
-    };
-
-    public void Box(double x, double y, double w, double h, byte alpha = 160, byte gray = 0)
-    {
-        SDL_SetRenderDrawColor(Renderer, gray, gray, gray, alpha);
-        var rect = Bounds(x, y, w, h);
-        SDL_RenderFillRectF(Renderer, ref rect);
+        int width = Pixel(w), height = Pixel(h);
+        if (image == null || opacity <= 0 || width <= 0 || height <= 0) return;
+        byte alpha = (byte)(255 * Math.Min(opacity, 1));
+        target.DrawImage(image.AtSize(width, height, alpha), Pixel(x), Pixel(y), SKSamplingOptions.Default, alpha == 255 ? null : fadingShadow);
     }
 
-    public void Draw(Texture? image, double x, double y, double w, double h, double opacity = 1)
+    public void Draw(SKImage image, SKRect bounds, double alpha, SKBlendMode blend = SKBlendMode.SrcOver)
     {
-        if (image == null || opacity <= 0 || w <= 0 || h <= 0) return;
-        SDL_SetTextureAlphaMod(image.Handle, (byte)(255 * Math.Min(opacity, 1)));
-        var dest = Bounds(x, y, w, h);
-        SDL_RenderCopyF(Renderer, image.Handle, IntPtr.Zero, ref dest);
+        paint.Color = SKColors.White.WithAlpha((byte)(255 * Math.Clamp(alpha, 0, 1)));
+        paint.BlendMode = blend;
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+        target.DrawImage(image, bounds, sampling, paint);
     }
 
-    public void Background(Texture? image, bool crop = true, double opacity = 1)
+    public void DrawProgress(SKImage image, SKRect bounds, double alpha, SKBlendMode blend, float clipLeft)
+    {
+        target.Save();
+        target.ClipRect(new SKRect(clipLeft, 0, PixelWidth, PixelHeight));
+        Draw(image, bounds, alpha, blend);
+        target.Restore();
+    }
+
+    public void Background(ThemeSprite? image, bool crop = true, double opacity = 1)
     {
         if (image == null) return;
         double width = crop ? Math.Max(Width, Height * image.Aspect) : Math.Min(Width, Height * image.Aspect);
@@ -98,12 +114,20 @@ internal sealed class Canvas : IDisposable
         Draw(image, (Width - width) / 2, (Height - height) / 2, width, height, opacity);
     }
 
-    public Texture? Image(string? name)
+    public void Background(Texture image, bool crop = true)
+    {
+        double width = crop ? Math.Max(Width, Height * image.Aspect) : Math.Min(Width, Height * image.Aspect);
+        double height = width / image.Aspect;
+        var bounds = SKRect.Create(Pixel((Width - width) / 2), Pixel((Height - height) / 2), Pixel(width), Pixel(height));
+        target.DrawImage(image.Image, bounds, new SKSamplingOptions(SKFilterMode.Linear));
+    }
+
+    public ThemeSprite? Image(string? name)
     {
         if (name == null) return null;
         if (images.TryGetValue(name, out var cached)) return cached;
         string? path = Path.IsPathRooted(name) ? name : Assets.Find(Theme, name);
-        Texture? image = null;
+        ThemeSprite? image = null;
         if (path != null)
             image = path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? Svg(path) : Bitmap(path);
 
@@ -112,24 +136,25 @@ internal sealed class Canvas : IDisposable
         return image;
     }
 
-    Texture? Svg(string path)
+    ThemeSprite? Svg(string path)
     {
         using var bitmap = MenuArt.Load(path, Text.Fonts);
         if (bitmap == null) return null;
         bool overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg" or "instrumentmenu_bg.svg";
-        return Texture.FromBitmap(Renderer, bitmap, overlay);
+        return new ThemeSprite(bitmap, overlay);
     }
 
-    Texture? Bitmap(string path)
+    ThemeSprite? Bitmap(string path)
     {
         using var bitmap = CoverArt.Load(path);
-        return bitmap == null ? null : Texture.FromBitmap(Renderer, bitmap);
+        return bitmap == null ? null : new ThemeSprite(bitmap);
     }
 
     public void Dispose()
     {
-        Text.Dispose();
         ClearImages();
-        Frame.Dispose();
+        Text.Dispose();
+        fadingShadow.Dispose();
+        paint.Dispose();
     }
 }

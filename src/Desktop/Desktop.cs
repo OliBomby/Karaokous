@@ -7,7 +7,7 @@ namespace Karaokous;
 // Avalonia dispatches input and resumes the initial scan on the UI thread.
 internal sealed class Desktop(Settings settings, Display display, Navigation screens,
     BrowserViewModel browser, BackgroundJobs jobs, GuestServer guests, Notifications notifications,
-    BrowserPlayback previews, MenuMusic music, IHostApplicationLifetime lifetime) : IDisposable
+    BrowserPlayback previews, PlaybackSession playback, MenuMusic music, IHostApplicationLifetime lifetime) : IDisposable
 {
     public event Action? ScreenshotRequested;
     public event Action? SceneChanged;
@@ -41,31 +41,18 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         if (Current is BrowserViewModel) Invalidate();
     }
 
-    public Canvas? RenderStage(int width, int height)
+    public StageScene? CreateScene() => Current switch
     {
-        if (Current is not (PerformanceViewModel or VocalSelectionViewModel or BrowserViewModel { ShowVideo: true }))
-            return null;
+        PerformanceViewModel performance => playback.PerformanceScene(showLyrics: performance.Pause == null),
+        VocalSelectionViewModel => playback.ReadyScene(),
+        BrowserViewModel => previews.CreateScene(),
+        _ => null
+    };
 
-        var canvas = display.Canvas;
-        canvas.Resize(width, height);
-        canvas.Begin();
-        try
-        {
-            switch (Current)
-            {
-                case PerformanceViewModel performance: performance.DrawStage(); break;
-                case VocalSelectionViewModel vocals: vocals.DrawReady(); break;
-                case BrowserViewModel: browser.DrawVideo(canvas); break;
-            }
-            return canvas;
-        }
-        catch (Exception error)
-        {
-            notifications.Report(error);
-            screens.Browse();
-            return null;
-        }
-        finally { canvas.End(); }
+    public void StageFailed(Exception error)
+    {
+        notifications.Report(error);
+        screens.Browse();
     }
 
     public void Interact(Action action)

@@ -1,34 +1,36 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
+using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
 
 namespace Karaokous;
 
-// Only the video and karaoke stage need continuous pixel uploads. Menu
-// controls are siblings in the visual tree and never enter this bitmap.
-internal sealed class StageSurface : Image
+// The UI sends only changes of song, overlays or window geometry. The
+// compositor drives playback without a round trip through the dispatcher.
+internal sealed class StageSurface : Control
 {
-    WriteableBitmap? bitmap;
     Desktop? desktop;
     Window? window;
+    CompositionCustomVisual? visual;
+    StageFrame? frame;
     bool scheduled;
-    bool animating;
+    bool capturing;
 
     protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
-
-        // Fixed stills (such as a captured pause menu) only use Present.
-        if (DataContext is not Desktop source || TopLevel.GetTopLevel(this) is not Window host) return;
-
-        desktop = source;
-        desktop.SceneChanged += Schedule;
-        window = host;
+        window = (Window)TopLevel.GetTopLevel(this)!;
         window.PropertyChanged += WindowChanged;
         window.ScalingChanged += ScalingChanged;
+        desktop = DataContext as Desktop;
+        if (desktop != null) desktop.SceneChanged += Schedule;
+
+        var compositor = ElementComposition.GetElementVisual(this)!.Compositor;
+        visual = compositor.CreateCustomVisual(new StageRenderer(ReportError));
+        ElementComposition.SetElementChildVisual(this, visual);
         PresentStage();
     }
 
@@ -40,10 +42,19 @@ internal sealed class StageSurface : Image
             window.PropertyChanged -= WindowChanged;
             window.ScalingChanged -= ScalingChanged;
         }
+
+        ElementComposition.SetElementChildVisual(this, null);
+        visual = null;
+        frame = null;
         desktop = null;
         window = null;
         base.OnUnloaded(e);
     }
+
+    void ReportError(StageFrame failed, Exception error) => Dispatcher.UIThread.Post(() =>
+    {
+        if (frame == failed) desktop?.StageFailed(error);
+    });
 
     void ScalingChanged(object? sender, EventArgs e) => Schedule();
 
@@ -53,8 +64,8 @@ internal sealed class StageSurface : Image
             Schedule();
     }
 
-    // Several events can describe one transition (stop preview, open song,
-    // start audio). Draw only the resulting scene, once input has finished.
+    // Several events can describe one transition. Publish the final scene
+    // once the input handler has finished.
     void Schedule()
     {
         if (scheduled) return;
@@ -65,54 +76,29 @@ internal sealed class StageSurface : Image
     void PresentStage()
     {
         scheduled = false;
-        if (desktop == null || window == null || window.WindowState == WindowState.Minimized) return;
-        var size = PixelSize.FromSize(window.ClientSize, window.RenderScaling);
-        if (size.Width <= 0 || size.Height <= 0) return;
+        if (window == null || visual == null) return;
 
-        if (desktop.RenderStage(size.Width, size.Height) is not { } canvas)
-        {
-            if (bitmap != null) Release();
-            return;
-        }
-
-        Present(canvas.Frame);
-        if (animating || !canvas.NeedsAnotherFrame) return;
-
-        animating = true;
-        window.RequestAnimationFrame(NextFrame);
+        var size = window.ClientSize;
+        var pixels = PixelSize.FromSize(size, window.RenderScaling);
+        bool visible = window.WindowState != WindowState.Minimized && pixels.Width > 0 && pixels.Height > 0;
+        var scene = visible ? desktop?.CreateScene() ?? DataContext as StageScene : null;
+        visual.Size = scene == null ? default : new((float)size.Width, (float)size.Height);
+        frame = new StageFrame(scene, pixels, window.RenderScaling);
+        visual.SendHandlerMessage(frame);
     }
 
-    void NextFrame(TimeSpan time)
+    // RenderTargetBitmap walks controls, skipping composition children.
+    // Include the stage at its normal z-order only during that traversal.
+    public void Capture(RenderTargetBitmap image, Visual root)
     {
-        animating = false;
-        if (!scheduled && bitmap != null) PresentStage();
+        if (scheduled) PresentStage();
+        capturing = true;
+        try { image.Render(root); }
+        finally { capturing = false; }
     }
 
-    public void Present(FrameBuffer frame)
+    public override void Render(DrawingContext context)
     {
-        var size = new PixelSize(frame.Width, frame.Height);
-        if (bitmap?.PixelSize != size)
-        {
-            Release();
-            bitmap = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-            Source = bitmap;
-        }
-
-        using (var buffer = bitmap.Lock())
-            frame.CopyTo(buffer.Address, buffer.RowBytes);
-        InvalidateVisual();
-    }
-
-    public void Release()
-    {
-        Source = null;
-        bitmap?.Dispose();
-        bitmap = null;
-    }
-
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        Release();
-        base.OnDetachedFromVisualTree(e);
+        if (capturing && frame?.Scene != null) context.Custom(frame);
     }
 }

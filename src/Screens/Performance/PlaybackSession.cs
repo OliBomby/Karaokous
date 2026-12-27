@@ -21,7 +21,14 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         prepared.OpenVideo(Math.Max(0, song.Start));
     }
 
-    public void DrawReady() => prepared?.DrawReady();
+    public StageScene? ReadyScene() =>
+        prepared == null ? null : display.Canvas.CreateScene(prepared.DrawReady);
+
+    public StageScene PerformanceScene(bool showLyrics)
+    {
+        var current = Live;
+        return display.Canvas.CreateScene(() => current.Draw(showLyrics));
+    }
 
     public bool TryStart(SongSelection selection)
     {

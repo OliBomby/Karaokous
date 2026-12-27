@@ -1,0 +1,100 @@
+using SkiaSharp;
+
+namespace Karaokous;
+
+// Static artwork was authored for straight-alpha, whole-pixel sampling.
+// Resize it once at the display resolution, then reuse the Skia image.
+internal sealed class ThemeSprite : IDisposable
+{
+    readonly SKBitmap source;
+    SKImage? cached;
+    byte opacity;
+
+    public int Width => source.Width;
+    public int Height => source.Height;
+    public double Aspect => (double)Width / Height;
+
+    public ThemeSprite(int width, int height) => source = new SKBitmap(width, height);
+
+    public ThemeSprite(SKBitmap bitmap, bool mask = false)
+    {
+        source = bitmap.Copy();
+        if (bitmap.AlphaType != SKAlphaType.Premul) return;
+
+        var pixels = source.GetPixelSpan();
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            int alpha = pixels[i + 3];
+            if (alpha is 0 or 255) continue;
+            // Black masks were authored for linear-light blending.
+            if (mask) pixels[i + 3] = (byte)(255 * (1 - Math.Sqrt(1 - alpha / 255d)));
+            for (int j = i; j < i + 3; j++) pixels[j] = (byte)Math.Min(255, pixels[j] * 255 / alpha);
+        }
+    }
+
+    public void Update(byte[] pixels)
+    {
+        pixels.CopyTo(source.GetPixelSpan());
+        cached?.Dispose();
+        cached = null;
+    }
+
+    public SKImage AtSize(int width, int height, byte alpha)
+    {
+        if (cached != null && cached.Width == width && cached.Height == height && opacity == alpha)
+            return cached;
+
+        cached?.Dispose();
+        opacity = alpha;
+        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        Resize(source, bitmap);
+        Premultiply(bitmap.GetPixelSpan(), alpha);
+        bitmap.SetImmutable();
+        return cached = SKImage.FromBitmap(bitmap);
+    }
+
+    static void Resize(SKBitmap source, SKBitmap target)
+    {
+        if (source.Width == target.Width && source.Height == target.Height)
+        {
+            source.GetPixelSpan().CopyTo(target.GetPixelSpan());
+            return;
+        }
+
+        // Use the same fixed-point filter as the original theme sampler.
+        static nint Wrap(SKBitmap image) => SDL_CreateRGBSurfaceWithFormatFrom(image.GetPixels(),
+            image.Width, image.Height, 32, image.RowBytes, SDL_PIXELFORMAT_ARGB8888);
+        var src = Wrap(source);
+        var dst = Wrap(target);
+        var from = new SDL_Rect { w = source.Width, h = source.Height };
+        var to = new SDL_Rect { w = target.Width, h = target.Height };
+        try
+        {
+            if (src == 0 || dst == 0 || SDL_SoftStretchLinear(src, ref from, dst, ref to) != 0)
+                throw new IOException(SDL_GetError());
+        }
+        finally
+        {
+            SDL_FreeSurface(src);
+            SDL_FreeSurface(dst);
+        }
+    }
+
+    static void Premultiply(Span<byte> pixels, byte opacity)
+    {
+        int divisor = opacity == 255 ? 256 : 255;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            int alpha = pixels[i + 3] * opacity / 255;
+            if (alpha == 255) continue;
+            pixels[i + 3] = (byte)(alpha == 0 || opacity < 255 ? alpha : alpha + 1);
+            for (int j = i; j < i + 3; j++) pixels[j] = (byte)(pixels[j] * alpha / divisor);
+        }
+    }
+
+    public void Dispose()
+    {
+        source.Dispose();
+        cached?.Dispose();
+    }
+}

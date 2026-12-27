@@ -86,7 +86,6 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         playback.SchedulePreview();
     }
 
-    public void DrawVideo(Canvas canvas) => playback.Draw(canvas);
 
     void Select(int index)
     {

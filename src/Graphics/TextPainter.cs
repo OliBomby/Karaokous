@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Karaokous;
 
-internal union GlyphImage(Texture, SKImage);
+internal union GlyphImage(ThemeSprite, SKImage);
 
 internal sealed record Glyph(GlyphImage Image, double Advance, double Height, double Padding, int Pixels) : IDisposable
 {
@@ -11,7 +11,7 @@ internal sealed record Glyph(GlyphImage Image, double Advance, double Height, do
     public void Dispose()
     {
         if (Image is SKImage lyric) lyric.Dispose();
-        if (Image is Texture label) label.Dispose();
+        if (Image is ThemeSprite label) label.Dispose();
     }
 }
 
@@ -35,7 +35,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
 
         var pixels = type.Render(text, style, lyric);
         using var bitmap = pixels.Bitmap;
-        GlyphImage image = lyric ? SKImage.FromBitmap(bitmap) : Texture.FromBitmap(canvas.Renderer, bitmap);
+        GlyphImage image = lyric ? SKImage.FromBitmap(bitmap) : new ThemeSprite(bitmap);
         glyph = new Glyph(image, pixels.Advance, pixels.Height, pixels.Padding, bitmap.Width * bitmap.Height);
         cache.Add(key, glyph);
         order.Enqueue(key);
@@ -69,14 +69,14 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     public void Draw(Glyph glyph, double x, double y, double scale = 1, double alpha = 1)
     {
         double w = glyph.Width * scale, h = (glyph.Height + glyph.Padding * 2) * scale;
-        if (glyph.Image is Texture label)
+        if (glyph.Image is ThemeSprite label)
             canvas.Draw(label, x - w / 2, y - h / 2, w, h, alpha);
         else if (glyph.Image is SKImage lyric)
         {
             double ratio = canvas.Scale;
             var bounds = SKRect.Create((float)((x - w / 2) * ratio), (float)((y - h / 2) * ratio),
                 (float)(w * ratio), (float)(h * ratio));
-            canvas.Frame.AddOverlay(lyric, bounds, alpha);
+            canvas.Draw(lyric, bounds, alpha);
         }
     }
 

@@ -1,0 +1,21 @@
+using SkiaSharp;
+
+namespace Karaokous;
+
+// The original fading shadow uses division by 255, truncating both terms.
+// Ordinary sprites can use Skia's fast source-over blend (division by 256).
+internal static class ThemeBlend
+{
+    public static SKPaint FadingShadow()
+    {
+        using var effect = SKRuntimeEffect.CreateBlender("""
+            half4 main(half4 src, half4 dst) {
+                float remaining = 255 - floor(src.a * 255 + 0.5);
+                float3 color = floor(floor(dst.rgb * 255 + 0.5) * remaining / 255.0);
+                return half4(color / 255, 1);
+            }
+            """, out var error);
+        using var blender = effect?.ToBlender() ?? throw new InvalidOperationException(error);
+        return new SKPaint { Blender = blender };
+    }
+}

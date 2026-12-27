@@ -86,7 +86,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         else
         {
             performance.Prepare(choice.Song);
-            Current = new VocalSelectionViewModel(choice, performance.DrawReady);
+            Current = new VocalSelectionViewModel(choice);
             ResetIdleTime();
         }
     }

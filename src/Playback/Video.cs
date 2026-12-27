@@ -58,14 +58,14 @@ internal sealed class Video : IDisposable
             next += 1d / Fps;
             if (next > time || !ready.Reader.TryPeek(out _))
             {
-                Frame ??= new Texture(canvas.Renderer, Width, Height);
+                Frame ??= new Texture(Width, Height);
                 Frame.Update(pixels);
 
                 // Only filter a frame that will be displayed. The decoder
                 // can reuse its pixels as soon as both uploads are done.
-                if (blurredBars && Width * canvas.Frame.Height != Height * canvas.Frame.Width)
+                if (blurredBars && Width * canvas.PixelHeight != Height * canvas.PixelWidth)
                 {
-                    blur ??= new VideoBlur(canvas.Renderer, Frame.Aspect);
+                    blur ??= new VideoBlur(Frame.Aspect);
                     blur.Update(pixels, Width, Height);
                 }
                 else if (blur != null)

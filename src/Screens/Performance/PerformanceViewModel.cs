@@ -15,8 +15,6 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
         return this;
     }
 
-    public void DrawReady() => playback.DrawReady();
-
     public void Prepare(Song song)
     {
         notifications.Clear();
@@ -31,7 +29,6 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
     }
 
     public PauseMenu? Pause => pause;
-    public void DrawStage() => playback.Live.Draw(showLyrics: pause == null);
 
     public event Action<string?> Ended
     {

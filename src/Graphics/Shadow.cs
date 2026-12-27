@@ -16,7 +16,7 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
     const double NextRow = LyricLayout.RowSpacingFraction;
     const double MaxOpacity = .86;
 
-    readonly Texture texture = new(canvas.Renderer, Width, Height);
+    readonly ThemeSprite texture = new(Width, Height);
     readonly byte[] pixels = new byte[Width * Height * 4];
     (double Current, double Next, int FadeStep) last;
 

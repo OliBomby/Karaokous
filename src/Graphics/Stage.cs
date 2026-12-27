@@ -6,6 +6,7 @@ namespace Karaokous;
 // a performance needs the lyric layout, the timer and the grade-free ending.
 internal sealed class Stage : IDisposable
 {
+    readonly Canvas canvas;
     readonly StageView view;
     readonly Settings settings;
     readonly Chart? chart;
@@ -23,6 +24,8 @@ internal sealed class Stage : IDisposable
     public Stage(Canvas canvas, Settings settings, Song song, Chart? chart, Part[] parts, double start,
         StageView? prepared = null)
     {
+        this.canvas = canvas;
+        canvas.StopDrawing();
         this.settings = settings;
         this.chart = chart;
         this.parts = parts;
@@ -52,6 +55,7 @@ internal sealed class Stage : IDisposable
 
     public void Seek(double t)
     {
+        canvas.StopDrawing();
         Audio.Seek(Math.Max(0, t));
         lastFrame = 0;
         view.OpenVideo(Position);
@@ -118,13 +122,14 @@ internal sealed class Stage : IDisposable
         if (chart == null) return;
 
         time = DisplayPosition(time);
-        double lyricTime = time - Gap * .001;
+        double lyricTime = time - Audio.GapMs * .001;
         if (showLyrics) lyrics!.Draw(lyricTime);
         view.DrawClock(time, Audio.Duration, NextLine(lyricTime) - lyricTime);
     }
 
     public void Dispose()
     {
+        canvas.StopDrawing();
         lyrics?.Dispose();
         view.Dispose();
         Audio.Dispose();

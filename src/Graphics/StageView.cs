@@ -123,21 +123,22 @@ internal sealed class StageView : IDisposable
         bool brighten = contrast is > 1 and <= 4;
         double alpha = brighten ? .19 * (contrast - 1) : 1;
         var blend = brighten ? SKBlendMode.Plus : SKBlendMode.SrcOver;
-        canvas.Frame.AddOverlay(fill, bounds, alpha, blend, (float)(endCap * pixels));
+        canvas.DrawProgress(fill, bounds, alpha, blend, (float)(endCap * pixels));
     }
 
     void DrawVideo(Texture frame, Texture? backdrop, VideoBars mode)
     {
-        if (mode == VideoBars.Black) canvas.Box(0, 0, Canvas.Width, canvas.Height, 255);
+        if (mode == VideoBars.Black) canvas.Dim(255);
         else if (mode == VideoBars.Blurred && backdrop != null) canvas.Background(backdrop);
         else if (mode is VideoBars.Darkened or VideoBars.Blurred)
-            canvas.Box(0, 0, Canvas.Width, canvas.Height, 135);
+            canvas.Dim(135);
 
         canvas.Background(frame, crop: false);
     }
 
     public void Dispose()
     {
+        canvas.StopDrawing();
         progress?.Dispose();
         video?.Dispose();
     }

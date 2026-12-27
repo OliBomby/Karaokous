@@ -109,14 +109,21 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
         }, TimeSpan.FromSeconds(JukeboxTitleSeconds));
     }
 
-    public void Draw(Canvas canvas)
+    public StageScene? CreateScene()
     {
-        player?.Draw();
-        if (!Jukebox) return;
-        if (player?.Audio.Paused == true)
-            canvas.Text.Label("songs_song", "Paused", Width / 2, canvas.Height / 2, center: true);
-        if (title != null)
-            canvas.Text.Label("songs_song", browser.Selected?.Caption ?? "", 42, canvas.Height - 75);
+        if (!ShowVideo || player is not { } current) return null;
+
+        var canvas = display.Canvas;
+        bool paused = Jukebox && current.Audio.Paused;
+        string? caption = Jukebox && title != null ? browser.Selected?.Caption : null;
+        return canvas.CreateScene(() =>
+        {
+            current.Draw();
+            if (paused)
+                canvas.Text.Label("songs_song", "Paused", Width / 2, canvas.Height / 2, center: true);
+            if (caption != null)
+                canvas.Text.Label("songs_song", caption, 42, canvas.Height - 75);
+        });
     }
 
     // A track can finish while the next selection is still waiting for its

@@ -41,6 +41,7 @@ internal static class Frames
     static void Render(Settings settings, string folder, string audio)
     {
         using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
         string prefix = settings.Theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();
         using var metrics = new StreamWriter(Path.Combine(folder, prefix + "-metrics.txt"));
         foreach (var name in new[] { "sing_lyricscurrent", "sing_lyricsnext", "sing_timetxt", "sing-songinfo", "mainmenu_option" })
@@ -57,13 +58,11 @@ internal static class Frames
 
         void Background()
         {
-            canvas.Begin();
-            SDL_SetRenderDrawColor(canvas.Renderer, 48, 69, 91, 255);
-            SDL_RenderClear(canvas.Renderer);
+            surface.Begin(new SkiaSharp.SKColor(48, 69, 91));
         }
         void Save(string name)
         {
-            canvas.Screenshot(Path.Combine(folder, $"{prefix}-{name}.png"));
+            surface.Screenshot(Path.Combine(folder, $"{prefix}-{name}.png"));
             canvas.End();
         }
         void Sample(string name, double time, params Part[] parts)
@@ -76,7 +75,7 @@ internal static class Frames
 
         Background();
         string backdrop = Path.ChangeExtension(audio, ".png");
-        canvas.Screenshot(backdrop);
+        surface.Screenshot(backdrop);
         var song = new Song("test.txt", "Studio", "Acceptance Test", audio) { Background = backdrop, End = 18 };
         using (var stage = new Stage(canvas, settings, song, new([Solo], []), [Solo], 0))
         {
@@ -84,7 +83,7 @@ internal static class Frames
             foreach (var t in new[] { 1.0, 5.25, 6.25, 13.0 })
             {
                 stage.Seek(t);
-                canvas.Begin();
+                surface.Begin();
                 stage.Draw();
                 Save("stage-" + (int)(100 * t));
             }
@@ -136,15 +135,14 @@ internal static class Frames
         canvas.Background(canvas.Image("songs_bg.svg"));
         // Preserve the original sprite sampling fixture. The real browser
         // is exercised separately through its Avalonia window in MenuFrames.
-        if (canvas.Image("instruments.svg") is { } strip)
+        using (var strip = MenuArt.Load(Assets.Find(settings.Theme, "instruments.svg")!, canvas.Text.Fonts))
         {
-            var icon = new SDL_Rect { w = strip.Width / 8, h = strip.Height };
-            float scale = (float)canvas.Scale;
+            using var first = new SkiaSharp.SKBitmap();
+            if (strip == null || !strip.ExtractSubset(first, SkiaSharp.SKRectI.Create(strip.Width / 8, strip.Height)))
+                throw new InvalidDataException("Missing instrument icon");
+            using var icon = new ThemeSprite(first);
             foreach (int left in new[] { 1175, 1138 })
-            {
-                var bounds = new SDL_FRect { x = left * scale, y = 27 * scale, w = 123 * scale, h = 123 * scale };
-                SDL_RenderCopyF(canvas.Renderer, strip.Handle, ref icon, ref bounds);
-            }
+                canvas.Draw(icon, left, 27, 123, 123);
         }
         canvas.Text.Label("songs_song", "Studio • Acceptance Test", 683, 500, center: true);
         canvas.Text.Label("songs_order", "Artist", 683, 556, center: true);
@@ -152,7 +150,7 @@ internal static class Frames
 
         foreach (var (w, h) in new[] { (960, 540), (1280, 960), (1920, 1080) })
         {
-            canvas.Resize(w, h);
+            surface.Resize(w, h);
             Sample($"size-{w}", 5.4);
             Sample($"duet-{w}", 5.4, Solo, wide);
         }
