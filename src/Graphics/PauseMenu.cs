@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 // Freeze the choices when pausing. A guest changing the queue should never
 // move the operator's selection to a different action.

@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed partial class Desktop : IDisposable
 {
@@ -109,7 +109,7 @@ internal sealed partial class Desktop : IDisposable
     void SaveScreenshot()
     {
         screenshot = false;
-        string path = Path.Combine(Storage.Home, $"karaoke-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
+        string path = Path.Combine(Storage.Home, $"karaokous-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
         canvas.Screenshot(path);
         Flash(path);
     }

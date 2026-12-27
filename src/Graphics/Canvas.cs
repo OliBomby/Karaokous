@@ -1,6 +1,6 @@
 using SkiaSharp;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed class Texture : IDisposable
 {
@@ -69,7 +69,7 @@ internal sealed class Canvas : IDisposable
         Theme = settings.Theme;
         int display = Math.Clamp(settings.Monitor, 0, Math.Max(0, SDL_GetNumVideoDisplays() - 1));
         var center = SDL_WINDOWPOS_CENTERED | display;
-        window = SDL_CreateWindow("Karaoke", center, center, Width, 768,
+        window = SDL_CreateWindow("Karaokous", center, center, Width, 768,
             SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_ALLOW_HIGHDPI);
         if (window == 0) throw new IOException(SDL_GetError());
         SDL_SetHint("SDL_RENDER_SCALE_QUALITY", "linear");

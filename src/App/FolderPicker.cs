@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed class FolderPicker(Settings settings)
 {

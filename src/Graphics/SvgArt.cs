@@ -2,7 +2,7 @@ using SkiaSharp;
 using Svg.Skia;
 using Svg.Skia.TypefaceProviders;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // Only the packager and uncached artwork need the SVG parser.
 internal static class SvgArt

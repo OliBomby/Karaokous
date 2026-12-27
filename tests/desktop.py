@@ -12,8 +12,8 @@ import urllib.request
 
 from PIL import ImageGrab
 
-if os.environ.get("KARAOKE_TEST_DISPLAY") != "1":
-    os.environ["KARAOKE_TEST_DISPLAY"] = "1"
+if os.environ.get("KARAOKOUS_TEST_DISPLAY") != "1":
+    os.environ["KARAOKOUS_TEST_DISPLAY"] = "1"
     os.execvp("xvfb-run", ["xvfb-run", "-a", "-s", "-screen 0 1366x768x24 -noreset", sys.executable, *sys.argv])
 
 sp.run(["setxkbmap", "-option", "srvrkeys:none"], check=True)
@@ -94,7 +94,7 @@ def exercise(home, folder):
     key("Up")
     wait(lambda: paused == pixels(), "pause menu returns to Resume")
     key("Print")
-    wait(lambda: list(home.glob("karaoke-*.png")), "screenshot")
+    wait(lambda: list(home.glob("karaokous-*.png")), "screenshot")
     key("ctrl+p", "ctrl+F6", "ctrl+shift+F6")
     settings = home / "settings.json"
     assert json.loads(settings.read_text())["Gaps"][str(folder / "test.txt")] == 110
@@ -134,7 +134,7 @@ def capture_menus(library, target):
     for theme in ("default", "dark-green", "performous+ (Black)", "performous+ (Colors)"):
         prefix = theme.removeprefix("performous+ (").rstrip(")").lower()
         with tempfile.TemporaryDirectory() as home:
-            os.environ["KARAOKE_HOME"] = home
+            os.environ["KARAOKOUS_HOME"] = home
             with sp.Popen([app, "--port", "0", "--theme", theme, library]) as game:
                 try:
                     sleep(2.2)
@@ -154,7 +154,7 @@ if sys.argv[2:3] == ["--menus"]:
 
 with tempfile.TemporaryDirectory() as temp:
     home = Path(temp)
-    os.environ["KARAOKE_HOME"] = temp
+    os.environ["KARAOKOUS_HOME"] = temp
     folder = home / "songs"
     create_fixture(folder)
     with sp.Popen([app, "--port", "32891", folder], stderr=sp.PIPE, text=True) as game:

@@ -6,8 +6,8 @@
     <WorkerTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</WorkerTarget>
     <WorkerRid>$(RuntimeIdentifier)</WorkerRid>
     <WorkerRid Condition="'$(WorkerRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</WorkerRid>
-    <WorkerName>karaoke-separate</WorkerName>
-    <WorkerName Condition="$(WorkerRid.StartsWith('win-'))">karaoke-separate.exe</WorkerName>
+    <WorkerName>karaokous-separate</WorkerName>
+    <WorkerName Condition="$(WorkerRid.StartsWith('win-'))">karaokous-separate.exe</WorkerName>
     <BuildWorker Condition="'$(WorkerPath)' == ''">true</BuildWorker>
     <WorkerPath Condition="'$(BuildWorker)' == 'true'">$(WorkerTarget)/release/$(WorkerName)</WorkerPath>
   </PropertyGroup>

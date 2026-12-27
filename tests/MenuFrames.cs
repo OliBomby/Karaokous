@@ -1,4 +1,4 @@
-using Karaoke;
+using Karaokous;
 using SkiaSharp;
 using static SDL2.SDL;
 using static SDL2.SDL.SDL_Keycode;
@@ -63,7 +63,7 @@ internal static class MenuFrames
             Push(new SDL_Event { type = SDL_EventType.SDL_QUIT });
             desktop.Run(Task.CompletedTask, openBrowser: false, play: null);
 
-            string screenshot = Directory.GetFiles(Storage.Home, "karaoke-*.png").Single();
+            string screenshot = Directory.GetFiles(Storage.Home, "karaokous-*.png").Single();
             File.Move(screenshot, Path.Combine(folder, $"{prefix}-{name}.png"), overwrite: true);
         }
 

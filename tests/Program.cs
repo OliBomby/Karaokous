@@ -1,5 +1,5 @@
 using static SDL2.SDL;
-using Karaoke;
+using Karaokous;
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Common;
 using System.Net;
@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-var temp = Directory.CreateTempSubdirectory("karaoke-");
+var temp = Directory.CreateTempSubdirectory("karaokous-");
 Storage.Home = temp.CreateSubdirectory("profile").FullName;
 var root = temp.CreateSubdirectory("songs").FullName;
 var main = Path.Combine(root, "sample.txt");
@@ -152,7 +152,7 @@ void CheckGraphics()
         var overlay = canvas.Image("sing_bg_top.svg");
         Check(overlay is { Width: > 0 }, "theme SVG");
         canvas.Background(overlay);
-        Check(canvas.Text.Label("songs_song", "Karaoke", 50, 50) > 0, "theme font and text layout");
+        Check(canvas.Text.Label("songs_song", "Karaokous", 50, 50) > 0, "theme font and text layout");
         var png = Path.Combine(temp.FullName, "stage.png");
         canvas.Screenshot(png);
         canvas.Present();
@@ -351,7 +351,7 @@ async Task CheckMedia(Song song, Chart chart)
     File.WriteAllText(copy, "user-owned");
     await Separator.Generate(song, true, _ => { }, default);
     Check(File.ReadAllText(copy) == "user-owned", "preserve existing chart");
-    using (var worker = Media.Start("karaoke-separate", [], errors: true))
+    using (var worker = Media.Start("karaokous-separate", [], errors: true))
     {
         var message = await worker.StandardError.ReadToEndAsync();
         await worker.WaitForExitAsync();

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using SkiaSharp;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal static class MenuArt
 {

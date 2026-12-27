@@ -1,7 +1,7 @@
 global using static SDL2.SDL;
 global using static SDL2.SDL.SDL_Keycode;
 using Microsoft.Extensions.Hosting;
-using Karaoke;
+using Karaokous;
 using System.Text;
 using System.Globalization;
 
@@ -112,7 +112,7 @@ bool ReadArguments()
 
             case "-h" or "--help":
                 Console.WriteLine("""
-                    Karaoke [folders...] [--browser | --play chart.txt | --server-only]
+                    Karaokous [folders...] [--browser | --play chart.txt | --server-only]
                       --theme NAME   --monitor N   --fullscreen   --windowed
                       --local | --lan   --port N   --url URL
                       --separate chart.txt [--roformer | --mdx] [--require-gpu]

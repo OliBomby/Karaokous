@@ -1,11 +1,11 @@
 using System.Text.Json;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal static class Storage
 {
-    public static string Home { get; set; } = Environment.GetEnvironmentVariable("KARAOKE_HOME") ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Karaoke");
+    public static string Home { get; set; } = Environment.GetEnvironmentVariable("KARAOKOUS_HOME") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Karaokous");
 
     public static T Load<T>(string file) where T : new()
     {
@@ -80,7 +80,7 @@ internal sealed class Settings
 
 internal static class Assets
 {
-    static readonly string Root = Environment.GetEnvironmentVariable("KARAOKE_DATA") ??
+    static readonly string Root = Environment.GetEnvironmentVariable("KARAOKOUS_DATA") ??
         Path.Combine(AppContext.BaseDirectory, "data");
 
     // Look up each asset separately so a custom theme can replace just one file.

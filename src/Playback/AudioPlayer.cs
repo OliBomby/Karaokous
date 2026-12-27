@@ -1,7 +1,7 @@
-using static Karaoke.AudioStream;
+using static Karaokous.AudioStream;
 using System.Runtime.InteropServices;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // SDL owns the clock. A stalled decoder stalls the lyrics too. An effect or
 // volume change takes at most one short queue of already mixed samples.

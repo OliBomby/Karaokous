@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 // A performance and a browser preview share the same playback clock. Only
 // a performance needs the lyric layout, the timer and the grade-free ending.

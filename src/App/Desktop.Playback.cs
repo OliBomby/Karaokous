@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed partial class Desktop
 {

@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed record Request(long Id, Song Song, string? Name, double Duration)
 {

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // Keep decoding off the UI thread. Three reusable frame buffers bound memory
 // even when a song is paused for a long time.

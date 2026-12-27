@@ -1,4 +1,4 @@
-using Karaoke;
+using Karaokous;
 using SkiaSharp;
 
 // Render with the host's Skia build, even when packaging for another OS.
@@ -6,7 +6,7 @@ using SkiaSharp;
 if (args is not [var data, var destination])
     throw new ArgumentException("Expected the data directory and output directory");
 
-Environment.SetEnvironmentVariable("KARAOKE_DATA", Path.GetFullPath(data));
+Environment.SetEnvironmentVariable("KARAOKOUS_DATA", Path.GetFullPath(data));
 Storage.Home = Path.GetFullPath(data);
 Directory.CreateDirectory(destination);
 

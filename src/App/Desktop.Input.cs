@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed partial class Desktop
 {

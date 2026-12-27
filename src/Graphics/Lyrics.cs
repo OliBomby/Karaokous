@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : IDisposable
 {

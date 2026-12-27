@@ -1,7 +1,7 @@
 using QRCoder;
-using static Karaoke.Canvas;
+using static Karaokous.Canvas;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed class HomeMenu(Action perform, Action playlist, Action configure, Action quit) : IDisposable
 {

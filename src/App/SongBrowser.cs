@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // The browser owns the filtered list and cursor. The desktop decides when a
 // selection should play a preview, enter the queue, or start a performance.

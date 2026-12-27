@@ -4,7 +4,7 @@ using SkiaSharp;
 using Topten.RichTextKit;
 using FontStyle = Topten.RichTextKit.Style;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed record Glyph(Texture Image, double Advance, double Height, double Padding)
 {

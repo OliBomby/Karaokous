@@ -1,7 +1,7 @@
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal static class Midi
 {

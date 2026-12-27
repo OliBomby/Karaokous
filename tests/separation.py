@@ -13,7 +13,7 @@ import wave
 
 
 def probe_path(app):
-    for folder in (app.parent, os.getenv("KARAOKE_NATIVE")):
+    for folder in (app.parent, os.getenv("KARAOKOUS_NATIVE")):
         if folder and (path := shutil.which("ffprobe", path=str(folder))):
             return path
     return "ffprobe"
@@ -21,7 +21,7 @@ def probe_path(app):
 
 def exercise(options, model):
     # A fresh chart for every export prevents an old mix from passing this check.
-    with tempfile.TemporaryDirectory(prefix="karaoke inference ") as folder:
+    with tempfile.TemporaryDirectory(prefix="karaokous inference ") as folder:
         chart = Path(folder) / "check.txt"
         chart.write_text("#TITLE:Noise\n#ARTIST:Test\n#AUDIO:test.wav\n#BPM:120\n: 0 1 0 Test\nE\n")
         with wave.open(str(chart.with_name("test.wav")), "wb") as track:

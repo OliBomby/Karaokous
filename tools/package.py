@@ -30,7 +30,7 @@ def media_tools(rid, destination):
         name = f"{tool}-{rid}{suffix}"
         with tempfile.TemporaryDirectory(dir=destination) as folder:
             temp = Path(folder) / name
-            if cache := os.getenv("KARAOKE_TOOL_CACHE"):
+            if cache := os.getenv("KARAOKOUS_TOOL_CACHE"):
                 shutil.copyfile(Path(cache) / name, temp)
             else:
                 urllib.request.urlretrieve(f"{RELEASE}/{name}", temp)
@@ -43,7 +43,7 @@ def media_tools(rid, destination):
 
 def package(rid, output, worker):
     with tempfile.TemporaryDirectory() as work:
-        app = Path(work) / "Karaoke"
+        app = Path(work) / "Karaokous"
         worker_path = [f"-p:WorkerPath={worker.resolve()}"] if worker else []
         subprocess.run(["dotnet", "publish", "src", "-c", "Release", "-r", rid,
                         "--self-contained", "true", "-p:PublishReadyToRun=true", "-o", str(app), *worker_path,
@@ -65,13 +65,13 @@ def package(rid, output, worker):
         (app / "tests").mkdir()
         shutil.copy(ROOT / "tests/separation.py", app / "tests")
         if rid.startswith("osx"):
-            shutil.copy(ROOT / "tools/Karaoke.command", app)
+            shutil.copy(ROOT / "tools/Karaokous.command", app)
         if rid.startswith("win"):
-            shutil.copy(ROOT / "tools/Karaoke.cmd", app)
+            shutil.copy(ROOT / "tools/Karaokous.cmd", app)
 
         output.mkdir(parents=True, exist_ok=True)
         kind = "zip" if rid.startswith("win") else "gztar"
-        print(shutil.make_archive(str(output / f"Karaoke-{rid}"), kind, work, "Karaoke"))
+        print(shutil.make_archive(str(output / f"Karaokous-{rid}"), kind, work, "Karaokous"))
 
 
 if __name__ == "__main__":

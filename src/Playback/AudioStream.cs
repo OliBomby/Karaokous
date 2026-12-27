@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // Each decoder has a single reader. Starting the first read asynchronously
 // lets the old mix continue until the replacement has caught up.

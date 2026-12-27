@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 // Guest edits can arrive between any two keystrokes. Read one snapshot per
 // operation and send the entry ID back with edits so stale positions are safe.

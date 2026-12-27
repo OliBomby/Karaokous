@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // Pin downloads. Never load a cached model or native library without
 // verifying it, and publish completed files with an atomic rename.

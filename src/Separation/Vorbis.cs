@@ -1,7 +1,7 @@
 using OggVorbisEncoder;
 using System.Runtime.InteropServices;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // The worker produces stereo interleaved floats. Encode a block at a time
 // so exports use the same Vorbis quality and tags on every platform.

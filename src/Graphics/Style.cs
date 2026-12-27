@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Xml.Linq;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal record Style(string Family, int Size, int Weight, int Slant, double Border, Color Fill, Color Stroke, string Anchor)
 {

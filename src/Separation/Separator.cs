@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal static class Separator
 {
     internal static string WorkerPath => Path.Combine(AppContext.BaseDirectory,
-        OperatingSystem.IsWindows() ? "karaoke-separate.exe" : "karaoke-separate");
+        OperatingSystem.IsWindows() ? "karaokous-separate.exe" : "karaokous-separate");
 
     public static async Task<string> Generate(Song song, bool roformer, Action<string> progress,
         CancellationToken token, bool requireGpu = false)

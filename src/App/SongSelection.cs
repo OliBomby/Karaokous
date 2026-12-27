@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 // Keep the chart, chosen voices and original guest request together. The
 // request stays in the queue until audio opens successfully.

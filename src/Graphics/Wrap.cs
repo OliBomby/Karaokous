@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 // Choose the breaks for the whole phrase together. A greedy break at the
 // right edge can strand the last word on screen for a fraction of a second.

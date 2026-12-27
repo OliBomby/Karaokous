@@ -1,7 +1,7 @@
 using SkiaSharp;
 using Topten.RichTextKit;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // Theme fonts stay private to this canvas. Resolve text and SVG font names
 // identically, including quoted names and families with several faces.

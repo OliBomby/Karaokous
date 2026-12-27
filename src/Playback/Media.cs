@@ -4,7 +4,7 @@ using System.Globalization;
 using FFMpegCore;
 using FFMpegCore.Exceptions;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // FFmpeg owns the decoders. Pass arguments individually so
 // filenames need neither shell escaping nor platform-specific quoting.
@@ -29,13 +29,13 @@ internal static class Media
     });
 
     // Published builds carry both tools beside the player. A source build
-    // can use the same binaries via KARAOKE_NATIVE or the developer's PATH.
+    // can use the same binaries via KARAOKOUS_NATIVE or the developer's PATH.
     static string Tool(string name)
     {
         string file = OperatingSystem.IsWindows() ? name + ".exe" : name;
         string local = Path.Combine(AppContext.BaseDirectory, file);
         if (File.Exists(local)) return local;
-        return Environment.GetEnvironmentVariable("KARAOKE_NATIVE") is { Length: > 0 } dir
+        return Environment.GetEnvironmentVariable("KARAOKOUS_NATIVE") is { Length: > 0 } dir
             ? Path.Combine(dir, file) : file;
     }
 

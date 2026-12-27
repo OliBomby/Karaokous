@@ -42,7 +42,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "karaoke-separate"
+name = "karaokous-separate"
 version = "1.0.0"
 dependencies = [
  "libloading",

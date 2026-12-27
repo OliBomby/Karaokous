@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Logging;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // Keep the phone API independent of paths, preferences and native resources.
 internal static class Remote

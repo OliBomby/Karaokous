@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 // Workers never call SDL. Queue completion handlers for the desktop thread
 // so rendering and input see one consistent screen for the entire frame.

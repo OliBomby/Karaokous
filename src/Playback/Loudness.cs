@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // One background worker measures untagged songs. A gain change takes effect
 // on the next open, never in the middle of a performance.

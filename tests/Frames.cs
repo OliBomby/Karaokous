@@ -1,4 +1,4 @@
-using Karaoke;
+using Karaokous;
 using static SDL2.SDL;
 
 // Exercise the real renderer and SDL texture uploads. The video device is

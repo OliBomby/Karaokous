@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using static Karaoke.Charts;
+using static Karaokous.Charts;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal static class UltraStar
 {

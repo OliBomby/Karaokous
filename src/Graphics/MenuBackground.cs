@@ -1,6 +1,6 @@
 using SkiaSharp;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // Skia prepares one shade ahead. Only the SDL thread uploads the finished
 // pixels and crossfades the two textures, leaving the foreground untouched.

@@ -1,7 +1,7 @@
 using System.Xml.Linq;
-using static Karaoke.Charts;
+using static Karaokous.Charts;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal static class SingStar
 {

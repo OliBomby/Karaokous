@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 // Configuration, folders, playlist and vocal parts share this scrolling panel.
 internal static class MenuList

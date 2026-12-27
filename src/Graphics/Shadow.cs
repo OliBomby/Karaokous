@@ -1,4 +1,4 @@
-namespace Karaoke;
+namespace Karaokous;
 
 // Both lyric lines share one black texture. Only its alpha channel changes.
 // The small texture is stretched to the actual panel size when drawing.

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 
-namespace Karaoke;
+namespace Karaokous;
 
 // Seconds are relative to the backing track. The user's adjustment is applied
 // at display time, so moving a lyric never edits the chart.

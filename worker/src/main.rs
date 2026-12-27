@@ -74,7 +74,7 @@ fn init(runtime: &Path) -> Result<()> {
 
 #[cfg(test)]
 fn test_model(kind: OffVocalModel) -> Result<PathBuf> {
-    let dir = PathBuf::from(std::env::var_os("KARAOKE_TEST_MODELS").ok_or("Set KARAOKE_TEST_MODELS")?);
+    let dir = PathBuf::from(std::env::var_os("KARAOKOUS_TEST_MODELS").ok_or("Set KARAOKOUS_TEST_MODELS")?);
     let dll = format!(
         "{}onnxruntime{}",
         std::env::consts::DLL_PREFIX,
@@ -95,7 +95,7 @@ fn main() -> Result<()> {
     let kind = match args.next().and_then(|s| s.into_string().ok()).as_deref() {
         Some("mdx") => OffVocalModel::Mdx,
         Some("roformer") => OffVocalModel::BsRoformer,
-        _ => return Err("Run Karaoke --separate with a chart".into()),
+        _ => return Err("Run Karaokous --separate with a chart".into()),
     };
     let mut path = || args.next().map(PathBuf::from).ok_or("Missing path");
     let (library, weights, input, output) = (path()?, path()?, path()?, path()?);

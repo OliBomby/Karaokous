@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Karaoke;
+namespace Karaokous;
 
 internal sealed class Catalog
 {
