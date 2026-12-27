@@ -14,7 +14,7 @@ internal sealed class AudioPlayer : IDisposable
     readonly Lock clock = new();
     readonly Settings settings;
     readonly Song song;
-    readonly Syllable[] notes;
+    readonly AudioMixer mixer;
     readonly List<string> mixes = [];
     readonly bool preview;
 
@@ -24,7 +24,6 @@ internal sealed class AudioPlayer : IDisposable
     double origin;
     volatile string requested;
     public volatile int GapMs;
-    double gain;
 
     public double Duration { get; }
     public bool Paused { get; private set; }
@@ -55,7 +54,7 @@ internal sealed class AudioPlayer : IDisposable
         Duration = Media.Duration(song);
         GapMs = settings.Gaps.GetValueOrDefault(song.File);
         requested = song.Audio;
-        notes = part?.Lines.SelectMany(l => l.Notes).ToArray() ?? [];
+        mixer = new AudioMixer(settings, part, preview);
         mixes.Add(song.Audio);
         if (!preview) DiscoverMixes();
 
@@ -141,7 +140,6 @@ internal sealed class AudioPlayer : IDisposable
         AudioStream? playing = null;
         AudioStream? pending = null;
         long frame = 0;
-        int noteIndex = 0;
 
         AudioStream Open(string path)
         {
@@ -191,7 +189,12 @@ internal sealed class AudioPlayer : IDisposable
                 int vocalFrames = vocals?.ReadAt(frame) ?? 0;
                 if (requested != song.Audio) vocalFrames = 0;
 
-                MixBlock(playing.Samples, vocals?.Samples ?? silence, playing.Gain, framesRead, vocalFrames, ref noteIndex);
+                // Effects use the timestamp of the next queued block. The
+                // audible position can still be several blocks behind.
+                double start = origin + queuedBytes / (double)BytesPerSecond - GapMs * .001;
+                var backing = playing.Samples.AsSpan(0, framesRead * 2);
+                var voice = (vocals?.Samples).AsSpan(0, vocalFrames * 2);
+                mixer.Mix(backing, voice, playing.Gain, start, Guide);
                 Queue(playing.Samples, framesRead);
                 frame += framesRead;
             }
@@ -205,53 +208,6 @@ internal sealed class AudioPlayer : IDisposable
             playing?.Dispose();
             pending?.Dispose();
         }
-    }
-
-    void MixBlock(float[] audio, float[] vocals, double level, int frames, int vocalFrames, ref int noteIndex)
-    {
-        // Mix against the next frame to be queued. A gap correction can
-        // move the guide backwards into an earlier syllable.
-        double start = origin + queuedBytes / (double)BytesPerSecond - GapMs * .001;
-        while (noteIndex > 0 && notes[noteIndex - 1].End >= start) noteIndex--;
-
-        double targetGain = level * settings.Volume * (preview ? .004 : .01);
-        for (int i = 0; i < frames; i++)
-        {
-            int sample = i * 2;
-            double left = audio[sample];
-            double right = audio[sample + 1];
-
-            if (settings.Suppress)
-                (left, right) = ((left - right) * .5, (right - left) * .5);
-
-            if (!settings.MutedVocals && i < vocalFrames)
-            {
-                left += vocals[sample];
-                right += vocals[sample + 1];
-            }
-
-            double time = start + i / (double)Rate;
-            while (noteIndex < notes.Length && notes[noteIndex].End < time) noteIndex++;
-            if (Guide && noteIndex < notes.Length && notes[noteIndex].Start <= time)
-            {
-                double tone = GuideSample(notes[noteIndex], time);
-                left += tone;
-                right += tone;
-            }
-
-            // Ease volume changes to avoid clicks, then clip to SDL's float range.
-            gain += .005 * (targetGain - gain);
-            audio[sample] = (float)Math.Clamp(left * gain, -1, 1);
-            audio[sample + 1] = (float)Math.Clamp(right * gain, -1, 1);
-        }
-    }
-
-    static double GuideSample(Syllable note, double time)
-    {
-        // Pitch 33 is A440 in the chart. Fade for 10 ms at both ends.
-        double frequency = 440 * Math.Pow(2, (note.Pitch - 33) / 12);
-        double envelope = Math.Min(1, 100 * Math.Min(time - note.Start, note.End - time));
-        return .18 * envelope * Math.Sin(Math.Tau * frequency * (time - note.Start));
     }
 
     unsafe void Queue(float[] data, int frames)

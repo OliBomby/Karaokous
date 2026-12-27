@@ -1,0 +1,57 @@
+using static Karaokous.AudioStream;
+
+namespace Karaokous;
+
+// One mixer per player. Samples are interleaved stereo. An empty vocal
+// span means the current backing track already contains the desired mix.
+internal sealed class AudioMixer(Settings settings, Part? part, bool preview)
+{
+    readonly Syllable[] notes = part?.Lines.SelectMany(line => line.Notes).ToArray() ?? [];
+    double gain;
+    int noteIndex;
+
+    public void Mix(Span<float> audio, ReadOnlySpan<float> vocals, double level, double start, bool guide)
+    {
+        // A seek or gap change can move the guide back to a previous note.
+        while (noteIndex > 0 && notes[noteIndex - 1].End >= start) noteIndex--;
+
+        double targetGain = level * settings.Volume * (preview ? .004 : .01);
+        for (int i = 0; i < audio.Length / 2; i++)
+        {
+            int sample = i * 2;
+            double left = audio[sample];
+            double right = audio[sample + 1];
+
+            if (settings.Suppress)
+                (left, right) = ((left - right) * .5, (right - left) * .5);
+
+            if (!settings.MutedVocals && sample < vocals.Length)
+            {
+                left += vocals[sample];
+                right += vocals[sample + 1];
+            }
+
+            double time = start + i / (double)Rate;
+            while (noteIndex < notes.Length && notes[noteIndex].End < time) noteIndex++;
+            if (guide && noteIndex < notes.Length && notes[noteIndex].Start <= time)
+            {
+                double tone = GuideSample(notes[noteIndex], time);
+                left += tone;
+                right += tone;
+            }
+
+            // Ease volume changes to avoid clicks, then clip to SDL's float range.
+            gain += .005 * (targetGain - gain);
+            audio[sample] = (float)Math.Clamp(left * gain, -1, 1);
+            audio[sample + 1] = (float)Math.Clamp(right * gain, -1, 1);
+        }
+    }
+
+    static double GuideSample(Syllable note, double time)
+    {
+        // Pitch 33 is A440 in the chart. Fade for 10 ms at both ends.
+        double frequency = 440 * Math.Pow(2, (note.Pitch - 33) / 12);
+        double envelope = Math.Min(1, 100 * Math.Min(time - note.Start, note.End - time));
+        return .18 * envelope * Math.Sin(Math.Tau * frequency * (time - note.Start));
+    }
+}

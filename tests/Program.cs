@@ -37,6 +37,7 @@ try
     CheckHomeMenu();
     CheckLyricText();
     CheckGraphics();
+    CheckAudioMixer();
     CheckExport();
 
     // Use real containers and decoder processes with no musical content.
@@ -85,6 +86,28 @@ void Check(bool ok, string description)
 {
     if (!ok) throw new Exception($"Failed: {description}");
     checks++;
+}
+
+void CheckAudioMixer()
+{
+    // Mix short stereo buffers without a decoder, an SDL device or a clock.
+    var settings = new Settings { Volume = 100, Suppress = true };
+    var mixer = new AudioMixer(settings, null, preview: false);
+    float[] samples = [1, 1, 1, 0];
+    mixer.Mix(samples, [.5f, .5f], level: 1, start: 0, guide: false);
+    Check(samples[0] == .0025f && samples[1] == samples[0], "suppress the center before adding vocals");
+    Check(samples[2] > 0 && samples[3] == -samples[2], "short vocal stems leave the backing intact");
+
+    settings.MutedVocals = true;
+    samples = [1, 1];
+    mixer.Mix(samples, [.5f, .5f], level: 1, start: 0, guide: false);
+    Check(samples[0] == 0 && samples[1] == 0, "mute the stem independently of suppression");
+
+    var part = new Part("Test", [new Phrase([new Syllable(0, 1, "Test", 33)])]);
+    var guide = new AudioMixer(settings, part, preview: false);
+    guide.Mix(samples, [], level: 1, start: 2, guide: true);
+    guide.Mix(samples, [], level: 1, start: .1255, guide: true);
+    Check(samples[0] > 0 && samples[0] == samples[1], "the guide follows a backward seek");
 }
 
 void CheckLyricText()
