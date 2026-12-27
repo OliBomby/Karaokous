@@ -59,7 +59,11 @@ internal sealed class StageView : IDisposable
     {
         // The themed masks extend past the background image to cover the
         // top and bottom of the window on different display shapes.
-        double offset = Canvas.Width * (.5 / Math.Clamp(aspect, 1.33, 2.35) + .2);
+        const double minAspect = 1.33;
+        const double maxAspect = 2.35;
+        const double overscan = .2 * Canvas.Width;
+        double pictureHeight = Canvas.Width / Math.Clamp(aspect, minAspect, maxAspect);
+        double offset = pictureHeight / 2 + overscan;
         double middle = canvas.Height / 2;
 
         var top = canvas.Image("sing_bg_top.svg");
@@ -98,12 +102,16 @@ internal sealed class StageView : IDisposable
 
     void DrawProgress(Texture fill, double width, double height, double fraction)
     {
-        double x = width * (.98 * fraction - .99);
+        // The rounded ends each occupy one percent of the track.
+        const double endCap = .01;
+        const double travel = 1 - 2 * endCap;
+        double x = width * (travel * fraction - (1 - endCap));
+
         // Slide the theme mask across the track. For contrast masks, brighten
         // the gradient beneath it instead of painting a flat white bar.
         var bounds = new SDL_Rect
         {
-            x = (int)(.01 * width * canvas.Scale),
+            x = (int)(endCap * width * canvas.Scale),
             w = (int)(width * canvas.Scale),
             h = (int)Math.Ceiling(height * canvas.Scale)
         };
@@ -111,7 +119,8 @@ internal sealed class StageView : IDisposable
         if (contrast is > 1 and <= 4)
         {
             SDL_SetTextureBlendMode(fill.Handle, SDL_BlendMode.SDL_BLENDMODE_ADD);
-            canvas.Draw(fill, x, 0, width, height, .19 * (contrast - 1));
+            const double opacityPerContrastStep = .19;
+            canvas.Draw(fill, x, 0, width, height, opacityPerContrastStep * (contrast - 1));
         }
         else canvas.Draw(fill, x, 0, width, height);
         SDL_RenderSetClipRect(canvas.Renderer, IntPtr.Zero);

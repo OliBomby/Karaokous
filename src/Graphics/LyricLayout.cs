@@ -4,6 +4,13 @@ namespace Karaokous;
 // animation only, so a frame can normally reuse every measured row.
 internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings)
 {
+    // Row spacing and the solo baseline are fractions of the theme width.
+    // The clipping bounds must fit the largest highlighted syllable.
+    public const double RowSpacingFraction = .04;
+    public const double RowSpacing = RowSpacingFraction * Canvas.Width;
+    public const double MaxZoom = 1.1;
+    const double SoloBottomMargin = .094 * Canvas.Width;
+    const double ColumnWidthFraction = .94;
     const double UsableWidth = .96;
 
     public Style Current { get; } = text.StyleFor("sing_lyricscurrent");
@@ -28,7 +35,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     {
         var grid = VoiceGrid.Fit(parts.Length, height);
         double scale = parts.Length == 1 ? 1 : Math.Max(.05, grid.Scale);
-        double available = Canvas.Width * (grid.Columns == 1 ? 1 : .94) / grid.Columns / scale;
+        double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
 
         if (width != available)
         {
@@ -49,12 +56,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         double middle = height / 2;
         if (parts.Length == 1)
         {
-            double baseline = settings.Centered ? middle : height - .094 * Canvas.Width;
+            double baseline = settings.Centered ? middle : height - SoloBottomMargin;
             return (Canvas.Width / 2d, baseline);
         }
 
         var (x, y) = grid.Offset(index, (double)Canvas.Width / grid.Columns, grid.CellHeight);
-        return (Canvas.Width / 2d + x, middle + y - .02 * Canvas.Width * scale);
+        // Place the current and preview lines on opposite sides of the center.
+        return (Canvas.Width / 2d + x, middle + y - RowSpacing / 2 * scale);
     }
 
     Row[] Arrange(Part part)
@@ -92,7 +100,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         var centers = metrics.Select(note => note.X + note.Width / 2 - middle).ToArray();
 
         // Leave room for the 10% highlight zoom on either edge of the row.
-        double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + .55 * note.Width).Max();
+        double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + MaxZoom / 2 * note.Width).Max();
         double scale = Math.Min(1, UsableWidth / 2 * width / Math.Max(1, edge));
         return new Shape(centers, scale, edge * scale);
     }

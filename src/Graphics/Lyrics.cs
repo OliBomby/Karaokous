@@ -6,7 +6,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
 {
     const double LookAheadSeconds = 4;
     const double PauseBeforeLift = 3;
-    const double RowSpacing = .04 * Canvas.Width;
+    const double FadePerSecond = .6;
 
     readonly LyricLayout layout = new(canvas.Text, parts, settings);
     readonly Style highlight = canvas.Text.StyleFor("sing_lyricshighlight");
@@ -51,7 +51,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     }
 
     static double FadeIn(Row row, double time) =>
-        Math.Clamp((time - row.Start + LookAheadSeconds) * .6, 0, 1);
+        Math.Clamp((time - row.Start + LookAheadSeconds) * FadePerSecond, 0, 1);
 
     void DrawLine(Syllable[] notes, Shape shape, Style style, double x, double y,
         double scale, double time, double opacity, bool liftFirst)
@@ -75,12 +75,22 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     // settles back on the baseline as the singer comes in.
     static double Lift(double secondsUntilStart)
     {
-        if (secondsUntilStart is < 0 or >= 1.5) return 0;
-        if (secondsUntilStart < .28)
-            return 4 * (1 - Math.Pow(1 - secondsUntilStart / .28, 2.25));
+        const double liftPixels = 4;
+        const double leadSeconds = 1.5;
+        const double riseSeconds = 1.13;
+        const double settleSeconds = .28;
+        const double settleExponent = 2.25;
 
-        double progress = Math.Min(1, (1.5 - secondsUntilStart) / 1.13);
-        return 4 * progress * progress * (3 - 2 * progress);
+        if (secondsUntilStart is < 0 or >= leadSeconds) return 0;
+        if (secondsUntilStart < settleSeconds)
+        {
+            double progress = 1 - secondsUntilStart / settleSeconds;
+            return liftPixels * (1 - Math.Pow(progress, settleExponent));
+        }
+
+        // Ease into a short hold at full height before settling.
+        double rise = Math.Min(1, (leadSeconds - secondsUntilStart) / riseSeconds);
+        return liftPixels * rise * rise * (3 - 2 * rise);
     }
 
     internal static double Zoom(Syllable note, double time, bool progressive)
@@ -90,8 +100,10 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         // Asian highlighting stays on after the syllable. Western
         // highlighting starts at full size and contracts as the note ends.
         double fraction = (time - note.Start) / (note.End - note.Start);
-        if (progressive) return Math.Min(1.1, 1 + .15 * fraction);
-        return Math.Max(1, 1.1 - .1 * fraction);
+        const double growthPerNote = .15;
+        const double shrinkPerNote = .10;
+        if (progressive) return Math.Min(MaxZoom, 1 + growthPerNote * fraction);
+        return Math.Max(1, MaxZoom - shrinkPerNote * fraction);
     }
 
     public void Dispose() => shadow.Dispose();

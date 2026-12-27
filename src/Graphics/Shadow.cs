@@ -12,6 +12,9 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
     const double TopInset = .058;
     const double Span = .156;
     const double SoftEdge = .027;
+    const double HalfBand = .031;
+    const double NextRow = LyricLayout.RowSpacingFraction;
+    const double MaxOpacity = .86;
 
     readonly Texture texture = new(canvas.Renderer, Width, Height);
     readonly byte[] pixels = new byte[Width * Height * 4];
@@ -39,10 +42,10 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
         for (int row = 0; row < Height; row++)
         {
             double y = (row + .5) * Span / Height - TopInset;
-            double currentBottom = Smooth((.031 - y) / SoftEdge);
-            double nextTop = Smooth((y - .009) / SoftEdge);
-            double currentBand = currentBottom - Smooth((-.031 - y) / SoftEdge);
-            double nextBand = nextTop - Smooth((y - .071) / SoftEdge);
+            double currentBottom = Smooth((HalfBand - y) / SoftEdge);
+            double nextTop = Smooth((y - (NextRow - HalfBand)) / SoftEdge);
+            double currentBand = currentBottom - Smooth((-HalfBand - y) / SoftEdge);
+            double nextBand = nextTop - Smooth((y - (NextRow + HalfBand)) / SoftEdge);
             double overlap = Math.Max(0, currentBottom + nextTop - 1);
 
             for (int column = 0; column < Width; column++)
@@ -54,7 +57,7 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
                 // Subtract the intersection once to avoid a dark seam.
                 double shared = Math.Min(first, second) * overlap;
                 double coverage = first * currentBand + fade * (second * nextBand - shared);
-                double opacity = .86 * Math.Clamp(coverage, 0, 1);
+                double opacity = MaxOpacity * Math.Clamp(coverage, 0, 1);
                 pixels[(row * Width + column) * 4 + 3] = (byte)(255 * (1 - Math.Sqrt(1 - opacity)));
             }
         }

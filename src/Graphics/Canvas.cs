@@ -153,10 +153,14 @@ internal sealed class Canvas : IDisposable
     public void VoiceIcons(int voices)
     {
         if (Image("instruments.svg") is not Texture strip) return;
+        // The first of the theme's eight instrument sprites is the vocalist.
+        // Overlap two copies for any song with multiple parts.
+        const int size = 123;
+        const int stagger = 37;
         var icon = new SDL_Rect { w = strip.Width / 8, h = strip.Height };
         for (int i = 0; i < Math.Min(voices, 2); i++)
         {
-            var dest = Bounds(1175 - 37 * i, 27, 123, 123);
+            var dest = Bounds(1175 - stagger * i, 27, size, size);
             SDL_RenderCopyF(Renderer, strip.Handle, ref icon, ref dest);
         }
     }

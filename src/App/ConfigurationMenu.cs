@@ -74,9 +74,16 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
         int first = Math.Clamp(selected - 1, 0, Math.Max(0, count - capacity));
         int end = Math.Min(first + capacity, count);
 
-        double top = Math.Max(170, canvas.Height / 2 - 136.6);
-        double spacing = Math.Clamp((canvas.Height - 143 - top) / 4, 1, 88.79);
-        double scale = Math.Min(1, spacing / 53);
+        // The SVG theme anchors the first line 10% of the screen width
+        // above center. Preserve the logo and help bar on shorter windows.
+        const double logoClearance = 170;
+        const double helpClearance = 143;
+        const double normalSpacing = .065 * Canvas.Width;
+        const double minimumTextSpacing = 53;
+        double top = Math.Max(logoClearance, canvas.Height / 2 - .1 * Canvas.Width);
+        double available = canvas.Height - helpClearance - top;
+        double spacing = Math.Clamp(available / 4, 1, normalSpacing);
+        double scale = Math.Min(1, spacing / minimumTextSpacing);
         double opacity = Math.Clamp((now - pageStart) * 3, 0, 1);
         MoveCursor(selected - first, now);
 
@@ -88,22 +95,28 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
         for (int i = first; i < end; i++)
             width = Math.Max(width, Measure(canvas, Style(i), Title(i)) * scale);
 
+        const int titleLeft = 205;
+        const int indent = 41;
+        const int titleWidth = 1100;
         double y = top + cursor * spacing;
-        canvas.Draw(canvas.Image("mainmenu_back_highlight.svg"), 164, y - 26 * scale,
-            Math.Min(width, 1100) + 82, 52 * scale, opacity);
+        double barHeight = 52 * scale;
+        double barWidth = Math.Min(width, titleWidth) + 2 * indent;
+        canvas.Draw(canvas.Image("mainmenu_back_highlight.svg"), titleLeft - indent,
+            y - barHeight / 2, barWidth, barHeight, opacity);
 
         for (int i = first; i < end; i++)
         {
             int row = i - first;
             if (option != null && i > selected) row++;
-            canvas.Text.Label(Style(i), Title(i), 205, top + row * spacing, 1100, scale, opacity);
+            canvas.Text.Label(Style(i), Title(i), titleLeft, top + row * spacing, titleWidth, scale, opacity);
         }
 
         string hint = Current.Hint;
         if (option != null)
         {
             var item = Current.Options[selected];
-            canvas.Text.Label("mainmenu_option_selected", $"<  {item.Value()}  >", 246, y + spacing, 1080, scale, opacity);
+            canvas.Text.Label("mainmenu_option_selected", $"<  {item.Value()}  >",
+                titleLeft + indent, y + spacing, 1080, scale, opacity);
             hint = item.Hint;
         }
 
