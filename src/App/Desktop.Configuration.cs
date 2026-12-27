@@ -3,7 +3,10 @@ namespace Karaoke;
 internal sealed partial class Desktop
 {
     static readonly string[] BarLabels = Enum.GetNames<VideoBars>();
+    static readonly string[] PhoneModes = ["Off", "This computer", "Local network"];
     int option;
+
+    int PhoneMode => settings.Port == 0 ? 0 : settings.Lan ? 2 : 1;
 
     record Option(string Label, string Value, Action<int> Step);
 
@@ -14,19 +17,23 @@ internal sealed partial class Desktop
         new("Lyric highlight", settings.Progressive ? "Asian" : "Western", _ => settings.Progressive = !settings.Progressive),
         new("Dynamic word wrap", On(settings.Wrap), _ => settings.Wrap = !settings.Wrap),
         new("Lyric shadow", On(settings.Shadow), _ => settings.Shadow = !settings.Shadow),
+
         new("Audio output", settings.Output == "" ? "Default" : settings.Output, CycleOutput),
         new("Audio preview", On(settings.Preview), _ => settings.Preview = !settings.Preview),
         new("Normalize volume", On(settings.Normalize), _ => settings.Normalize = !settings.Normalize),
         new("Write ReplayGain tags to audio files", On(settings.WriteTags), _ => settings.WriteTags = !settings.WriteTags),
+
         new("Video", On(settings.Video), _ => settings.Video = !settings.Video),
         new("Video bars", BarLabels[settings.Bars],
             d => settings.Bars = (settings.Bars + BarLabels.Length + d) % BarLabels.Length),
+
         new("Autoplay", On(settings.Autoplay), _ => settings.Autoplay = !settings.Autoplay),
         new("Playlist timeout", $"{settings.Timeout} s", d => settings.Timeout = Math.Clamp(settings.Timeout + d, 0, 120)),
         new("Confirm ahead", settings.Horizon == 61 ? "Always" : $"{settings.Horizon} min",
             d => settings.Horizon = Math.Clamp(settings.Horizon + d, 0, 61)),
+
         new("Off-vocal model", settings.Roformer ? "BS-RoFormer" : "MDX-Net HQ 3", _ => settings.Roformer = !settings.Roformer),
-        new("Phone access", settings.Port == 0 ? "Off" : settings.Lan ? "Local network" : "This computer", PhoneAccess),
+        new("Phone access", PhoneModes[PhoneMode], PhoneAccess),
         new("Song folders", settings.Folders.Length.ToString(), _ => OpenFolders()),
         new("Display", (settings.Monitor + 1).ToString(), CycleDisplay),
         new("Fullscreen", On(settings.Fullscreen), _ => ToggleFullscreen())
@@ -59,8 +66,7 @@ internal sealed partial class Desktop
 
     void PhoneAccess(int direction)
     {
-        int current = settings.Port == 0 ? 0 : settings.Lan ? 2 : 1;
-        int choice = (current + direction + 3) % 3;
+        int choice = (PhoneMode + direction + PhoneModes.Length) % PhoneModes.Length;
         settings.Lan = choice == 2;
         if (choice == 0) settings.Port = 0;
         else if (settings.Port == 0) settings.Port = 8000;
@@ -98,7 +104,8 @@ internal sealed partial class Desktop
         if (key == SDLK_UP) option = (option + options.Length - 1) % options.Length;
         if (key == SDLK_DOWN) option = (option + 1) % options.Length;
         if (key is SDLK_LEFT or SDLK_RIGHT or SDLK_RETURN) options[option].Step(key == SDLK_LEFT ? -1 : 1);
-        if (key == SDLK_ESCAPE || ctrl && key == SDLK_s)
+
+        if (key == SDLK_ESCAPE || (ctrl && key == SDLK_s))
         {
             settings.Save();
             queue.Reconsider();
