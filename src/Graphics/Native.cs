@@ -5,6 +5,7 @@ namespace Karaoke;
 // Only this file knows the platform library names and C signatures.
 internal static class Native
 {
+    [DllImport("SDL2")] internal static extern void SDL_free(nint ptr);
     const string Cairo = "cairo";
     const string Pango = "pango-1.0";
     const string PangoCairo = "pangocairo-1.0";
@@ -35,6 +36,7 @@ internal static class Native
 
     [DllImport("gobject-2.0")] internal static extern void g_object_unref(nint obj);
     [DllImport("fontconfig")] internal static extern int FcConfigAppFontAddFile(nint config, [MarshalAs(UnmanagedType.LPUTF8Str)] string file);
+    [DllImport(Pix)] internal static extern nint gdk_pixbuf_get_file_info([MarshalAs(UnmanagedType.LPUTF8Str)] string path, out int width, out int height);
     [DllImport(Pix)] internal static extern nint gdk_pixbuf_new_from_file_at_scale([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int width, int height, int preserve, nint error);
     [DllImport(Pix)] internal static extern int gdk_pixbuf_get_width(nint image);
     [DllImport(Pix)] internal static extern int gdk_pixbuf_get_height(nint image);

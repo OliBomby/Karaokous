@@ -27,7 +27,7 @@ internal record Style(string Family, int Size, int Weight, int Slant, double Bor
             return Color.FromArgb((int)(255 * Math.Clamp(Number(key + "-opacity", "1"), 0, 1)), color);
         }
 
-        return new Style(css.GetValueOrDefault("font-family", "FreeSans").Trim('\'', '"'),
+        return new Style(css.GetValueOrDefault("font-family", "FreeSans"),
             Math.Clamp((int)Number("font-size", "16"), 1, 200),
             css.GetValueOrDefault("font-weight") switch { "bold" => 700, "bolder" => 800, _ => 400 },
             css.GetValueOrDefault("font-style") switch { "italic" => 2, "oblique" => 1, _ => 0 },

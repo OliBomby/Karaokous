@@ -33,7 +33,7 @@ internal sealed class Surface(int width, int height) : IDisposable
     nint context;
     public nint Context => context != 0 ? context : context = cairo_create(Image);
 
-    public unsafe Texture Upload(nint renderer)
+    public unsafe Texture Upload(nint renderer, bool overlay = false)
     {
         cairo_surface_flush(Image);
         var data = (byte*)cairo_image_surface_get_data(Image);
@@ -43,6 +43,8 @@ internal sealed class Surface(int width, int height) : IDisposable
         {
             int alpha = data[i + 3];
             if (alpha is 0 or 255) continue;
+            // Black overlays in the SVGs were authored for linear-light blending.
+            if (overlay) data[i + 3] = (byte)(255 * (1 - Math.Sqrt(1 - alpha / 255d)));
             for (int j = i; j < i + 3; j++) data[j] = (byte)Math.Min(255, data[j] * 255 / alpha);
         }
         var texture = new Texture(renderer, width, height);
@@ -133,6 +135,17 @@ internal sealed class Canvas : IDisposable
         SDL_RenderCopyF(Renderer, image.Handle, IntPtr.Zero, ref dest);
     }
 
+    public void VoiceIcons(int voices)
+    {
+        if (Image("instruments.svg") is not Texture strip) return;
+        var icon = new SDL_Rect { x = strip.Width / 8, w = strip.Width / 8, h = strip.Height };
+        for (int i = 0; i < Math.Min(voices, 2); i++)
+        {
+            var dest = Bounds(1175 - 37 * i, 27, 123, 123);
+            SDL_RenderCopyF(Renderer, strip.Handle, ref icon, ref dest);
+        }
+    }
+
     public void Background(Texture? image, bool crop = true, double opacity = 1)
     {
         if (image == null) return;
@@ -167,14 +180,16 @@ internal sealed class Canvas : IDisposable
             int width = Math.Max(1, (int)Math.Round(w * scale)), height = Math.Max(1, (int)Math.Round(h * scale));
             using var raster = new Surface(width, height);
             rsvg_handle_render_document(doc, raster.Context, new Viewport { Width = width, Height = height }, 0);
-            return raster.Upload(Renderer);
+            var overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg";
+            return raster.Upload(Renderer, overlay);
         }
         finally { g_object_unref(doc); }
     }
 
     unsafe Texture? Bitmap(string path)
     {
-        var image = gdk_pixbuf_new_from_file_at_scale(path, 1920, 1200, 1, 0);
+        if (gdk_pixbuf_get_file_info(path, out int width, out int height) == 0) return null;
+        var image = gdk_pixbuf_new_from_file_at_scale(path, Math.Min(width, 1920), Math.Min(height, 1200), 1, 0);
         if (image == 0) return null;
         try
         {
