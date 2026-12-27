@@ -41,6 +41,14 @@ def media_tools(rid, destination):
             temp.replace(destination / (tool + suffix))
 
 
+def check_libraries(app):
+    # An interrupted ReadyToRun publish can leave an empty cached assembly.
+    # A subsequent publish can copy it without reporting a build error.
+    for library in app.glob("*.dll"):
+        if library.stat().st_size == 0:
+            raise ValueError(f"Empty library {library.name}. Clean the build outputs and republish.")
+
+
 def package(rid, output, worker):
     with tempfile.TemporaryDirectory() as work:
         app = Path(work) / "Karaokous"
@@ -48,6 +56,8 @@ def package(rid, output, worker):
         subprocess.run(["dotnet", "publish", "src", "-c", "Release", "-r", rid,
                         "--self-contained", "true", "-p:PublishReadyToRun=true", "-o", str(app), *worker_path,
                         f"-p:NuGetLockFilePath={work}/publish.lock.json"], cwd=ROOT, check=True)
+
+        check_libraries(app)
 
         # The artwork generator runs locally, including for cross-published archives.
         subprocess.run(["dotnet", "run", "--project", "tools", "-c", "Release",
