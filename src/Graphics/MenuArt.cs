@@ -7,7 +7,8 @@ internal static class MenuArt
 {
     public static readonly string[] Names = [
         "intro_bg.svg", "intro_sing.svg", "intro_configure.svg", "intro_quit.svg",
-        "mainmenu_back_highlight.svg", "mainmenu_comment_bg.svg", "logo.svg"
+        "mainmenu_back_highlight.svg", "mainmenu_comment_bg.svg", "mainmenu_scomment_bg.svg", "logo.svg",
+        "audiodevices_bg.svg", "audiodevices_dev_bg.svg", "device_selector.svg", "icon_pdev.svg"
     ];
 
     // The resolved SVG is the source of truth. A theme override or an edit

@@ -4,6 +4,8 @@ namespace Karaokous;
 
 internal static class Storage
 {
+    public static string UserProfile { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
     public static string Home { get; set; } = Environment.GetEnvironmentVariable("KARAOKOUS_HOME") ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Karaokous");
 
@@ -38,6 +40,7 @@ internal sealed class Settings
 {
     public string Theme { get; set; } = "default";
     public string[] Folders { get; set; } = [];
+    public bool ShowHiddenFolders { get; set; }
 
     public string Output { get; set; } = "";
     public int Volume { get; set; } = 80;

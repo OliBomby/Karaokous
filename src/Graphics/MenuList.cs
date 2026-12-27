@@ -1,6 +1,6 @@
 namespace Karaokous;
 
-// Configuration, folders, playlist and vocal parts share this scrolling panel.
+// The playlist and vocal parts share this scrolling panel.
 internal static class MenuList
 {
     public static void Draw(Canvas canvas, string title, string[] items, int selection, string footer)

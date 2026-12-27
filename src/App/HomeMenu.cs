@@ -9,10 +9,10 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
 
     readonly Item[] items =
     [
-        new("Perform",   "Start performing!", "intro_sing.svg",      perform),
-        new("Playlist",  "View playlist",     "intro_sing.svg",      playlist),
-        new("Configure", "Configure",         "intro_configure.svg", configure),
-        new("Quit",      "Quit",              "intro_quit.svg",      quit)
+        new("Perform",   "Start performing!",                "intro_sing.svg",      perform),
+        new("Playlist",  "View playlist",                    "intro_sing.svg",      playlist),
+        new("Configure", "Configure audio and game options.", "intro_configure.svg", configure),
+        new("Quit",      "Quit",                             "intro_quit.svg",      quit)
     ];
 
     int selected;

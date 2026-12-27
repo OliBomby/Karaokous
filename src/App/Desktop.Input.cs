@@ -54,7 +54,7 @@ internal sealed partial class Desktop
         bool alt = (modifiers & SDL_Keymod.KMOD_ALT) != 0;
 
         if (key == SDLK_F11 || (alt && key == SDLK_RETURN))
-            ToggleFullscreen();
+            SetFullscreen(!settings.Fullscreen);
         else if (key == SDLK_PRINTSCREEN || (ctrl && key == SDLK_F12))
             screenshot = true;
         else if ((key == SDLK_PAUSE || (ctrl && key == SDLK_p)) && stage != null)
@@ -77,6 +77,17 @@ internal sealed partial class Desktop
         {
             case Screen.Home: home.HandleKey(key); break;
             case Screen.Configure: Configure(key, ctrl); break;
+            case Screen.Devices:
+                if (key == SDLK_ESCAPE) screen = Screen.Configure;
+                else if (key == SDLK_RETURN || (ctrl && key == SDLK_s))
+                {
+                    settings.Output = devices.Output;
+                    settings.Save();
+                    screen = Screen.Configure;
+                }
+                else devices.HandleKey(key, ctrl);
+                break;
+
             case Screen.Folders:
                 if (key == SDLK_ESCAPE)
                 {
@@ -84,6 +95,7 @@ internal sealed partial class Desktop
                     settings.Save();
                     Scan();
                 }
+                else if (ctrl && key == SDLK_s) settings.Save();
                 else folders.HandleKey(key);
                 break;
 

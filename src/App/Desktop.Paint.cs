@@ -12,7 +12,8 @@ internal sealed partial class Desktop
                 string? guestUrl = settings.Lan || settings.Url.Length > 0 ? address : null;
                 home.Draw(canvas, loaded, guestUrl);
                 break;
-            case Screen.Configure: DrawOptions(); break;
+            case Screen.Configure: configuration.Draw(canvas, Now); break;
+            case Screen.Devices: devices.Draw(canvas); break;
             case Screen.Folders: folders.Draw(canvas); break;
             case Screen.Browser: browser.Draw(canvas, stage, queue.Count); break;
             case Screen.Queue:

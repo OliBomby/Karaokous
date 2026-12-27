@@ -1,61 +1,106 @@
+using static Karaokous.ConfigurationMenu;
+
 namespace Karaokous;
 
 internal sealed partial class Desktop
 {
-    static readonly string[] BarLabels = Enum.GetNames<VideoBars>();
+    static readonly Settings Defaults = new();
+    static readonly string[] BarLabels = ["Black", "Background", "Darkened background", "Blurred video"];
     static readonly string[] PhoneModes = ["Off", "This computer", "Local network"];
-    int option;
 
-    int PhoneMode => settings.Port == 0 ? 0 : settings.Lan ? 2 : 1;
-
-    record Option(string Label, string Value, Action<int> Step);
-
-    Option[] Options() =>
+    ConfigurationMenu CreateConfiguration() => new(
     [
-        new("Theme", settings.Theme, CycleTheme),
-        new("Lyric placement", settings.Centered ? "Centered" : "Normal", _ => settings.Centered = !settings.Centered),
-        new("Lyric highlight", settings.Progressive ? "Asian" : "Western", _ => settings.Progressive = !settings.Progressive),
-        new("Dynamic word wrap", On(settings.Wrap), _ => settings.Wrap = !settings.Wrap),
-        new("Lyric shadow", On(settings.Shadow), _ => settings.Shadow = !settings.Shadow),
+        new("Game", "Gameplay related options.", GameOptions()),
+        new("Graphic", "Configure rendering and video settings.", GraphicOptions()),
+        new("Audio Devices", "Choose the playback device.", [], OpenDevices),
+        new("Audio", "Configure general audio settings.", AudioOptions()),
+        new("Paths", "Choose where Karaokous looks for songs.", [], OpenFolders)
+    ]);
 
-        new("Audio output", settings.Output == "" ? "Default" : settings.Output, CycleOutput),
-        new("Audio preview", On(settings.Preview), _ => settings.Preview = !settings.Preview),
-        new("Normalize volume", On(settings.Normalize), _ => settings.Normalize = !settings.Normalize),
-        new("Write ReplayGain tags to audio files", On(settings.WriteTags), _ => settings.WriteTags = !settings.WriteTags),
+    // Read the current value on demand. Shortcuts can change it outside the menu.
+    Option Toggle(string title, string hint, Func<Settings, bool> read, Action<bool> write,
+        string on = "On", string off = "Off") =>
+        new(title, hint, () => read(settings) ? on : off,
+            _ => write(!read(settings)), () => write(read(Defaults)));
 
-        new("Video", On(settings.Video), _ => settings.Video = !settings.Video),
-        new("Video bars", BarLabels[settings.Bars],
-            d => settings.Bars = (settings.Bars + BarLabels.Length + d) % BarLabels.Length),
+    Option[] GameOptions() =>
+    [
+        Toggle("Karaoke mode", "Choose normal or centered lyrics.",
+            s => s.Centered, value => settings.Centered = value, "On - centered text", "On - normal text"),
 
-        new("Autoplay", On(settings.Autoplay), _ => settings.Autoplay = !settings.Autoplay),
-        new("Playlist timeout", $"{settings.Timeout} s", d => settings.Timeout = Math.Clamp(settings.Timeout + d, 0, 120)),
-        new("Confirm ahead", settings.Horizon == 61 ? "Always" : $"{settings.Horizon} min",
-            d => settings.Horizon = Math.Clamp(settings.Horizon + d, 0, 61)),
+        Toggle("Lyric highlight style", "Choose how lyrics are highlighted as you sing.",
+            s => s.Progressive, value => settings.Progressive = value, "Asian mode", "Western mode"),
 
-        new("Off-vocal model", settings.Roformer ? "BS-RoFormer" : "MDX-Net HQ 3", _ => settings.Roformer = !settings.Roformer),
-        new("Phone access", PhoneModes[PhoneMode], PhoneAccess),
-        new("Song folders", settings.Folders.Length.ToString(), _ => OpenFolders()),
-        new("Display", (settings.Monitor + 1).ToString(), CycleDisplay),
-        new("Fullscreen", On(settings.Fullscreen), _ => ToggleFullscreen())
+        Toggle("Dynamic word wrap", "Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.",
+            s => s.Wrap, value => settings.Wrap = value),
+
+        Toggle("Lyric shadow", "Place a soft, translucent black background behind the current and upcoming lyrics.",
+            s => s.Shadow, value => settings.Shadow = value),
+
+        Toggle("Autoplay", "Keep playing random songs after the playlist is empty.",
+            s => s.Autoplay, value => settings.Autoplay = value),
+
+        new("Theme", "Name of the theme to use.",
+            () => settings.Theme, CycleTheme, () => SetTheme(Defaults.Theme)),
+
+        new("Confirm songs ahead (minutes)", "Keep upcoming positions fixed. Choose 0 for a flexible queue or Always for submission order.",
+            () => settings.Horizon == 61 ? "Always" : $"{settings.Horizon} min",
+            step => settings.Horizon = Math.Clamp(settings.Horizon + step, 0, 61),
+            () => settings.Horizon = Defaults.Horizon),
+
+        new("Playlist screen timeout", "How long to wait before starting the next song automatically.",
+            () => $"{settings.Timeout} s",
+            step => settings.Timeout = Math.Clamp(settings.Timeout + step, 0, 120),
+            () => settings.Timeout = Defaults.Timeout),
+
+        new("Webserver access", "Choose who can control Karaokous through the web interface. Changes take effect immediately.",
+            () => PhoneModes[PhoneMode],
+            step => SetPhoneMode((PhoneMode + step + PhoneModes.Length) % PhoneModes.Length),
+            () => SetPhoneMode(1))
     ];
 
-    void DrawOptions()
+    Option[] GraphicOptions() =>
+    [
+        Toggle("Fullscreen mode", "Switch between fullscreen and windowed mode.",
+            s => s.Fullscreen, SetFullscreen),
+
+        new("Display", "Choose which display to use for karaoke.",
+            () => (settings.Monitor + 1).ToString(), CycleDisplay, () => SetDisplay(Defaults.Monitor)),
+
+        Toggle("Video playback", "Play background videos when available.",
+            s => s.Video, value => settings.Video = value),
+
+        new("Video bars", "Choose how to fill the space beside or above and below a video.",
+            () => BarLabels[settings.Bars],
+            step => settings.Bars = (settings.Bars + BarLabels.Length + step) % BarLabels.Length,
+            () => settings.Bars = Defaults.Bars)
+    ];
+
+    Option[] AudioOptions() =>
+    [
+        Toggle("Audio preview", "Play a preview of the selected song while browsing.",
+            s => s.Preview, value => settings.Preview = value),
+
+        Toggle("Off-vocal generation model", "Choose the model used to remove vocals when generating a new mix.",
+            s => s.Roformer, value => settings.Roformer = value, "BS-RoFormer", "MDX-Net HQ 3"),
+
+        Toggle("Normalize loudness of songs", "Use ReplayGain or R128 tags to even out playback volume.",
+            s => s.Normalize, value => settings.Normalize = value),
+
+        Toggle("Write ReplayGain tags to files", "Save measured loudness to supported audio files.",
+            s => s.WriteTags, value => settings.WriteTags = value)
+    ];
+
+    void OpenConfiguration()
     {
-        var labels = Options().Select(item => $"{item.Label}    ‹ {item.Value} ›").ToArray();
-        MenuList.Draw(canvas, "Configure", labels, option, "← → change     Ctrl+S save     Esc back");
+        configuration.Open();
+        screen = Screen.Configure;
     }
 
-    void ToggleFullscreen()
+    void OpenDevices()
     {
-        settings.Fullscreen = !settings.Fullscreen;
-        canvas.Fullscreen(settings.Fullscreen);
-    }
-
-    void CycleDisplay(int direction)
-    {
-        int count = Math.Max(1, SDL_GetNumVideoDisplays());
-        settings.Monitor = (settings.Monitor + count + direction) % count;
-        ReopenWindow();
+        devices.Open(settings.Output);
+        screen = Screen.Devices;
     }
 
     void OpenFolders()
@@ -64,9 +109,29 @@ internal sealed partial class Desktop
         screen = Screen.Folders;
     }
 
-    void PhoneAccess(int direction)
+    void SetFullscreen(bool enabled)
     {
-        int choice = (PhoneMode + direction + PhoneModes.Length) % PhoneModes.Length;
+        settings.Fullscreen = enabled;
+        canvas.Fullscreen(enabled);
+    }
+
+    void CycleDisplay(int direction)
+    {
+        int count = Math.Max(1, SDL_GetNumVideoDisplays());
+        SetDisplay((settings.Monitor + count + direction) % count);
+    }
+
+    void SetDisplay(int monitor)
+    {
+        if (settings.Monitor == monitor) return;
+        settings.Monitor = monitor;
+        ReopenWindow();
+    }
+
+    int PhoneMode => settings.Port == 0 ? 0 : settings.Lan ? 2 : 1;
+
+    void SetPhoneMode(int choice)
+    {
         settings.Lan = choice == 2;
         if (choice == 0) settings.Port = 0;
         else if (settings.Port == 0) settings.Port = Settings.DefaultPort;
@@ -74,19 +139,17 @@ internal sealed partial class Desktop
         Listen();
     }
 
-    void CycleOutput(int direction)
-    {
-        var devices = Enumerable.Range(0, Math.Max(0, SDL_GetNumAudioDevices(0)))
-            .Select(i => SDL_GetAudioDeviceName(i, 0)).Prepend("").ToArray();
-        int index = Math.Max(0, Array.IndexOf(devices, settings.Output));
-        settings.Output = devices[(index + direction + devices.Length) % devices.Length];
-    }
-
     void CycleTheme(int direction)
     {
         var themes = Assets.Themes();
         int index = Array.IndexOf(themes, settings.Theme);
-        settings.Theme = themes[(index + direction + themes.Length) % themes.Length];
+        SetTheme(themes[(index + direction + themes.Length) % themes.Length]);
+    }
+
+    void SetTheme(string theme)
+    {
+        if (settings.Theme == theme) return;
+        settings.Theme = theme;
         ReopenWindow();
     }
 
@@ -99,11 +162,11 @@ internal sealed partial class Desktop
 
     void Configure(SDL_Keycode key, bool ctrl)
     {
-        var options = Options();
-        if (key == SDLK_ESCAPE) screen = Screen.Home;
-        if (key == SDLK_UP) option = (option + options.Length - 1) % options.Length;
-        if (key == SDLK_DOWN) option = (option + 1) % options.Length;
-        if (key is SDLK_LEFT or SDLK_RIGHT or SDLK_RETURN) options[option].Step(key == SDLK_LEFT ? -1 : 1);
+        if (key == SDLK_ESCAPE)
+        {
+            if (!configuration.Back()) screen = Screen.Home;
+        }
+        else configuration.HandleKey(key, ctrl);
 
         if (key == SDLK_ESCAPE || (ctrl && key == SDLK_s))
         {

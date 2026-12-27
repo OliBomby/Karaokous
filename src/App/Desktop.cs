@@ -8,12 +8,14 @@ namespace Karaokous;
 
 internal sealed partial class Desktop : IDisposable
 {
-    enum Screen { Home, Configure, Folders, Browser, Queue, Parts, Stage, Jukebox }
+    enum Screen { Home, Configure, Devices, Folders, Browser, Queue, Parts, Stage, Jukebox }
     readonly Settings settings;
     readonly Catalog catalog;
     readonly Playlist queue;
     readonly SongBrowser browser;
     readonly HomeMenu home;
+    readonly ConfigurationMenu configuration;
+    readonly AudioDevices devices = new();
     readonly FolderPicker folders;
     readonly PlaylistMenu playlistMenu;
 
@@ -45,8 +47,9 @@ internal sealed partial class Desktop : IDisposable
         clock = Stopwatch.StartNew();
         browser = new SongBrowser(catalog, settings);
         folders = new FolderPicker(settings);
+        configuration = CreateConfiguration();
         playlistMenu = new PlaylistMenu(queue);
-        home = new HomeMenu(Browse, OpenQueue, () => screen = Screen.Configure, () => running = false);
+        home = new HomeMenu(Browse, OpenQueue, OpenConfiguration, () => running = false);
     }
 
     public void Run(Task initial, bool openBrowser, string? play)
