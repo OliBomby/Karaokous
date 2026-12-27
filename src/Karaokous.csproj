@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
+    <ApplicationIcon>Desktop/Karaokous.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -21,6 +22,7 @@
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="15.0.0.100" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.macOS" Version="15.0.0.100" />
+    <AvaloniaResource Include="Desktop/Karaokous.ico" />
     <Content Include="../data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Checks" />
     <InternalsVisibleTo Include="MenuArt" />
