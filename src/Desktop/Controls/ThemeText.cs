@@ -1,0 +1,78 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+
+namespace Karaokous;
+
+// The SVG themes need both inner and outer strokes and their own fallback
+// fonts. This control measures one line of shaped text, like a TextBlock.
+// Layout, opacity, hit testing and button interaction belong to Avalonia.
+internal sealed class ThemeText : Control
+{
+    public static readonly AttachedProperty<MenuTheme?> PaletteProperty =
+        AvaloniaProperty.RegisterAttached<ThemeText, Control, MenuTheme?>("Palette", inherits: true);
+    public static readonly StyledProperty<string?> TextProperty =
+        AvaloniaProperty.Register<ThemeText, string?>(nameof(Text));
+    public static readonly StyledProperty<string> FaceProperty =
+        AvaloniaProperty.Register<ThemeText, string>(nameof(Face), "mainmenu_comment");
+    public static readonly StyledProperty<double> ZoomProperty =
+        AvaloniaProperty.Register<ThemeText, double>(nameof(Zoom), 1);
+    public static readonly StyledProperty<TextAlignment> AlignmentProperty =
+        AvaloniaProperty.Register<ThemeText, TextAlignment>(nameof(Alignment));
+
+    public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
+    public string Face { get => GetValue(FaceProperty); set => SetValue(FaceProperty, value); }
+    public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
+    public TextAlignment Alignment { get => GetValue(AlignmentProperty); set => SetValue(AlignmentProperty, value); }
+
+    static ThemeText()
+    {
+        AffectsMeasure<ThemeText>(PaletteProperty, TextProperty, FaceProperty, ZoomProperty);
+        AffectsRender<ThemeText>(PaletteProperty, TextProperty, FaceProperty, ZoomProperty, AlignmentProperty);
+    }
+
+    MenuTheme.Ink? Ink => string.IsNullOrEmpty(Text) ? null : GetValue(PaletteProperty)?.Label(Face, Text);
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (Ink is not { } ink) return default;
+        return new Size(ink.Advance * Zoom, ink.Height * Zoom);
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        if (Ink is not { } ink || ink.Advance <= 0) return;
+        double scale = Math.Min(Zoom, Math.Min(Bounds.Width / ink.Advance, Bounds.Height / ink.Height));
+        double remaining = Bounds.Width - ink.Advance * scale;
+        double x = Alignment switch
+        {
+            TextAlignment.Center => remaining / 2,
+            TextAlignment.Right => remaining,
+            _ => 0
+        };
+
+        // Let italics and outlines extend past the text advance.
+        double pad = ink.Padding * scale;
+        double width = ink.Advance * scale + 2 * pad;
+        double height = ink.Height * scale + 2 * pad;
+        var bounds = new Rect(x - pad, (Bounds.Height - height) / 2, width, height);
+        context.DrawImage(ink.Image, Snap(bounds));
+    }
+
+    // The theme was authored with whole-pixel destination rectangles. Snap
+    // the final glyph image after layout so fractional margins do not blur it.
+    Rect Snap(Rect bounds)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } root ||
+            this.TransformToVisual(root) is not { } transform) return bounds;
+
+        double scale = transform.M11 * root.RenderScaling;
+        if (scale <= 0) return bounds;
+
+        var origin = transform.Transform(bounds.Position) * root.RenderScaling;
+        double x = bounds.X + (Math.Truncate(origin.X) - origin.X) / scale;
+        double y = bounds.Y + (Math.Truncate(origin.Y) - origin.Y) / scale;
+        return new Rect(x, y, Math.Truncate(bounds.Width * scale) / scale,
+            Math.Truncate(bounds.Height * scale) / scale);
+    }
+}

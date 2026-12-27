@@ -58,9 +58,8 @@ internal sealed class PlaylistPopup
         if (key is Key.Down or Key.Right) index = Math.Min(choices.Length - 1, index + 1);
     }
 
-    public void Draw(Canvas canvas, bool fullPage = false)
-    {
-        // Leave the last song readable when all seven rows are occupied.
-        MenuOverlay.Draw(canvas, labels, index, choices[index].Hint, bottomMargin: fullPage ? .105 : .12);
-    }
+    public string[] Labels => labels;
+    public int Index => index;
+    public string Hint => choices[index].Hint;
+    public void Select(int row) => index = row;
 }

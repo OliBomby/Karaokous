@@ -14,7 +14,6 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
     ConfigurationMenu Menu => menu ??= CreateConfiguration();
 
     public bool IsOpen => page != Page.Closed;
-    public bool ShowNotice => page == Page.Options;
 
     public void Open()
     {
@@ -22,15 +21,12 @@ internal sealed class SettingsScreen(Settings settings, Display display, Playlis
         page = Page.Options;
     }
 
-    public void Draw(Canvas canvas, double now)
+    public object Current => page switch
     {
-        switch (page)
-        {
-            case Page.Options: Menu.Draw(canvas, now); break;
-            case Page.Devices: devices.Draw(canvas); break;
-            case Page.Folders: folders.Draw(canvas); break;
-        }
-    }
+        Page.Devices => devices,
+        Page.Folders => folders,
+        _ => Menu
+    };
 
     public void HandleKey(Key key, bool ctrl)
     {

@@ -4,7 +4,9 @@ namespace Karaokous;
 // moves the window. A theme switch replaces the canvas and its font cache.
 internal sealed class Display(Settings settings) : IDisposable
 {
-    public Canvas Canvas { get; private set; } = new(settings);
+    Canvas? canvas;
+    public Canvas Canvas => canvas ??= new(settings);
+    public string Theme => settings.Theme;
     public int MonitorCount { get; set; } = 1;
     public int Monitor => settings.Monitor;
     public bool Fullscreen => settings.Fullscreen;
@@ -28,10 +30,9 @@ internal sealed class Display(Settings settings) : IDisposable
     {
         if (settings.Theme == theme) return;
         settings.Theme = theme;
-        var old = Canvas;
-        Canvas = new Canvas(settings);
-        old.Dispose();
+        canvas?.Dispose();
+        canvas = null;
     }
 
-    public void Dispose() => Canvas.Dispose();
+    public void Dispose() => canvas?.Dispose();
 }

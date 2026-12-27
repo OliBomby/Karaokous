@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Karaokous;
 
-// Screens own their controls and drawing. Only this class decides which
+// Screens own their selection and actions. Only this class decides which
 // screen comes next, including transitions triggered by idle timeouts.
 internal sealed class Navigation(Settings settings, Playlist queue, BrowserScreen browser,
     PerformanceScreen performance, SettingsScreen configuration,
@@ -16,8 +16,6 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserScree
 
     HomeMenu Home => home ??= new HomeMenu(Browse, OpenQueue, Configure, () => Quit = true);
 
-    // Avalonia selects a view by the type of the active screen. Carry the
-    // actual model so a part picker cannot outlive its song selection.
     public object Current => current ?? Home;
     public double Now => clock.Elapsed.TotalSeconds;
     public double IdleSeconds => Now - lastInput;

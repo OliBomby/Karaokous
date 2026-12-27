@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 
 namespace Karaokous;
@@ -9,12 +10,15 @@ internal sealed partial class MainWindow : Window
 {
     readonly Desktop desktop;
     readonly Display display;
+    readonly MenuPresenter menus;
     readonly Notifications notifications;
     int monitor = -1;
 
-    public MainWindow(Desktop desktop, Display display, Notifications notifications)
+    public MainWindow(Desktop desktop, Display display, Notifications notifications, MenuPresenter menus)
     {
         InitializeComponent();
+        this.menus = menus;
+        DataContext = menus;
         this.desktop = desktop;
         this.display = display;
         this.notifications = notifications;
@@ -47,20 +51,7 @@ internal sealed partial class MainWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        ShowCurrentPage();
-    }
-
-    KaraokeView ShowCurrentPage()
-    {
-        if (Page.Content == desktop.Current && Page.Child is KaraokeView active) return active;
-
-        Page.Content = desktop.Current;
-        Page.UpdateChild();
-        if (Page.Child is not KaraokeView view)
-            throw new InvalidOperationException($"Missing view for {desktop.Current.GetType().Name}");
-
-        view.Focus();
-        return view;
+        Scene.Focus();
     }
 
     public void RenderFrame()
@@ -73,22 +64,76 @@ internal sealed partial class MainWindow : Window
         }
 
         desktop.Update();
-        var view = ShowCurrentPage();
-
-        // Render in physical pixels, including after a monitor or DPI change.
         var size = PixelSize.FromSize(ClientSize, RenderScaling);
-        if (size.Width > 0 && size.Height > 0 && WindowState != WindowState.Minimized)
-            desktop.Draw(view, size.Width, size.Height);
+        if (size.Width <= 0 || size.Height <= 0 || WindowState == WindowState.Minimized) return;
+
+        if (desktop.RenderStage(size.Width, size.Height) is { } frame) Stage.Present(frame);
+        else if (Stage.Source != null) Stage.Release();
+
+        var previous = menus.Page;
+        menus.Update(Canvas.Width * (double)size.Height / size.Width);
+        if (Scene.GetValue(ThemeText.PaletteProperty) != menus.Theme)
+            Scene.SetValue(ThemeText.PaletteProperty, menus.Theme);
+
+        if (previous != menus.Page)
+        {
+            PageHost.UpdateChild();
+            if (PageHost.Child is BrowserView browser) browser.Focus();
+            else Scene.Focus();
+        }
+
+        if (desktop.ScreenshotRequested) SaveScreenshot(size);
+    }
+
+    void SaveScreenshot(PixelSize size)
+    {
+        desktop.ScreenshotRequested = false;
+        try
+        {
+            string path = Path.Combine(Storage.Home, $"karaokous-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
+            double dpi = 96 * RenderScaling;
+            using var image = new RenderTargetBitmap(size, new Vector(dpi, dpi));
+            Scene.UpdateLayout();
+            image.Render(Scene);
+            image.Save(path, PngBitmapEncoderOptions.Default);
+            notifications.Flash(path);
+        }
+        catch (Exception error) { notifications.Report(error); }
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && desktop.Current is not HomeMenu)
+        {
+            Navigate(Key.Escape);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (e.Delta.Y == 0 || desktop.Current is PerformanceScreen { Pause: null }) return;
+        bool songs = desktop.Current is BrowserScreen { Popup: null, Jukebox: false };
+        Key up = songs ? Key.Left : Key.Up;
+        Key down = songs ? Key.Right : Key.Down;
+        Navigate(e.Delta.Y > 0 ? up : down);
+        e.Handled = true;
+    }
+
+    void Navigate(Key key, KeyModifiers modifiers = default)
+    {
+        double height = Canvas.Width * ClientSize.Height / Math.Max(1, ClientSize.Width);
+        try { desktop.KeyDown(key, modifiers, height); }
+        catch (Exception error) { notifications.Report(error); }
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (e.Handled) return;
-
-        double height = Canvas.Width * ClientSize.Height / Math.Max(1, ClientSize.Width);
-        try { desktop.KeyDown(e.Key, e.KeyModifiers, height); }
-        catch (Exception error) { notifications.Report(error); }
+        Navigate(e.Key, e.KeyModifiers);
 
         // Avalonia generates TextInput only for unhandled keys. Consume
         // shortcuts and navigation, leaving printable text to the IME.

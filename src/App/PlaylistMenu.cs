@@ -23,7 +23,7 @@ internal sealed class PlaylistMenu(Playlist queue)
 
     // Follow the highlighted request across phone edits. If it disappears,
     // stay on the nearest song. An empty queue selects the first new arrival.
-    Upcoming[] Rows()
+    public Upcoming[] Rows()
     {
         var rows = queue.Snapshot();
         int found = selectedId == null ? -1 : Array.FindIndex(rows, row => row.Entry.Id == selectedId);
@@ -33,11 +33,19 @@ internal sealed class PlaylistMenu(Playlist queue)
         return rows;
     }
 
-    public void Draw(Canvas canvas)
+    public string? Background => background;
+    public PlaylistPopup? Popup => popup;
+
+    public void OpenActions(long? id)
     {
-        var rows = Rows();
-        PlaylistView.Draw(canvas, background, rows, Index);
-        popup?.Draw(canvas, fullPage: rows.Length + 1 >= PlaylistView.VisibleRows);
+        // A guest may have moved or removed this request since the last frame.
+        var rows = queue.Snapshot();
+        int index = id == null ? rows.Length : Array.FindIndex(rows, row => row.Entry.Id == id);
+        if (index < 0) return;
+        Index = index;
+        selectedId = id;
+        optionsSelected = id == null && rows.Length > 0;
+        popup = id == null ? PlaylistPopup.Options() : PlaylistPopup.Song(id.Value, index, rows.Length);
     }
 
     public Result HandleKey(Key key, bool ctrl)

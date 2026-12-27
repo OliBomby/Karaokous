@@ -178,41 +178,61 @@ internal static class MenuFrames
         File.WriteAllLines(chart, lines);
     }
 
+    // Isolate overlays in the real window with the same templates and fonts.
+    // The playback clock and guest URL are fixed for reproducible captures.
+    static void CaptureOverlay(string path, MenuTheme theme, params Avalonia.Controls.Control[] layers)
+    {
+        using var host = DesktopHost.Create(new Settings { Theme = theme.Name, Port = 0 });
+        var window = host.Services.GetRequiredService<MainWindow>();
+        var scene = new Avalonia.Controls.Panel();
+        scene.SetValue(ThemeText.PaletteProperty, theme);
+        scene.Children.AddRange(layers);
+        window.Content = scene;
+        window.Show();
+        using var captured = window.CaptureRenderedFrame() ?? throw new InvalidDataException(path);
+        captured.Save(path, PngBitmapEncoderOptions.Default);
+        window.Close();
+    }
+
     static void CapturePause(string folder, string theme, string prefix, string chart)
     {
         var settings = new Settings { Theme = theme };
+        using var palette = new MenuTheme(theme);
         using var canvas = new Canvas(settings);
         using var stage = new StageView(canvas, settings, Charts.Read(chart).Song);
         var menu = new PauseMenu(canSkip: true);
 
-        // A fixed clock keeps the progress bar identical across captures.
+        canvas.Begin();
+        stage.DrawBackground(42);
+        stage.DrawClock(42, 120);
+        canvas.End();
         foreach (string name in new[] { "resume", "restart", "skip", "abort", "quit" })
         {
-            canvas.Begin();
-            stage.DrawBackground(42);
-            stage.DrawClock(42, 120);
-            menu.Draw(canvas);
-            canvas.Screenshot(Path.Combine(folder, $"{prefix}-pause-{name}.png"));
-            canvas.End();
+            var surface = new StageSurface();
+            surface.Present(canvas.Frame);
+            var popup = new PopupView { DataContext = PopupModel.Pause(palette, 768, menu, null) };
+            CaptureOverlay(Path.Combine(folder, $"{prefix}-pause-{name}.png"), palette, surface, popup);
             menu.Move(1);
         }
     }
 
     static void CaptureNotices(string folder, string theme, string prefix)
     {
-        using var canvas = new Canvas(new Settings { Theme = theme });
-        using var notice = new WebserverNotice();
+        using var palette = new MenuTheme(theme);
         var lan = new GuestAddress("192.0.2.1:8000", "");
         var local = new GuestAddress("127.0.0.1:8000", "");
 
+        Avalonia.Controls.Image Art(string name) => new()
+        {
+            Source = palette.Picture(name),
+            Stretch = Avalonia.Media.Stretch.UniformToFill
+        };
+
         void Draw(string name, GuestAddress address, bool home)
         {
-            canvas.Begin();
-            canvas.DrawMenuBackground(0);
-            canvas.Background(canvas.Image(home ? "intro_sing.svg" : "intro_configure.svg"));
-            notice.Draw(canvas, address, showCode: home);
-            canvas.Screenshot(Path.Combine(folder, $"{prefix}-{name}.png"));
-            canvas.End();
+            var notice = new NoticeView { DataContext = NoticeModel.Create(palette, 768, address, home) };
+            CaptureOverlay(Path.Combine(folder, $"{prefix}-{name}.png"), palette,
+                Art("intro_bg.svg"), Art(home ? "intro_sing.svg" : "intro_configure.svg"), notice);
         }
 
         Draw("guest-qr", lan, home: true);

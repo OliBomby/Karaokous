@@ -14,6 +14,12 @@ internal sealed class HomeMenu(Action perform, Action playlist, Action configure
 
     public int Selected { get; private set; }
 
+    public void Activate(int index)
+    {
+        Selected = index;
+        Items[index].Activate();
+    }
+
     public void HandleKey(Key key)
     {
         switch (key)

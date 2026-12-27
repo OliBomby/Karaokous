@@ -12,7 +12,7 @@ internal sealed class VocalMenu(SongSelection selection, Action drawBackground)
 
     public SongSelection Selection => selection;
     public bool CanAutoStart { get; private set; } = true;
-    bool Duet => names.Length == 2;
+    public bool Duet => names.Length == 2;
     int Quit => Duet ? 2 : names.Length + 1;
 
     static string[] PartNames(Part[] parts)
@@ -58,18 +58,16 @@ internal sealed class VocalMenu(SongSelection selection, Action drawBackground)
         return Result.Stay;
     }
 
-    public void Draw(Canvas canvas)
-    {
-        drawBackground();
-        string hint = cursor == 0 ? "Start performing"
-            : cursor == Quit ? "Exit to song browser"
-            : Duet ? "Change vocal track" : "Sing this part";
+    public void DrawReady() => drawBackground();
+    public int Cursor => cursor;
+    public string[] Labels => Duet ? ["Start", names[duetPart], "Quit"] : names;
+    public string Hint => cursor == 0 ? "Start performing"
+        : cursor == Quit ? "Exit to song browser"
+        : Duet ? "Change vocal track" : "Sing this part";
 
-        if (Duet) MenuOverlay.Draw(canvas, ["Start", names[duetPart], "Quit"], cursor, hint);
-        else
-        {
-            var grid = VoiceGrid.Fit(names.Length, canvas.Height);
-            MenuOverlay.DrawGroup(canvas, grid, names, cursor, hint);
-        }
+    public void Select(int index)
+    {
+        CanAutoStart = false;
+        cursor = index;
     }
 }

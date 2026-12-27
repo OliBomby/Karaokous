@@ -22,11 +22,8 @@ internal sealed class PerformanceScreen(PlaybackSession playback, Settings setti
         return playback.TryStart(choice);
     }
 
-    public void Draw(Canvas canvas)
-    {
-        playback.Live.Draw(showLyrics: pause == null);
-        pause?.Draw(canvas);
-    }
+    public PauseMenu? Pause => pause;
+    public void DrawStage() => playback.Live.Draw(showLyrics: pause == null);
 
     public Result Update() => playback.Update() ? Result.Next : Result.Stay;
     public void Finish() => playback.Finish();

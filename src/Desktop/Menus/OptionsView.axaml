@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Karaokous"
+             x:Class="Karaokous.OptionsView" x:ClassModifier="internal"
+             x:DataType="app:OptionsPage" x:CompileBindings="True">
+    <Grid>
+        <Image Source="{Binding Artwork}" Stretch="UniformToFill" />
+
+        <Panel Margin="{Binding Offset}" VerticalAlignment="Top" Opacity="{Binding Opacity}">
+            <Image Source="{Binding Highlight}" Stretch="Fill" Width="{Binding BarWidth}" Height="{Binding BarHeight}"
+                   HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding Cursor}" />
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:MenuRow">
+                        <StackPanel>
+                            <Button Command="{Binding Command}" Height="{Binding Height}" AutomationProperties.Name="{Binding Title}">
+                                <app:ThemeText Text="{Binding Title}" Face="{Binding Face}" Zoom="{Binding Zoom}" Margin="41,0,61,0" />
+                            </Button>
+                            <Panel Height="{Binding Height}" IsVisible="{Binding Gap}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Grid ColumnDefinitions="Auto,Auto" Margin="{Binding ValueOffset}" Height="{Binding Step}"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="{Binding Editing}">
+                <Button Command="{Binding Previous}" AutomationProperties.Name="Previous value">
+                    <app:ThemeText Text="&lt;" Face="mainmenu_option_selected" Zoom="{Binding Zoom}" />
+                </Button>
+                <Button Grid.Column="1" Command="{Binding Next}" AutomationProperties.Name="Next value">
+                    <app:ThemeText Text="{Binding Value}" Face="mainmenu_option_selected" Zoom="{Binding Zoom}" />
+                </Button>
+            </Grid>
+        </Panel>
+
+        <Panel Height="34" VerticalAlignment="Bottom" Margin="0,0,0,74">
+            <Image Source="{Binding ShortBar}" Margin="-55,0,0,0" Width="{Binding ShortWidth}"
+                   HorizontalAlignment="Left" Stretch="Fill" />
+            <app:ThemeText Text="{Binding Shortcut}" Face="mainmenu_short_comment" Margin="27,0,0,1" />
+        </Panel>
+        <app:FooterView DataContext="{Binding Hint}" />
+    </Grid>
+</UserControl>

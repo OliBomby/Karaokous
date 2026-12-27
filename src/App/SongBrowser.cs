@@ -100,25 +100,10 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         return true;
     }
 
-    public void DrawPicker(Canvas canvas, Playlist queue)
-    {
-        var song = Selected;
-        canvas.Background(canvas.Image("songs_bg_ground.svg"));
-        canvas.Background(canvas.Image("songs_bg.svg"));
-        canvas.Text.Label("songs_song", Title(song), 44, canvas.Height / 2 + 71, 1250);
+    public Song[] Visible => visible;
+    public void FocusPlaylist() => Focus = Row.Playlist;
 
-        if (song != null)
-        {
-            CoverCarousel.Draw(canvas, visible, Index, Focus == Row.Songs);
-            canvas.VoiceIcons(song.Voices);
-        }
-
-        PlaylistView.DrawCovers(canvas, queue.Snapshot(PlaylistView.VisibleCovers), stacked: true);
-        string caption = Caption(song, queue.Count);
-        canvas.Text.Label("songs_order", caption, 718, canvas.Height - 42, 1180, center: true);
-    }
-
-    string Title(Song? song)
+    public string Title(Song? song)
     {
         if (song == null)
             return catalog.Songs.Length == 0 ? "Drop your song folder here" : "No matching songs";
@@ -129,7 +114,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         return title;
     }
 
-    string Caption(Song? song, int queueCount)
+    public string Caption(Song? song, int queueCount)
     {
         return Focus switch
         {

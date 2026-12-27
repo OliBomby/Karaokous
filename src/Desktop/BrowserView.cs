@@ -1,20 +1,16 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Input.TextInput;
 
 namespace Karaokous;
 
-internal sealed class BrowserView : KaraokeView<BrowserScreen>
+internal sealed partial class BrowserView : UserControl
 {
     public BrowserView()
     {
+        InitializeComponent();
         var search = new SearchInput(this);
         TextInputMethodClientRequested += (_, e) => e.Client = search;
-    }
-
-    public override void Draw(Canvas canvas, FrameInfo frame)
-    {
-        Model.Draw(canvas, frame.IdleSeconds);
-        if (!Model.Jukebox) canvas.DrawLogo();
     }
 
     // The browser accepts committed characters at the end of its search.

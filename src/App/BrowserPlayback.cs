@@ -77,18 +77,12 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
 
     public void Jump(int direction) => player?.Jump(direction);
 
+    public bool ShowVideo => Jukebox || player != null && player.Song == browser.Selected;
+
     public void Draw(Canvas canvas, double idleSeconds)
     {
-        if (!Jukebox)
-        {
-            // The previous preview can still be playing while the cursor moves.
-            var song = browser.Selected;
-            if (player != null && player.Song == song) player.Draw();
-            else canvas.Background(canvas.Image(song?.Background ?? "songs_bg_default.svg"));
-            return;
-        }
-
         player?.Draw();
+        if (!Jukebox) return;
         if (player?.Audio.Paused == true)
             canvas.Text.Label("songs_song", "Paused", Width / 2, canvas.Height / 2, center: true);
         if (idleSeconds < JukeboxTitleSeconds)

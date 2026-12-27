@@ -27,40 +27,26 @@ internal sealed class FolderPicker(Settings settings)
         selected = Hidden;
     }
 
-    public void Draw(Canvas canvas)
+    public int Selected => selected;
+    public int Count => FirstChild + children.Length;
+    public void Select(int index) => selected = index;
+
+    public string Label(int index) => index switch
     {
-        canvas.Background(canvas.Image("audiodevices_bg.svg"));
+        Hidden => settings.ShowHiddenFolders ? "Hide hidden folders" : "Show hidden folders",
+        Toggle => settings.Folders.Contains(directory) ? "Remove this folder" : "Add this folder",
+        Parent => "..",
+        _ => children[index - FirstChild]
+    };
 
-        bool saved = settings.Folders.Contains(directory);
-        string hidden = settings.ShowHiddenFolders ? "Hide hidden folders" : "Show hidden folders";
-        string toggle = saved ? "Remove this folder" : "Add this folder";
-
-        double top = Math.Max(170, canvas.Height / 2 - 205);
-        int capacity = Math.Clamp((int)((canvas.Height - top - 83) / 41) + 1, 1, 13);
-        int count = FirstChild + children.Length;
-        int first = Math.Clamp(selected - 1, 0, Math.Max(0, count - capacity));
-        for (int i = first; i < Math.Min(first + capacity, count); i++)
-        {
-            string label = i switch
-            {
-                Hidden => hidden,
-                Toggle => toggle,
-                Parent => "..",
-                _ => children[i - FirstChild]
-            };
-            canvas.Text.Label("mainmenu_comment", label, 68, top + (i - first) * 41, 1230,
-                opacity: i == selected ? 1 : .65);
-        }
-
-        string hint = selected switch
-        {
-            Hidden => hidden,
-            Toggle => saved ? "Remove current folder from song folders" : "Add current folder to song folders",
-            Parent => "Go to parent folder",
-            _ => "Open folder"
-        };
-        canvas.DrawMenuFooter(hint);
-    }
+    public string Hint => selected switch
+    {
+        Hidden => Label(Hidden),
+        Toggle => settings.Folders.Contains(directory)
+            ? "Remove current folder from song folders" : "Add current folder to song folders",
+        Parent => "Go to parent folder",
+        _ => "Open folder"
+    };
 
     public void HandleKey(Key key)
     {

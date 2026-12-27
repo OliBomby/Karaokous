@@ -471,8 +471,8 @@ void CheckQueue(Song song)
     menu.HandleKey(Key.Enter, ctrl: false);
     Check(menu.Index == 0, "selection stays in bounds after a phone cancels a request");
 
-    Check(PlaylistView.StartTime(new(first, 3723, false)) == "~1:02:03", "tentative playlist hour");
-    Check(PlaylistView.StartTime(new(first, 63, true)) == "01:03", "confirmed playlist minute");
+    Check(QueuePage.StartTime(new(first, 3723, false)) == "~1:02:03", "tentative playlist hour");
+    Check(QueuePage.StartTime(new(first, 63, true)) == "01:03", "confirmed playlist minute");
     CheckPlaylistActions(q, song);
 }
 

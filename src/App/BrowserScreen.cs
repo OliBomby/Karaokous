@@ -38,13 +38,15 @@ internal sealed class BrowserScreen(SongBrowser browser, BrowserPlayback playbac
         playback.SchedulePreview();
     }
 
-    public void Draw(Canvas canvas, double idleSeconds)
-    {
-        playback.Draw(canvas, idleSeconds);
-        if (Jukebox) return;
+    public SongBrowser Picker => browser;
+    public PlaylistPopup? Popup => popup;
+    public bool ShowVideo => playback.ShowVideo;
+    public void DrawVideo(Canvas canvas, double idleSeconds) => playback.Draw(canvas, idleSeconds);
 
-        browser.DrawPicker(canvas, queue);
-        popup?.Draw(canvas);
+    public void Select(int index)
+    {
+        browser.FocusSongs();
+        playback.Select(index);
     }
 
     public Result HandleKey(Key key, bool ctrl, bool shift)

@@ -122,7 +122,7 @@ internal static class Frames
         Sample("rtl", 5.3, new Part("RTL", [Line(4, "مرحبا", " يا", " عالم"), Line(6, "שלום", " עולם")]));
 
         Background();
-        canvas.DrawMenuBackground(0);
+        canvas.Background(canvas.Image("intro_bg.svg"));
         canvas.Background(canvas.Image("intro_sing.svg"));
         var logo = canvas.Image("logo.svg") ?? throw new Exception("Missing logo");
         canvas.Draw(logo, 68, 14, logo.Aspect * 136.6, 136.6);
@@ -134,7 +134,18 @@ internal static class Frames
         Background();
         canvas.Background(canvas.Image("songs_bg_default.svg"));
         canvas.Background(canvas.Image("songs_bg.svg"));
-        canvas.VoiceIcons(2);
+        // Preserve the original sprite sampling fixture. The real browser
+        // is exercised separately through its Avalonia window in MenuFrames.
+        if (canvas.Image("instruments.svg") is { } strip)
+        {
+            var icon = new SDL_Rect { w = strip.Width / 8, h = strip.Height };
+            float scale = (float)canvas.Scale;
+            foreach (int left in new[] { 1175, 1138 })
+            {
+                var bounds = new SDL_FRect { x = left * scale, y = 27 * scale, w = 123 * scale, h = 123 * scale };
+                SDL_RenderCopyF(canvas.Renderer, strip.Handle, ref icon, ref bounds);
+            }
+        }
         canvas.Text.Label("songs_song", "Studio • Acceptance Test", 683, 500, center: true);
         canvas.Text.Label("songs_order", "Artist", 683, 556, center: true);
         Save("browser");

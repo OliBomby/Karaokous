@@ -36,6 +36,7 @@ internal static class DesktopHost
         services.AddSingleton<PerformanceScreen>();
         services.AddSingleton<Navigation>();
         services.AddSingleton<Desktop>();
+        services.AddSingleton<MenuPresenter>();
         services.AddSingleton<MainWindow>();
 
         return builder.Build();

@@ -8,8 +8,6 @@ internal sealed class Canvas : IDisposable
 {
     readonly Dictionary<string, Texture?> images = [];
     readonly Queue<string> imageOrder = [];
-    readonly WebserverNotice notice = new();
-    MenuBackground? menu;
 
     public FrameBuffer Frame { get; } = new();
     public nint Renderer => Frame.Renderer;
@@ -48,8 +46,6 @@ internal sealed class Canvas : IDisposable
 
     public void ClearImages()
     {
-        menu?.Dispose();
-        menu = null;
         foreach (var image in images.Values) image?.Dispose();
         images.Clear();
         imageOrder.Clear();
@@ -86,50 +82,12 @@ internal sealed class Canvas : IDisposable
         SDL_RenderCopyF(Renderer, image.Handle, IntPtr.Zero, ref dest);
     }
 
-    public void VoiceIcons(int voices)
-    {
-        if (Image("instruments.svg") is not Texture strip) return;
-        // The first of the theme's eight instrument sprites is the vocalist.
-        // Overlap two copies for any song with multiple parts.
-        const int size = 123;
-        const int stagger = 37;
-        var icon = new SDL_Rect { w = strip.Width / 8, h = strip.Height };
-        for (int i = 0; i < Math.Min(voices, 2); i++)
-        {
-            var dest = Bounds(1175 - stagger * i, 27, size, size);
-            SDL_RenderCopyF(Renderer, strip.Handle, ref icon, ref dest);
-        }
-    }
-
     public void Background(Texture? image, bool crop = true, double opacity = 1)
     {
         if (image == null) return;
         double width = crop ? Math.Max(Width, Height * image.Aspect) : Math.Min(Width, Height * image.Aspect);
         double height = width / image.Aspect;
         Draw(image, (Width - width) / 2, (Height - height) / 2, width, height, opacity);
-    }
-
-    public void DrawMenuBackground(long ticks)
-    {
-        if (menu == null && Assets.Find(Theme, "intro_bg.svg") is string path &&
-            MenuArt.Load(path, Text.Fonts) is { } bitmap)
-            menu = new MenuBackground(bitmap);
-        menu?.Draw(this, ticks);
-    }
-
-    public void DrawGuestNotice(GuestAddress? address, bool showCode) => notice.Draw(this, address, showCode);
-
-    public void DrawLogo()
-    {
-        const double height = 136.6;
-        var logo = Image("logo.svg");
-        if (logo != null) Draw(logo, 68.3, 13.66, logo.Aspect * height, height);
-    }
-
-    public void DrawMenuFooter(string message)
-    {
-        Draw(Image("mainmenu_comment_bg.svg"), 0, Height - 62, Width, 48);
-        Text.Label("mainmenu_comment", message, 27, Height - 38);
     }
 
     public Texture? Image(string? name)
@@ -162,7 +120,6 @@ internal sealed class Canvas : IDisposable
 
     public void Dispose()
     {
-        notice.Dispose();
         Text.Dispose();
         ClearImages();
         Frame.Dispose();

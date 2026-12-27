@@ -22,10 +22,5 @@ internal sealed class Notifications
 
     public void Clear() => age.Reset();
 
-    public void Draw(Canvas canvas)
-    {
-        if (!age.IsRunning || age.Elapsed.TotalSeconds >= 3) return;
-        canvas.Box(193, 72, 980, 80, 195);
-        canvas.Text.Label("mainmenu_option_selected", message, 683, 112, 920, .84, center: true);
-    }
+    public string? ActiveMessage => age.IsRunning && age.Elapsed.TotalSeconds < 3 ? message : null;
 }

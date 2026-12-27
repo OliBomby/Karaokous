@@ -10,7 +10,9 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     IHostApplicationLifetime lifetime) : IDisposable
 {
     bool loaded;
-    bool screenshot;
+    public bool ScreenshotRequested { get; set; }
+    public bool Loaded => loaded;
+    public long Revision { get; private set; }
     string? startSong;
 
     public object Current => screens.Current;
@@ -18,7 +20,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
     public void Open(bool openBrowser, string? play)
     {
-        jobs.LibraryChanged += browser.Refresh;
+        jobs.LibraryChanged += Refresh;
         startSong = play;
         if (openBrowser) screens.Browse();
     }
@@ -40,33 +42,46 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         if (startSong != null) screens.Choose(startSong);
     }
 
-    public void Draw(KaraokeView view, int width, int height)
+    void Refresh()
     {
+        Revision++;
+        browser.Refresh();
+    }
+
+    public FrameBuffer? RenderStage(int width, int height)
+    {
+        if (Current is not (PerformanceScreen or VocalMenu or BrowserScreen { ShowVideo: true }))
+            return null;
+
         var canvas = display.Canvas;
         canvas.Resize(width, height);
         canvas.Begin();
         try
         {
-            view.Draw(canvas, new FrameInfo(loaded, screens.Now, screens.IdleSeconds, guests.Address));
-            notifications.Draw(canvas);
-            if (screenshot) SaveScreenshot(canvas);
+            switch (Current)
+            {
+                case PerformanceScreen performance: performance.DrawStage(); break;
+                case VocalMenu vocals: vocals.DrawReady(); break;
+                case BrowserScreen: browser.DrawVideo(canvas, screens.IdleSeconds); break;
+            }
+            return canvas.Frame;
         }
-        catch (Exception error) when (screens.HasActiveMedia)
+        catch (Exception error)
         {
             notifications.Report(error);
             screens.Browse();
+            return null;
         }
-
-        canvas.End();
-        view.Present(canvas.Frame);
+        finally { canvas.End(); }
     }
 
-    void SaveScreenshot(Canvas canvas)
+    public void Interact(Action action)
     {
-        screenshot = false;
-        string path = Path.Combine(Storage.Home, $"karaokous-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
-        canvas.Screenshot(path);
-        notifications.Flash(path);
+        if (!loaded) return;
+        screens.ResetIdleTime();
+        Revision++;
+        try { action(); }
+        catch (Exception error) { notifications.Report(error); }
     }
 
     public void AddFolders(IEnumerable<string> paths)
@@ -77,12 +92,13 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         jobs.Scan();
     }
 
-    public void Type(string text) => screens.Type(text);
+    public void Type(string text) => Interact(() => screens.Type(text));
 
     public void KeyDown(Key key, KeyModifiers modifiers, double height)
     {
         if (!loaded) return;
         screens.ResetIdleTime();
+        Revision++;
         bool ctrl = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool shift = (modifiers & KeyModifiers.Shift) != 0;
         bool alt = (modifiers & KeyModifiers.Alt) != 0;
@@ -90,7 +106,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         if (key == Key.F11 || (alt && key == Key.Enter))
             display.SetFullscreen(!settings.Fullscreen);
         else if (key is Key.PrintScreen or Key.Print || (ctrl && key == Key.F12))
-            screenshot = true;
+            ScreenshotRequested = true;
         else if (key == Key.Pause || (ctrl && key == Key.P))
             screens.TogglePause();
         else if (ctrl && (key is Key.Up or Key.Down) && !screens.InQueue)
@@ -104,7 +120,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
     public void Dispose()
     {
-        jobs.LibraryChanged -= browser.Refresh;
+        jobs.LibraryChanged -= Refresh;
         settings.Save();
     }
 }

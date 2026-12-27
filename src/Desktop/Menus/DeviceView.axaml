@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Karaokous"
+             x:Class="Karaokous.DeviceView" x:ClassModifier="internal"
+             x:DataType="app:DevicePage" x:CompileBindings="True">
+    <Grid>
+        <Image Source="{Binding Background}" Stretch="UniformToFill" />
+        <ItemsControl ItemsSource="{Binding Rows}" Margin="{Binding Offset}" VerticalAlignment="Top">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="app:DeviceRow">
+                    <Button Height="{Binding Height}" Command="{Binding Command}" AutomationProperties.Name="{Binding Name}">
+                        <Panel>
+                            <Image Source="{Binding Strip}" Height="40" Stretch="Fill" />
+                            <app:ThemeText Text="{Binding Name}" Alignment="Center" Margin="248,0,24,0" />
+                        </Panel>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Command="{Binding UseDefault}" AutomationProperties.Name="Default" VerticalAlignment="Bottom"
+                Height="60" Margin="22,0,22,129">
+            <app:ThemeText Text="Default" Margin="115,0,0,0" />
+        </Button>
+        <Panel Width="68" Height="68" HorizontalAlignment="Left" VerticalAlignment="Top"
+               Margin="{Binding Cursor}" IsHitTestVisible="False">
+            <Image Source="{Binding Selector}" Stretch="Fill" />
+            <Image Source="{Binding Speaker}" Width="42" Height="42" Stretch="Fill" />
+        </Panel>
+        <StackPanel VerticalAlignment="Bottom" Margin="0,0,0,14" Spacing="26">
+            <Panel Height="34">
+                <Image Source="{Binding Bar}" Stretch="Fill" />
+                <app:ThemeText Margin="27,0" Text="Use arrow keys to choose a playback device. Enter to save, Esc to cancel. Ctrl + R to reset defaults." />
+            </Panel>
+            <Panel Height="34">
+                <Image Source="{Binding Bar}" Stretch="Fill" />
+                <app:ThemeText Margin="27,0" Text="The selected device will be used the next time playback starts." />
+            </Panel>
+        </StackPanel>
+    </Grid>
+</UserControl>

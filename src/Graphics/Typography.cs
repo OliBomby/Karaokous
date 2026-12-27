@@ -27,7 +27,7 @@ internal sealed class Typography(string theme) : IDisposable
         style = Style.Load(path);
 
         // Performous blends in linear light. Blending in display space
-        // which otherwise makes the translucent, unselected rows too faint.
+        // otherwise makes the translucent, unselected rows too faint.
         if (name is ("mainmenu_option" or "mainmenu_option_selected") && style.Fill.A is > 0 and < 255)
         {
             double alpha = style.Fill.A / 255d;

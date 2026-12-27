@@ -1,3 +1,4 @@
+using Avalonia.Media.Imaging;
 using SkiaSharp;
 
 namespace Karaokous;
@@ -8,17 +9,16 @@ internal sealed class MenuBackground(SKBitmap source) : IDisposable
 {
     const int Period = 20_000;
     const int Step = 1_000;
-    Texture? current, next;
+    Bitmap? current, next;
     Task<SKBitmap>? pending;
     long start;
 
-    public void Draw(Canvas canvas, long ticks)
+    public (Bitmap Current, Bitmap? Next, double Opacity) Update(long ticks)
     {
         if (current == null)
         {
             // Present the original art immediately while the first tint renders.
-            using var initial = source.Copy();
-            current = Texture.FromBitmap(canvas.Renderer, initial);
+            current = MenuTheme.Copy(source);
             start = ticks;
             Prepare(start + Step);
         }
@@ -43,13 +43,12 @@ internal sealed class MenuBackground(SKBitmap source) : IDisposable
         if (next == null && pending is { IsCompleted: true })
         {
             using var image = pending.GetAwaiter().GetResult();
-            next = Texture.FromBitmap(canvas.Renderer, image);
+            next = MenuTheme.Copy(image);
             if (ticks >= start + Step) start = ticks;
             Prepare(start + 2 * Step);
         }
 
-        canvas.Background(current);
-        canvas.Background(next, opacity: (double)(ticks - start) / Step);
+        return (current, next, Math.Clamp((double)(ticks - start) / Step, 0, 1));
     }
 
     void Prepare(long time) => pending = Task.Run(() => Shade(source, time));

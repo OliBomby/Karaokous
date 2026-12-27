@@ -1,0 +1,92 @@
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using System.Windows.Input;
+using static Karaokous.Canvas;
+
+namespace Karaokous;
+
+// One cover is a clickable image. The song browser mirrors it below the
+// baseline. Both halves share the same perspective transform.
+internal sealed record Cover(Bitmap Image, string Name, ICommand Command, Thickness Offset,
+    double ImageWidth, double ImageHeight, MatrixTransform? Projection = null, double Shade = 0)
+{
+    const double Camera = 1.5;
+    const double Slot = .2;
+    public bool Reflect => Projection != null;
+    public double ReflectionShade => 1 - (1 - Shade) * Math.Sqrt(.4);
+
+    static Bitmap? Artwork(MenuTheme theme, Song song) =>
+        theme.Picture(song.Cover ?? song.Background ?? "no_cover.svg");
+
+    public static Cover[] Requests(MenuTheme theme, double height, Upcoming[] rows,
+        bool stacked, Func<Request, ICommand> choose)
+    {
+        List<Cover> covers = [];
+        for (int i = Math.Min(9, rows.Length) - 1; i >= 0; i--)
+        {
+            var entry = rows[i].Entry;
+            if (Artwork(theme, entry.Song) is not { } image) continue;
+
+            double scale = 1;
+            double center = (.1 + .1 * i) * Width;
+            double bottom = height - .015 * Width;
+            if (stacked)
+            {
+                double position = i / (double)Math.Max(5, rows.Length);
+                scale = Camera / (1.2 + .2 * position);
+                center = Width * (.5 + (-.35 + .06 * position) * scale);
+                bottom = Math.Min(height - 5, height / 2 + (height / 2 - .06 * Width) * scale);
+            }
+
+            double aspect = image.Size.Width / image.Size.Height;
+            double w = .08 * Width * scale * Math.Min(1, aspect);
+            double h = w / aspect;
+            covers.Add(new Cover(image, entry.Song.Caption, choose(entry),
+                new Thickness(center - w / 2, bottom - h, 0, 0), w, h));
+        }
+        return covers.ToArray();
+    }
+
+    public static Cover[] Carousel(MenuTheme theme, double height, SongBrowser picker, Func<int, ICommand> choose)
+    {
+        List<Cover> covers = [];
+        int first = Math.Max(0, picker.Index - 2);
+        int last = Math.Min(picker.Count - 1, picker.Index + 5);
+        for (int i = first; i <= last; i++)
+        {
+            var song = picker.Visible[i];
+            if (Artwork(theme, song) is not { } image) continue;
+            double position = i - picker.Index + .5;
+            bool focused = picker.Focus == SongBrowser.Row.Songs && i == picker.Index;
+            double light = focused ? 1 : .4 + .6 * Highlight(position);
+
+            double aspect = image.Size.Width / image.Size.Height;
+            double w = .17 * Width * Math.Min(1, aspect);
+            double h = w / aspect;
+            double scale = Camera / (Camera - Depth(position));
+            double x = Slot * (position - 1) * Width;
+            double y = height / 2;
+            var offset = new Thickness(Width / 2 + x * scale - w / 2, y + y * scale - h, 0, 0);
+
+            // Project about the center of the bottom edge. The denominator
+            // changes across a tilted cover, giving each edge its own depth.
+            double angle = -Math.Atan2(Depth(position + .5) - Depth(position - .5), Slot);
+            double slope = Math.Sin(angle) / (Width * (Camera - Depth(position)));
+            var projection = new MatrixTransform(new Matrix(
+                scale * (Math.Cos(angle) - x * slope), -scale * y * slope, slope,
+                0, scale, 0,
+                0, 0, 1));
+            covers.Add(new Cover(image, song.Caption, choose(i), offset, w, h, projection, 1 - Math.Sqrt(light)));
+        }
+        return covers.ToArray();
+    }
+
+    static double Depth(double position) => -.5 + .3 * Highlight(position);
+
+    static double Highlight(double position)
+    {
+        double t = Math.Clamp(1 - Math.Abs(position) / 3.5, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+}
