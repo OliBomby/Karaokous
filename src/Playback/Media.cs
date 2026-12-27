@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
-using FFMpegCore;
-using FFMpegCore.Exceptions;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Karaokous;
 
@@ -18,15 +18,28 @@ internal static class Media
 
     public static Info Probe(string file) => Cache.GetOrAdd((file, File.GetLastWriteTimeUtc(file).Ticks), _ =>
     {
-        try
-        {
-            string? folder = Path.GetDirectoryName(Tool("ffprobe"));
-            var media = FFProbe.Analyse(file, new FFOptions { BinaryFolder = folder ?? "" });
-            var video = media.PrimaryVideoStream;
-            return new(media.Duration.TotalSeconds, video?.Width ?? 0, video?.Height ?? 0);
-        }
-        catch (FFProbeProcessException e) { throw new InvalidDataException($"Cannot read {file}", e); }
+        // Metadata can contain repeated keys (e.g. DATE). Only ask for
+        // playback fields, skipping tags and embedded album covers entirely.
+        using var probe = Start("ffprobe", ["-v", "error", "-select_streams", "V:0",
+            "-show_entries", "format=duration:stream=width,height,duration", "-of", "json", file]);
+        var output = probe.StandardOutput.ReadToEnd();
+        probe.WaitForExit();
+        if (probe.ExitCode != 0) throw new InvalidDataException($"Cannot read {file}");
+
+        using var json = JsonDocument.Parse(output);
+        var root = json.RootElement;
+        var streams = root.GetProperty("streams");
+        double duration = ReadDuration(root.GetProperty("format"));
+        if (streams.GetArrayLength() == 0) return new(duration, 0, 0);
+
+        var video = streams[0];
+        if (duration == 0) duration = ReadDuration(video);
+        return new(duration, video.GetProperty("width").GetInt32(), video.GetProperty("height").GetInt32());
     });
+
+    static double ReadDuration(JsonElement metadata) =>
+        metadata.TryGetProperty("duration", out var value) &&
+        double.TryParse(value.GetString(), CultureInfo.InvariantCulture, out var seconds) ? seconds : 0;
 
     // Published builds carry both tools beside the player. A source build
     // can use the same binaries via KARAOKOUS_NATIVE or the developer's PATH.
@@ -76,16 +89,46 @@ internal static class Media
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToArray();
     }
 
+    static readonly Regex Alternate = new(
+        @"[ ._\-(\[]*(?:off[ _-]?vocals?|instrumental|karaoke|no[ _-]?vocals?)[)\]]?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static bool IsAlternate(string audio) => Alternate.IsMatch(Path.GetFileNameWithoutExtension(audio));
+
+    static string? OriginalRecording(string chart)
+    {
+        if (!chart.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase)) return null;
+        string original = chart[..^".off-vocal.txt".Length] + ".txt";
+        if (!File.Exists(original)) return null;
+
+        // A missing or damaged companion must not prevent this chart playing.
+        try { return Charts.Read(original).Song.Audio; }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Skipping companion chart {original}: {error.Message}");
+            return null;
+        }
+    }
+
     public static IEnumerable<string> Mixes(Song song)
     {
         yield return song.Audio;
         if (song.Instrumental != null) yield return song.Instrumental;
-        var path = Path.GetDirectoryName(song.Audio)!;
-        foreach (var file in Directory.GetFiles(path).Order())
+
+        // A generated chart may reuse an instrumental with a completely
+        // different name. Its sibling chart identifies the original exactly.
+        if (OriginalRecording(song.File) is { } original) yield return original;
+
+        string stem = Path.GetFileNameWithoutExtension(song.Audio);
+        string originalStem = Alternate.Replace(stem, "");
+        bool reverse = stem != originalStem;
+        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(song.Audio)!).Order())
         {
-            var name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
-            if (Path.GetExtension(file).ToLowerInvariant() is not (".mp3" or ".ogg" or ".flac" or ".wav" or ".m4a" or ".opus")) continue;
-            if (new[] { "off-vocal", "instrumental", "karaoke", "no-vocals", "offvocal" }.Any(name.EndsWith))
+            if (Path.GetExtension(file).ToLowerInvariant() is not
+                (".mp3" or ".ogg" or ".oga" or ".flac" or ".wav" or ".m4a" or ".opus" or ".aac" or ".mp4" or ".webm")) continue;
+
+            string name = Path.GetFileNameWithoutExtension(file);
+            if (IsAlternate(file) || (reverse && name.Equals(originalStem, StringComparison.OrdinalIgnoreCase)))
                 yield return file;
         }
     }

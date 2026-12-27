@@ -70,6 +70,7 @@ try
     Check(Wrap.Rows(line.Notes, [100, 100], 160).Count() == 2, "wrap at a word");
     Check(Wrap.Rows([new(0, .1, "X"), new(.1, 1, " Y")], [100, 100], 160).Count() == 1, "avoid a flashing short row");
 
+    CheckTempoChanges();
     CheckFormats();
     var catalog = new Catalog();
     catalog.Scan([root, root]);
@@ -338,6 +339,53 @@ void CheckGraphics()
     finally { SDL_Quit(); }
 }
 
+void CheckTempoChanges()
+{
+    var part = UltraStar.Read("""
+        #BPM:120
+        #GAP:250
+        B 12 240,0
+        B 4 60
+        : 0 2 0 Before
+        : 2 12 0  across
+        : 16 4 0  after
+        E
+        """, new()).Parts.Single();
+    var notes = part.Lines.Single().Notes;
+    Check(notes[0].Start == .25 && notes[0].End == .5, "earlier notes ignore later tempo changes");
+    Check(notes[1].Start == .5 && notes[1].End == 2.875, "held syllable spans two tempo changes");
+    Check(notes[2].Start == 3 && notes[2].End == 3.25, "tempo changes accumulate elapsed seconds once");
+
+    var duet = UltraStar.Read("""
+        #BPM:120
+        #GAP:500
+        B 0 60
+        : 4 8 9 First
+        B 8 120
+        P2
+        : 4 2 9 Second
+        E
+        """, new()).Parts;
+    Check(duet[0].Lines[0].Start == 1.5 && duet[0].Lines[0].End == 3 && duet[1].Lines[0].Start == 1,
+        "an inline change can split a note and each singer restarts at the header tempo");
+
+    var relative = UltraStar.Read("""
+        #BPM:120
+        #GAP:500
+        #RELATIVE:YES
+        : 2 2 8 First
+        - 4 6
+        B 8 60
+        * 2 2 10 Second
+        E
+        """, new()).Parts.Single().Lines;
+    Check(relative[1].Start == 2 && relative[1].End == 2.5, "relative notes use absolute BPM ticks");
+
+    var map = new TempoMap(120, .25, ["B 4 60", "B 12 240"]);
+    Check(map.Time(16) == 3 && map.Time(2) == .5 && map.Time(4) == .75,
+        "looking up a tempo after a backward seek is independent of play order");
+}
+
 void CheckFormats()
 {
     File.WriteAllText(Path.Combine(root, "readme.txt"), "not a chart");
@@ -602,6 +650,22 @@ async Task CheckWeb(Catalog library, Song song)
 async Task CheckMedia(Song song, Chart chart)
 {
     Check(Math.Abs(Media.Duration(song) - 3) < .02, "real duration");
+    var duplicate = Path.Combine(temp.FullName, "dates.flac");
+    using (var encode = Media.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=1",
+        "-metadata", "DATE=2001", "-metadata", "DATX=2002", duplicate))
+    {
+        await encode.WaitForExitAsync();
+        Check(encode.ExitCode == 0, "metadata fixture");
+    }
+    // FFmpeg merges repeated tags at write time. Give the second comment
+    // the same name after encoding so the file contains both DATE fields.
+    var bytes = File.ReadAllBytes(duplicate);
+    int tag = bytes.AsSpan().IndexOf("DATX="u8);
+    "DATE="u8.CopyTo(bytes.AsSpan(tag));
+    File.WriteAllBytes(duplicate, bytes);
+    Check(Media.Probe(duplicate).Duration == 1 && Loudness.Gain(duplicate) == 1,
+        "repeated DATE tags allow preview and loudness lookup");
+
     var level = Loudness.Measure(audio, default);
     Check(level.Peak > 0 && level.Peak * level.Factor <= 1.00001, "peak-limited gain");
     var alternate = Path.Combine(root, "off-vocal.ogg");
@@ -609,6 +673,8 @@ async Task CheckMedia(Song song, Chart chart)
     var mix = await Separator.Generate(song, false, _ => { }, default);
     var copy = Path.ChangeExtension(main, "off-vocal.txt");
     Check(mix == alternate && Charts.Read(copy).Song.Audio == mix, "reuse alternate without a model");
+    var offVocal = Charts.Read(copy).Song;
+    Check(Media.Mixes(offVocal).Contains(audio), "an off-vocal chart finds its original by chart name");
     File.WriteAllText(copy, "user-owned");
     await Separator.Generate(song, true, _ => { }, default);
     Check(File.ReadAllText(copy) == "user-owned", "preserve existing chart");
@@ -632,6 +698,14 @@ async Task CheckMedia(Song song, Chart chart)
             Check(menu.Position > 0 && menu.Error == null, "bundled menu music reaches the audio device");
         }
 
+        using (var reverse = new AudioPlayer(new(), offVocal, chart.Parts[0], 0))
+        {
+            Check(reverse.CycleMix() == "back.ogg", "switch from off-vocal to original");
+            await Task.Delay(500);
+            Check(reverse.Position > 0 && reverse.Error == null && reverse.CycleMix() == "off-vocal.ogg",
+                "return to off-vocal without restarting");
+        }
+
         using var player = new AudioPlayer(new(), song, chart.Parts[0], 0);
         await Task.Delay(500);
         player.Pause(true);
@@ -648,6 +722,11 @@ async Task CheckMedia(Song song, Chart chart)
         Check(player.Position > 1.75 && player.Error == null, "switch while playing");
     }
     finally { SDL_Quit(); }
+
+    var generated = Path.ChangeExtension(audio, "off-vocal.ogg");
+    File.Move(alternate, generated);
+    Check(Media.Mixes(song with { Audio = generated }).Contains(audio),
+        "a named instrumental finds the original even without a companion chart");
 
     // Only the disposable fixture is tagged.
     Loudness.Analyze([song], new Settings { WriteTags = true }, default);

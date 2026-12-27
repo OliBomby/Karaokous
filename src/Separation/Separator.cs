@@ -11,7 +11,7 @@ internal static class Separator
     public static async Task<string> Generate(Song song, bool roformer, Action<string> progress,
         CancellationToken token, bool requireGpu = false)
     {
-        if (Path.GetFileNameWithoutExtension(song.Audio).EndsWith("off-vocal", StringComparison.OrdinalIgnoreCase))
+        if (Media.IsAlternate(song.Audio) || song.File.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase))
         {
             progress("Already off-vocal. No inference needed.");
             return song.Audio;

@@ -22,15 +22,6 @@
         "resolved": "8.4.0",
         "contentHash": "tqVU8yc/ADO9oiTRyTnwhFN68hCwvkliMierptWOudIAvWY1mWCh5VFh+guwHJmpMwfg0J0rY+yyd5Oy7ty9Uw=="
       },
-      "FFMpegCore": {
-        "type": "Direct",
-        "requested": "[6.0.0, )",
-        "resolved": "6.0.0",
-        "contentHash": "KOryAIsgh/qE5fsEaeL3etmMp/7nxmy40w5lUGcUyg+Dp0TSWn/R+kbzcqgVvAoKeC9NR5rQZJ2Gm4s/9f6gFw==",
-        "dependencies": {
-          "Instances": "3.1.0"
-        }
-      },
       "HarfBuzzSharp.NativeAssets.Linux": {
         "type": "Direct",
         "requested": "[15.0.0.100, )",
@@ -243,11 +234,6 @@
         "type": "Transitive",
         "resolved": "8.3.1.3",
         "contentHash": "w2QfdNm9Uz/sUa0B5D+OnVQhyq3G/fBq6ibQMdWBlQqqwh0g0/5j3RFvYqZAmRZ5+RzvjVe8o8SFFnWYUSkuxA=="
-      },
-      "Instances": {
-        "type": "Transitive",
-        "resolved": "3.1.0",
-        "contentHash": "YgWADSkh/WWIbluWAqjb6YMr3YkGETlsCLnd6gELHNAJfNY6pmqMRJNjONm7cyU78BNIJxd6kJ9bpAIvno++vw=="
       },
       "MicroCom.Runtime": {
         "type": "Transitive",

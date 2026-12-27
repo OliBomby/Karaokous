@@ -24,14 +24,6 @@ internal static class UltraStar
         var voices = new SortedDictionary<int, List<Phrase>>();
         var active = new[] { 1 };
         var line = new List<Syllable>();
-        var shift = 0d;
-        var origin = 0d;
-        var seconds = gap;
-        var bpm = initial;
-
-        double Time(double tick) => bpm > 0 ? seconds + (tick - origin) * 15 / bpm
-            : throw new InvalidDataException("Missing or invalid tempo");
-
         string? Singer(int n) => tags.GetValueOrDefault($"P{n}") ?? tags.GetValueOrDefault($"DUETSINGERP{n}");
 
         void FinishLine()
@@ -46,44 +38,49 @@ internal static class UltraStar
             line.Clear();
         }
 
-        foreach (string row in rows)
+        // A singer can restart the chart at tick zero with independent changes.
+        int start = 0;
+        for (int i = 0; i <= rows.Length; i++)
         {
-            if (string.IsNullOrWhiteSpace(row) || row[0] == '#') continue;
-            if (row[0] == 'E') break;
+            if (i < rows.Length && !rows[i].StartsWith('P') && !rows[i].StartsWith('E')) continue;
+            ReadPart(rows.AsSpan(start, i - start));
+            if (i == rows.Length || rows[i].StartsWith('E')) break;
 
-            if (row[0] == 'P')
+            int n = int.Parse(rows[i][1..].Split(':')[0]);
+            // P3 can mean a third singer or a shared phrase for P1 and P2.
+            active = Singer(n) != null ? [n] :
+                Enumerable.Range(1, 31).Where(i => (n & (1 << (i - 1))) != 0).ToArray();
+            start = i + 1;
+        }
+
+        void ReadPart(ReadOnlySpan<string> part)
+        {
+            if (part.IsEmpty) return;
+            var tempo = new TempoMap(initial, gap, part);
+            double shift = 0;
+            bool first = true;
+            foreach (string row in part)
             {
-                FinishLine();
-                int n = int.Parse(row[1..].Split(':')[0]);
-                // P3 can mean a third singer or a shared phrase for P1 and P2.
-                active = Singer(n) != null ? [n] :
-                    Enumerable.Range(1, 31).Where(i => (n & (1 << (i - 1))) != 0).ToArray();
-                (origin, seconds, bpm, shift) = (0, gap, initial, 0);
-            }
-            else if (row[0] == 'B')
-            {
-                var fields = row[1..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                double tick = Number(fields[0]);
-                seconds = tick == 0 ? gap : Time(tick);
-                origin = tick;
-                bpm = Number(fields[1]);
-            }
-            else if (row[0] == '-')
-            {
-                FinishLine();
-                if (relative) shift += Number(row[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
-            }
-            else
-            {
+                if (string.IsNullOrWhiteSpace(row) || row[0] is '#' or 'B') continue;
+                if (row[0] == '-')
+                {
+                    FinishLine();
+                    if (relative) shift += Number(row[1..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).LastOrDefault());
+                    continue;
+                }
+
                 var m = Note.Match(row);
                 if (!m.Success) throw new InvalidDataException($"Invalid UltraStar row: {row}");
                 double tick = Number(m.Groups[1].Value) + shift;
                 double length = Math.Max(1, Number(m.Groups[2].Value));
-                line.Add(new(Time(tick), Time(tick + length), m.Groups[4].Value, Number(m.Groups[3].Value)));
+                line.Add(new(tempo.Time(tick), tempo.Time(tick + length), m.Groups[4].Value, Number(m.Groups[3].Value)));
+
+                if (relative && first) shift = tick;
+                first = false;
             }
+            FinishLine();
         }
 
-        FinishLine();
         var parts = voices.Select(v => new Part(Singer(v.Key) ?? $"P{v.Key}",
             v.Value.OrderBy(p => p.Start).ToArray())).ToArray();
         return new(parts, []);

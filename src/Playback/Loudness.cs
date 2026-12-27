@@ -25,7 +25,7 @@ internal static class Loudness
                 db = r128 / 256d + 5;
             if (double.IsFinite(db)) return new(Stamp(path), db, double.IsFinite(peak) ? peak : 0, true);
         }
-        catch (Exception e) when (e is TagLib.UnsupportedFormatException or TagLib.CorruptFileException) { }
+        catch (Exception e) when (e is TagLib.UnsupportedFormatException or TagLib.CorruptFileException or ArgumentException) { }
         return null;
     }
 

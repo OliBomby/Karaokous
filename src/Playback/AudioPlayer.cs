@@ -91,7 +91,8 @@ internal sealed class AudioPlayer : IDisposable
 
     void DiscoverMixes()
     {
-        foreach (var file in Media.Mixes(song).Except(mixes))
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        foreach (var file in Media.Mixes(song).Except(mixes, comparer))
         {
             try
             {
