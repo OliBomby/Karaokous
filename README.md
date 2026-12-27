@@ -130,9 +130,7 @@ The home and list screens cycle the hue of `intro_bg.svg` every 20 seconds. They
 
 ## Develop and verify
 
-- [Program.cs](src/Program.cs) starts the desktop or headless server. [App](src/App) keeps SDL input, drawing and navigation on one thread.
-- [Library](src/Library) holds immutable song data and parsers. [Playlist.cs](src/Library/Playlist.cs) owns the scheduling rules shared with [the web server](src/Web/Remote.cs).
-- [Playback](src/Playback) owns FFmpeg processes and the sample clock. [Graphics](src/Graphics) lays out and draws lyrics at that clock position. [Separation](src/Separation) is independent of the display.
+The [contributor guide](DEVELOPMENT.md) follows a song from selection to playback and maps common edits to source files and tests.
 
 ```sh
 dotnet build -c Release
@@ -150,9 +148,14 @@ The desktop test runs under a private Xvfb display and requires Python with Pill
 
 The test renderer uses SDL's software driver and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. Install Pillow for the image comparisons.
 
+There are 135 fixed rendering samples and 52 desktop menu screenshots. The menu suite sends SDL key presses on the four bundled themes, captures the first frame and checks it against the original menu pixels.
+
 ```sh
 dotnet run --project tests -c Release --no-build -- --frames artifacts/frames
 python3 tests/visual.py artifacts/frames
+
+dotnet run --project tests -c Release --no-build -- --menus artifacts/menus
+python3 tests/visual.py artifacts/menus --menus
 ```
 
 The default check uses Linux x64 reference dimensions and SHA-256 hashes of the decoded RGB pixels. When a rendering change is intentional, compare the captures before updating references. Linux graphics library or CPU changes may require investigation. Native Mac and Windows runs upload their captures for review.

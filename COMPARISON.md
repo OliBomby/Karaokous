@@ -1,6 +1,6 @@
 # Karaoke and Performous compared
 
-The C# karaoke app has about **90% fewer application lines** than the full Rust game. The self-contained Linux release carries its own media tools, graphics libraries, fallback fonts and .NET runtimes. This simplifies setup and increases the download. On the Linux test host, the menu opened sooner and the software-rendered stage used less CPU. The C# player used more resident memory.
+The C# karaoke app has about **89% fewer application lines** than the full Rust game. The self-contained Linux release carries its own media tools, graphics libraries, fallback fonts and .NET runtimes. This simplifies setup and increases the download. On the Linux test host, the menu opened sooner and the software-rendered stage used less CPU. The C# player used more resident memory.
 
 ## What the stage looks like
 
@@ -21,7 +21,9 @@ The two stage images use the same 1366 × 768 display, default theme, fonts, pro
 
 ### Visual regression results
 
-We compared **179 pairs of screenshots** on Linux x64. The table gives equal weight to each frame. Zero means identical RGB pixels. The two references answer different questions.
+The readability refactor preserved all **187 fixed Linux x64 screenshots** from the previous release, `8cefade`. The 135 renderer checks use their original reference hashes. Another 52 checks cover real menu navigation across four themes. Both sets use exact RGB comparisons at fixed clocks.
+
+The earlier comparison below used **179 pairs of screenshots** on Linux x64. The table gives equal weight to each frame. Zero means identical RGB pixels. The two references answer different questions.
 
 | Reference | What was captured | Pairs | Median | Largest |
 | --- | --- | ---: | ---: | ---: |
@@ -46,21 +48,21 @@ The [custom highlight](docs/custom.png) uses one overridden SVG and the default 
 
 | Source measure | Rust project | C# app and Rust worker |
 | --- | ---: | ---: |
-| Application source files before filtering tests | 287 | 42 |
-| Physical source lines including embedded tests | 75,872 | 5,925 |
-| Estimated application lines excluding tests | 58,309 | 5,608 |
-| Median lines per application file after filtering | 164 | 122.5 |
+| Application source files before filtering tests | 287 | 53 |
+| Physical source lines including embedded tests | 75,872 | 6,861 |
+| Estimated application lines excluding tests | 58,309 | 6,544 |
+| Median lines per application file after filtering | 164 | 103 |
 | Largest application file after filtering | 863 | 329 |
 
-This is about **90.4% fewer application lines**. The baseline counts tracked Rust in `src`, the native helpers and `build.rs`. The estimate drops files ending in `tests.rs` and blocks marked with test or conditional test attributes, using the closing brace at the same indentation. It is an approximation. The new count covers 3,891 C# lines under `src` and 2,034 Rust lines under `worker/src` before filtering. The same test filter applies to both projects. Both counts include blank lines and comments and exclude standalone tests, packaging tools, assets, the shared phone client and dependency sources. The raw reduction is 92.2% including embedded tests.
+This is about **88.8% fewer application lines**. The baseline counts tracked Rust in `src`, the native helpers and `build.rs`. The estimate drops files ending in `tests.rs` and blocks marked with test or conditional test attributes, using the closing brace at the same indentation. It is an approximation. The new count covers 4,827 C# lines under `src` and 2,034 Rust lines under `worker/src` before filtering. The same test filter applies to both projects. Both counts include blank lines and comments and exclude standalone tests, packaging tools, assets, the shared phone client and dependency sources. The raw reduction is 91.0% including embedded tests.
 
 The baseline is the complete game. There is no equivalent stripped Rust build in this comparison. Removing game modes, sharing original assets, narrowing platform integrations and using existing libraries all contribute. The result says little about the relative expressiveness of Rust and C#.
 
-The easiest changes should be to parsing, lyric timing and scheduling. A chart becomes immutable timed phrases, the stage samples one playback clock, and the phones and desktop call the same queue. FFmpeg owns codec state, DryWetMIDI owns MIDI decoding, ASP.NET Core owns HTTP, and RichTextKit shapes text with HarfBuzz. SkiaSharp and Svg.Skia replace the former Pango, Cairo, GdkPixbuf, Fontconfig and librsvg bindings. SDL2, Skia and HarfBuzz still contain native code supplied through NuGet. The main implementation risks are synchronization, fallback font handling, process cancellation, FFT layouts and model formats. The desktop partial class shares state across its files. The optional inference process keeps the original hardware-specific algorithms, at the cost of a second build toolchain and temporary PCM files. The original has broader automated coverage and more mature native packaging. Fewer lines alone do not prove reliability or lower maintenance cost.
+The easiest changes should be to parsing, lyric timing and scheduling. A chart becomes immutable timed phrases, the stage samples one playback clock, and the phones and desktop call the same queue. FFmpeg owns codec state, DryWetMIDI owns MIDI decoding, ASP.NET Core owns HTTP, and RichTextKit shapes text with HarfBuzz. SkiaSharp and Svg.Skia replace the former Pango, Cairo, GdkPixbuf, Fontconfig and librsvg bindings. SDL2, Skia and HarfBuzz still contain native code supplied through NuGet. The main implementation risks are synchronization, fallback font handling, process cancellation, FFT layouts and model formats. The desktop coordinates playback and navigation across partial files. The home menu, playlist menu, folder picker, song browser and part selection now own their local state. The refactor added 936 C# lines for named calculations, explicit branches, comments and spacing. No library dependency changed. The optional inference process keeps the original hardware-specific algorithms, at the cost of a second build toolchain and temporary PCM files. The original has broader automated coverage and more mature native packaging. Fewer lines alone do not prove reliability or lower maintenance cost.
 
 ## Performance
 
-Release builds were tested on the same Linux x64 host using Xvfb, software OpenGL, a warmed PulseAudio null sink, a cached one-chart library and normalization disabled. The original was rebuilt from the checkout with Cargo in release mode. Karaoke used .NET SDK 11.0.101 and its self-contained release build. Both used the same menu, browser and stage sequence. The C# desktop normally targets 60 frames per second.
+The following timings and memory numbers predate the readability refactor. Release builds were tested on the same Linux x64 host using Xvfb, software OpenGL, a warmed PulseAudio null sink, a cached one-chart library and normalization disabled. The original was rebuilt from the checkout with Cargo in release mode. Karaoke used .NET SDK 11.0.101 and its self-contained release build. Both used the same menu, browser and stage sequence. The C# desktop normally targets 60 frames per second.
 
 | Median of three launches per player | Rust | C# |
 | --- | ---: | ---: |
@@ -115,11 +117,12 @@ The app starts a fresh worker per export and exchanges temporary PCM files. It d
 
 ## Acceptance evidence
 
-- The release build completed with zero warnings and errors. With packaged menu art present the test executable passed 63 checks covering native rendering and worker startup, chart formats, Unicode and tempo, layout, persistence, confirmation boundaries, stale requests, real HTTP calls, decoding, pause, mix transitions, seeking, off-vocal reuse, non-overwrite, tag read-back and Vorbis duration and sample alignment.
+- The release build completed with zero warnings and errors. With packaged menu art present the test executable passed 83 checks covering native rendering and worker startup, chart formats, Unicode and tempo, layout, persistence, confirmation boundaries, stale requests, real HTTP calls, decoding, pause, mix transitions, seeking, off-vocal reuse, non-overwrite, tag read-back and Vorbis duration and sample alignment.
+- Replaying the same 1,800 scheduling operations before and after the refactor produced identical request IDs, start estimates and confirmation flags at every step.
 - Both Node search tests passed. A 390 × 844 Chromium session loaded the original client, entered a name, searched the library, requested a song, saw the named playlist entry and removed it.
 - A separate SDL test used FFmpeg-generated moving video and silence. It checked the changing tint and fixed foreground, then exercised browser selection, screenshots, pause stability, timing adjustments, vocal controls, mix changes, seeking, reloads, jukebox, rescan, remote requests, cancellation and playback of a duet, then checked the saved settings and history. These checks cover state and rendered activity. They do not measure perceived audio quality.
 - The default, dark-green, Performous+ Black and Colors themes all entered playback. A user theme with just one SVG changed the highlighted color to amber. Separate overrides for the background and logo also took precedence over packaged images.
-- Both actual ONNX models processed one second of synthetic noise with cached downloads. Each wrote a matching chart and 1.000-second, stereo 44.1 kHz Vorbis audio with ReplayGain metadata. The packaged commands selected the parallel CPU backend and took 3.45 seconds for MDX and 25.39 seconds for BS-RoFormer, including model initialization and padding. This exercises the export pipeline only. It cannot establish vocal isolation quality or extrapolate time for a song.
+- Both actual ONNX models processed one second of synthetic noise with cached downloads. Each wrote a matching chart and 1.000-second, stereo 44.1 kHz Vorbis audio with ReplayGain metadata. The original package measurements used the parallel CPU backend and took 3.45 seconds for MDX and 25.39 seconds for BS-RoFormer, including model initialization and padding. This exercises the export pipeline only. It cannot establish vocal isolation quality or extrapolate time for a song.
 - Five offline worker tests and five additional CPU reference tests passed, including full-output parallel comparisons and the tiled and wide layouts. The CUDA archive was downloaded and verified on a host without CUDA. Strict mode failed without a GPU provider, returned a nonzero exit code and left no partial mix. Automatic mode retried on CPU and completed.
 - The Windows and Mac builds were cross-published. Binary headers for the app, worker, runtime, media tools, Skia, HarfBuzz and SDL matched each target. The Mac cross-linker used Zig system stubs in the absence of an Xcode SDK. The repository includes native CI jobs, which have not run here. The archives have no publisher signature or notarization.
 
