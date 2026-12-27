@@ -1,0 +1,92 @@
+using System.Text.Json;
+
+namespace Karaoke;
+
+internal static class Storage
+{
+    public static string Home { get; set; } = Environment.GetEnvironmentVariable("KARAOKE_HOME") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Karaoke");
+
+    public static T Load<T>(string file) where T : new()
+    {
+        try
+        {
+            using var stream = File.OpenRead(Path.Combine(Home, file));
+            return JsonSerializer.Deserialize<T>(stream) ?? new();
+        }
+        catch (Exception e) when (e is IOException or JsonException)
+        {
+            if (e is JsonException) Console.Error.WriteLine($"{file}: {e.Message}");
+            return new();
+        }
+    }
+
+    public static void Save<T>(string file, T contents)
+    {
+        Directory.CreateDirectory(Home);
+        var path = Path.Combine(Home, file);
+        var temp = path + ".tmp";
+        using (var stream = File.Create(temp)) JsonSerializer.Serialize(stream, contents);
+        File.Move(temp, path, true);
+    }
+}
+
+internal sealed class Settings
+{
+    public string Theme { get; set; } = "default";
+    public string[] Folders { get; set; } = [];
+    public int Volume { get; set; } = 80;
+    public bool Preview { get; set; } = true;
+    public bool Normalize { get; set; } = true;
+    public bool MutedVocals { get; set; }
+    public bool Suppress { get; set; }
+    public bool Centered { get; set; }
+    public bool Wrap { get; set; } = true;
+    public bool Shadow { get; set; } = true;
+    public bool Progressive { get; set; } = true;
+    public bool Autoplay { get; set; }
+    public bool Fullscreen { get; set; }
+    public int Monitor { get; set; }
+    public int VideoDelayMs { get; set; }
+    public bool Video { get; set; } = true;
+    public int Bars { get; set; } = 3;
+    public string Camera { get; set; } = "";
+    public bool Roformer { get; set; }
+    public int Port { get; set; } = 8000;
+    public bool Lan { get; set; }
+    public string Url { get; set; } = "";
+    public int Timeout { get; set; } = 15;
+    public int Horizon { get; set; } = 8;
+    public Dictionary<string, int> Gaps { get; set; } = [];
+    public Dictionary<string, int> Plays { get; set; } = [];
+    public HashSet<string> Favorites { get; set; } = [];
+
+    public void Save() => Storage.Save("settings.json", this);
+}
+
+internal static class Assets
+{
+    static readonly string Root = Environment.GetEnvironmentVariable("KARAOKE_DATA") ??
+        Path.Combine(AppContext.BaseDirectory, "data");
+
+    public static IEnumerable<string> Folders(string theme)
+    {
+        foreach (var root in new[] { Storage.Home, Root })
+            if (Path.GetFileName(theme) == theme && theme is not ("." or ".."))
+                yield return Path.Combine(root, "themes", theme);
+        yield return Path.Combine(Root, "themes", "default");
+        yield return Root;
+    }
+
+    public static string[] Themes() => new[] { Storage.Home, Root }
+        .Select(p => Path.Combine(p, "themes")).Where(Directory.Exists)
+        .SelectMany(p => Directory.GetDirectories(p)).Select(p => Path.GetFileName(p))
+        .Distinct().Order().ToArray();
+
+    public static string? Find(string theme, string name) =>
+        Folders(theme).Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
+
+    public static IEnumerable<string> Files(string theme, string folder) =>
+        Folders(theme).Select(d => Path.Combine(d, folder)).Where(Directory.Exists)
+            .SelectMany(d => Directory.GetFiles(d)).Distinct();
+}
