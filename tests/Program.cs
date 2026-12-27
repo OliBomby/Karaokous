@@ -89,6 +89,19 @@ void CheckGraphics()
         canvas.Screenshot(png);
         canvas.Present();
         Check(canvas.Image(png) is { Width: Canvas.Width, Height: 768 }, "PNG render and reload");
+
+        // A counter (the hole in a letter) must reveal the background.
+        canvas.Begin();
+        SDL_SetRenderDrawColor(canvas.Renderer, 21, 64, 106, 255);
+        SDL_RenderClear(canvas.Renderer);
+        canvas.Text.Label("mainmenu_option_selected", "Perform", 205, 246, scale: 3);
+        canvas.Screenshot(png);
+        using var frame = SkiaSharp.SKBitmap.Decode(png);
+        var background = frame.GetPixel(0, 0);
+        Check(frame.GetPixel(240, 240).Red > 200, "menu letters keep their white fill");
+        Check(frame.GetPixel(256, 228) == background, "P counter is transparent");
+        Check(frame.GetPixel(337, 235) == background, "e counter is transparent");
+        Check(frame.GetPixel(542, 246) == background, "o counter is transparent");
     }
     finally { SDL_Quit(); }
 }

@@ -132,11 +132,8 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
             var glyphs = MemoryMarshal.AsBytes(run.Glyphs.AsSpan());
             using var path = font.GetTextPath(glyphs, SKTextEncoding.GlyphId, run.GlyphPositions.AsSpan());
 
-            // Simulated bold can produce overlapping paths, even from a system
-            // fallback font. Merge those before the fine outline is stroked.
-            using var merged = run.Style.FontWeight >= 700 ? path.Simplify() : null;
             float offset = font.Embolden ? run.Style.FontSize / 48 : 0;
-            builder.AddPath(merged ?? path, offset, above - run.Line.BaseLine - offset);
+            builder.AddPath(path, offset, above - run.Line.BaseLine - offset);
         }
         return builder.Detach();
     }
@@ -147,7 +144,12 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         if (cache.TryGetValue(key, out var glyph)) return glyph;
 
         var layout = Layout(text, style, lyric);
-        using var path = Outline(layout, out int height);
+        using var outlinePath = Outline(layout, out int height);
+
+        // Bold outlines can overlap. Simplify the finished path so its even-odd
+        // fill rule survives and letters like P and e retain their counters.
+        using var merged = style.Weight >= 700 ? outlinePath.Simplify() : null;
+        var path = merged ?? outlinePath;
         double width = Math.Round(layout.MeasuredWidth);
         float stroke = (float)style.Border * Quality;
         var ink = path.Bounds;
