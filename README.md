@@ -169,6 +169,19 @@ python3 tests/desktop.py src/bin/Release/net11.0/Karaokous
 
 The desktop test runs under a private Xvfb display and requires Python with Pillow, Xvfb, xauth, setxkbmap and xdotool. It creates silent media, drives the actual player and checks state on disk and over HTTP. For the phone test, install Playwright locally, run the server with an empty temporary profile and the fixture directory, then run `node tests/phone.mjs http://127.0.0.1:8000`. Set `CHROMIUM` to use an existing Chromium executable.
 
+### Library benchmark
+
+After the Release build above, use a temporary directory on a volume that supports hard links. The generator creates 100,000 folders with a chart and a link to silent audio in each. It refuses to overwrite an existing directory. Allow space for 200,000 files plus the scan cache. Use `--count 10000` for a smaller run.
+
+```sh
+work=$(mktemp -d)
+python3 tests/library_fixture.py "$work/songs"
+dotnet run -c Release --no-build --project tests -- --benchmark "$work/songs/set00" > "$work/10k.csv"
+dotnet run -c Release --no-build --project tests -- --benchmark "$work/songs" > "$work/100k.csv"
+```
+
+The checks use an isolated profile, time full and cached scans, and compare the number of matches in the browser and the local web API. The CSV records each measured run in milliseconds. Delete the temporary directory when you finish. See [large library results](COMPARISON.md#large-libraries) for the separate desktop and mobile browser measurements.
+
 ### Visual regression checks
 
 The test renderer uses SDL's software driver and a silent audio fixture. It captures the actual stage, 4:3 and widescreen layouts, a custom highlight, all four installed themes, Latin and non-Latin text, duets and four separate lyric panels. Install Pillow for the image comparisons.

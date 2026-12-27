@@ -16,6 +16,12 @@ int checks = 0;
 
 try
 {
+    if (args is ["--benchmark", var directory])
+    {
+        await LibraryBenchmark.Run(directory);
+        return;
+    }
+
     if (args is ["--menus", var menus])
     {
         MenuFrames.Capture(Path.GetFullPath(menus), root);
