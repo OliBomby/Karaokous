@@ -7,11 +7,12 @@ internal sealed class Texture : IDisposable
     public nint Handle { get; }
     public int Width { get; }
     public int Height { get; }
-    public double Aspect => (double)Width / Height;
+    public double Aspect { get; }
 
-    public Texture(nint renderer, int width, int height)
+    public Texture(nint renderer, int width, int height, double? aspect = null)
     {
         (Width, Height) = (width, height);
+        Aspect = aspect ?? (double)width / height;
         Handle = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
             (int)SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, width, height);
         if (Handle == 0) throw new IOException(SDL_GetError());

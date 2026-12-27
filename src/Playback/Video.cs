@@ -14,10 +14,12 @@ internal sealed class Video : IDisposable
     readonly Process process;
     readonly Task decoder;
     double next;
+    VideoBlur? blur;
 
     public int Width { get; }
     public int Height { get; }
     public Texture? Frame { get; private set; }
+    public Texture? Backdrop => blur?.Image;
 
     public Video(string path, double position)
     {
@@ -49,7 +51,7 @@ internal sealed class Video : IDisposable
         catch (IOException e) { Console.Error.WriteLine(e.Message); }
     }
 
-    public void Update(Canvas canvas, double time)
+    public void Update(Canvas canvas, double time, bool blurredBars)
     {
         while (next <= time && ready.Reader.TryRead(out var pixels))
         {
@@ -58,6 +60,19 @@ internal sealed class Video : IDisposable
             {
                 Frame ??= new Texture(canvas.Renderer, Width, Height);
                 Frame.Update(pixels);
+
+                // Only filter a frame that will be displayed. The decoder
+                // can reuse its pixels as soon as both uploads are done.
+                if (blurredBars && Width * canvas.Frame.Height != Height * canvas.Frame.Width)
+                {
+                    blur ??= new VideoBlur(canvas.Renderer, Frame.Aspect);
+                    blur.Update(pixels, Width, Height);
+                }
+                else if (blur != null)
+                {
+                    blur.Dispose();
+                    blur = null;
+                }
             }
             free.Writer.TryWrite(pixels);
         }
@@ -71,5 +86,6 @@ internal sealed class Video : IDisposable
         process.Dispose();
         cancel.Dispose();
         Frame?.Dispose();
+        blur?.Dispose();
     }
 }

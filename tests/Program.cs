@@ -274,6 +274,51 @@ void CheckBrowser(Catalog catalog, Song song)
     Check(browser.Count == catalog.Songs.Length && !browser.ClearSearchOrFilter(), "third Escape leaves the browser");
 }
 
+void CheckVideoBlur(Canvas canvas)
+{
+    // Independent horizontal and vertical steps reveal both filter passes.
+    byte[] frame = new byte[128 * 72 * 4];
+    for (int i = 0; i < 128 * 72; i++)
+    {
+        frame[4 * i] = (byte)(i % 128 < 64 ? 255 : 0);
+        frame[4 * i + 2] = (byte)(i / 128 < 36 ? 255 : 0);
+    }
+
+    byte[] thumbnail = new byte[32 * 18 * 4];
+    VideoBlur.Thumbnail(frame, 128, 72, thumbnail);
+    int center = (9 * 32 + 16) * 4;
+    Check(thumbnail[..4] is [137, 0, 137, 255] && thumbnail[^4..] is [0, 0, 0, 255],
+        "video bars clamp the edges and retain a quarter of the light");
+    Check(thumbnail[center..(center + 4)] is [39, 0, 39, 255], "both blur axes preserve separate color channels");
+
+    VideoBlur.Thumbnail([3, 91, 187, 255], 1, 1, thumbnail);
+    Check(thumbnail.Chunk(4).All(pixel => pixel is [1, 45, 99, 255]), "tiny video frames replace the entire blur");
+
+    // A red horizontal ramp and blue vertical ramp let us read the crop
+    // from the top left pixel. Stretching would leave both near zero.
+    for (int i = 0; i < 128 * 72; i++)
+    {
+        frame[4 * i] = (byte)(i / 128 * 255 / 71);
+        frame[4 * i + 2] = (byte)(i % 128 * 255 / 127);
+    }
+
+    SkiaSharp.SKColor Corner(double aspect)
+    {
+        using var blur = new VideoBlur(canvas.Renderer, aspect);
+        blur.Update(frame, 128, 72);
+        using var buffer = new SkiaSharp.SKBitmap(320, 180);
+        canvas.Resize(320, 180);
+        canvas.Begin();
+        canvas.Background(blur.Image);
+        canvas.Frame.CopyTo(buffer.GetPixels(), buffer.RowBytes);
+        canvas.End();
+        return buffer.GetPixel(0, 0);
+    }
+
+    Check(Corner(1) is { Red: < 8, Blue: > 20 }, "pillarbox blur crops vertically");
+    Check(Corner(3.2) is { Red: > 20, Blue: < 8 }, "letterbox blur crops horizontally");
+}
+
 // This uses the windowless renderer, even on a desktop with no display.
 void CheckGraphics()
 {
@@ -386,6 +431,7 @@ void CheckGraphics()
         Check(rotated.GetPixel(0, 0).Blue > 250 && rotated.GetPixel(0, 0).Red < 5, "RGB rotation direction");
         Check(rotated.GetPixel(1, 0) == SkiaSharp.SKColors.Gray, "tint preserves gray");
         Check(rotated.GetPixel(0, 0) == repeated.GetPixel(0, 0), "20-second tint loop");
+        CheckVideoBlur(canvas);
     }
     finally { SDL_Quit(); }
 }

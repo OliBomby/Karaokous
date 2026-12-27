@@ -14,7 +14,6 @@ internal sealed class StageView : IDisposable
     readonly SKImage? progress;
     readonly double contrast;
     Video? video;
-    nint blur;
 
     public StageView(Canvas canvas, Settings settings, Song song, bool preview = false)
     {
@@ -57,8 +56,9 @@ internal sealed class StageView : IDisposable
         canvas.Background(still);
         if (video != null)
         {
-            video.Update(canvas, time + song.VideoGap);
-            if (video.Frame != null) DrawVideo(video.Frame);
+            var mode = (VideoBars)settings.Bars;
+            video.Update(canvas, time + song.VideoGap, mode == VideoBars.Blurred);
+            if (video.Frame != null) DrawVideo(video.Frame, video.Backdrop, mode);
         }
 
         if (!preview) DrawBorders(still?.Aspect ?? Canvas.Width / canvas.Height);
@@ -124,35 +124,19 @@ internal sealed class StageView : IDisposable
         canvas.Frame.AddOverlay(fill, bounds, alpha, blend, (float)(endCap * pixels));
     }
 
-    void DrawVideo(Texture frame)
+    void DrawVideo(Texture frame, Texture? backdrop, VideoBars mode)
     {
-        var mode = (VideoBars)settings.Bars;
         if (mode == VideoBars.Black) canvas.Box(0, 0, Canvas.Width, canvas.Height, 255);
+        else if (mode == VideoBars.Blurred && backdrop != null) canvas.Background(backdrop);
+        else if (mode is VideoBars.Darkened or VideoBars.Blurred)
+            canvas.Box(0, 0, Canvas.Width, canvas.Height, 135);
 
-        bool hasBars = Math.Abs(frame.Aspect * canvas.Height - Canvas.Width) > 1;
-        if (mode == VideoBars.Blurred && hasBars)
-        {
-            // Downsample and stretch behind the fitted video to soften the bars.
-            if (blur == 0)
-                blur = SDL_CreateTexture(canvas.Renderer, SDL_PIXELFORMAT_ARGB8888,
-                    (int)SDL_TextureAccess.SDL_TEXTUREACCESS_TARGET, 48, 32);
-            var previous = SDL_GetRenderTarget(canvas.Renderer);
-            if (blur != 0 && SDL_SetRenderTarget(canvas.Renderer, blur) == 0)
-            {
-                SDL_RenderCopy(canvas.Renderer, frame.Handle, 0, 0);
-                SDL_SetRenderTarget(canvas.Renderer, previous);
-                SDL_RenderCopy(canvas.Renderer, blur, 0, 0);
-            }
-        }
-
-        if (mode >= VideoBars.Darkened) canvas.Box(0, 0, Canvas.Width, canvas.Height, 135);
         canvas.Background(frame, crop: false);
     }
 
     public void Dispose()
     {
         progress?.Dispose();
-        if (blur != 0) SDL_DestroyTexture(blur);
         video?.Dispose();
     }
 }
