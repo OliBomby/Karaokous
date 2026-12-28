@@ -163,7 +163,7 @@ internal static class Frames
 
         // Preserve the original sprite sampling fixture. The real browser
         // is exercised separately through its Avalonia window in MenuFrames.
-        using (var strip = MenuArt.Load(Assets.Find(settings.Theme, "instruments.svg")!, canvas.Text.Fonts))
+        using (var strip = SvgArt.Render(Assets.Find(settings.Theme, "instruments.svg")!, canvas.Text.Fonts))
         {
             using var first = new SkiaSharp.SKBitmap();
 

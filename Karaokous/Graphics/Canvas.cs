@@ -222,10 +222,10 @@ internal sealed class Canvas : IDisposable
         return image;
     }
 
-    /// <summary>Renders a vector theme asset using the current font set or the packaged cache.</summary>
+    /// <summary>Renders a vector theme asset using the current font set.</summary>
     StageImage? Svg(string path)
     {
-        using var bitmap = MenuArt.Load(path, Text.Fonts);
+        using var bitmap = SvgArt.Render(path, Text.Fonts);
 
         if (bitmap == null)
             return null;

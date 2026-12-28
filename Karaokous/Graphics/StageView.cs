@@ -28,7 +28,7 @@ internal sealed class StageView : IDisposable
 
         if (!preview && Assets.Find(settings.Theme, "sing_progressfg.svg") is string file)
         {
-            using var bitmap = MenuArt.Load(file, canvas.Text.Fonts);
+            using var bitmap = SvgArt.Render(file, canvas.Text.Fonts);
 
             if (bitmap != null)
                 progress = SKImage.FromBitmap(bitmap);

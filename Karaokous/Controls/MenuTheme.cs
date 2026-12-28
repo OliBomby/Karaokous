@@ -60,7 +60,7 @@ internal sealed class MenuTheme(string name) : IDisposable
             return null;
 
         return path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)
-            ? MenuArt.Load(path, type.Fonts) : CoverArt.Load(path);
+            ? SvgArt.Render(path, type.Fonts) : CoverArt.Load(path);
     }
 
     /// <summary>Returns a cached Avalonia bitmap for a theme asset or local picture.</summary>

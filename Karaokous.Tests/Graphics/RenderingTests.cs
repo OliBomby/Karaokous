@@ -83,23 +83,19 @@ public sealed class RenderingTests
     }
 
     [Fact]
-    public void ResolvesEveryMenuAssetAndChecksAnyInstalledCache()
+    public void RendersTheBundledMenuSvgs()
     {
         using var profile = new TestProfile();
         using var canvas = new Canvas(new());
 
-        string menu = Path.Combine(AppContext.BaseDirectory, "menu");
+        string[] names = [
+            "intro_bg.svg", "intro_sing.svg", "intro_configure.svg", "intro_quit.svg",
+            "mainmenu_back_highlight.svg", "mainmenu_comment_bg.svg", "mainmenu_scomment_bg.svg", "logo.svg",
+            "audiodevices_bg.svg", "audiodevices_dev_bg.svg", "device_selector.svg", "icon_pdev.svg"
+        ];
 
-        foreach (string name in MenuArt.Names)
-        {
-            if (Directory.Exists(menu))
-            {
-                string source = Assets.Find("default", name)!;
-                Assert.True(File.Exists(MenuArt.CachedPath(menu, source)), name);
-            }
-
+        foreach (string name in names)
             Assert.NotNull(canvas.Image(name));
-        }
     }
 
     [Fact]
@@ -236,7 +232,7 @@ public sealed class RenderingTests
     }
 
     [Fact]
-    public void CustomArtOverridesTheMenuCache()
+    public void CustomSvgOverridesBundledArtwork()
     {
         using var profile = new TestProfile();
         using var canvas = new Canvas(new());

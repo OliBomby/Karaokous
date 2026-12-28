@@ -11,9 +11,6 @@ internal sealed class ThemeFonts(string theme) : FontMapper, ICharacterMatcher, 
     readonly SKTypeface[] faces = Load(Assets.Files(theme, "fonts"));
     readonly SKTypeface[] fallback = Load(Assets.Files(theme, "fallback"));
 
-    /// <summary>Whether theme-specific fonts require rerendering packaged artwork.</summary>
-    internal bool HasCustomFonts { get; } = Directory.Exists(Path.Combine(Storage.Home, "themes", theme, "fonts"));
-
     int requestedWeight;
 
     static SKTypeface[] Load(IEnumerable<string> paths) =>

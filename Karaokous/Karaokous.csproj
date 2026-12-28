@@ -26,7 +26,6 @@
     <AvaloniaResource Include="Desktop/Karaokous.ico" />
     <Content Include="../data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Karaokous.Tests" />
-    <InternalsVisibleTo Include="MenuArt" />
     <InternalsVisibleTo Include="LibraryBenchmarks" />
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
   </ItemGroup>

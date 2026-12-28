@@ -26,8 +26,6 @@ dotnet run -c Release --project Karaokous -- --browser "$HOME\Songs"
 
 Omit `--browser` to see the home screen. The player looks for FFmpeg and ffprobe beside the executable first. If you already have both programs on your PATH, you can skip the media download and leave `KARAOKOUS_NATIVE` unset.
 
-The release archives use ReadyToRun and include pre-rendered menu artwork. A normal source build reads SVGs directly. To try the faster menu path in a local release build, run `dotnet run -c Release --project build/MenuArt -- data Karaokous/bin/Release/net11.0/menu` once. The desktop can still run with an empty or missing `menu` directory.
-
 ### Try a silent chart
 
 With Bash and FFmpeg on your PATH, create an 18-second chart in a new directory. The temporary profile keeps the demo separate from your library.
@@ -39,7 +37,7 @@ KARAOKOUS_HOME=$(mktemp -d) dotnet run -c Release --project Karaokous -- --play 
 
 ## Where to make a change
 
-Open [Karaokous.slnx](Karaokous.slnx) for the application and its xUnit tests. The standalone [artwork generator](build/MenuArt) and [library benchmark](benchmarks/Library) each have their own entry point. The [integration scripts](integration) exercise an installed player, the phone client or the native inference worker.
+Open [Karaokous.slnx](Karaokous.slnx) for the application and its xUnit tests. The [library benchmark](benchmarks/Library) has its own entry point. The [integration scripts](integration) exercise an installed player, the phone client or the native inference worker.
 
 Start in [Karaokous/Screens](Karaokous/Screens). Each folder contains one screen and its helpers. For example, open [Browser](Karaokous/Screens/Browser) to work on song selection.
 
@@ -148,7 +146,6 @@ Run `dotnet test -c Release` from the repository root after setting up the media
 ```sh
 dotnet build -c Release
 cargo test --locked --release --manifest-path worker/Cargo.toml
-dotnet run --project build/MenuArt -c Release -- data Karaokous.Tests/bin/Release/net11.0/menu
 dotnet test -c Release --no-build
 node --test integration/search.test.js
 dotnet format whitespace Karaokous.slnx --verify-no-changes
@@ -280,20 +277,12 @@ The default profile is the platform application data directory under `Karaokous`
 
 Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts, backgrounds or `www` files you want to change. Missing files fall back to the installed theme and then the default assets. For example, copy `data/themes/default/sing_lyricshighlight.svg`, change the text fill and run with `--theme MyTheme`. Text uses the first styled SVG text element. Preserve its inline font, fill, stroke and opacity attributes. Custom artwork should specify intrinsic dimensions. `KARAOKOUS_DATA` selects another installed data directory.
 
-The home and configuration menus cycle the hue of `intro_bg.svg` every 20 seconds. They draw the logo, singer and text separately so their colors stay fixed. The category menu uses `intro_configure.svg`. Paths and Audio Devices share `audiodevices_bg.svg`. A profile SVG takes precedence over packaged artwork. Editing an installed menu SVG changes its content hash, so the player renders the edited SVG on the next launch. A profile font directory also disables the menu cache for that theme.
-
-### Regenerating the logos
-
-The finished logos are checked in. Normal builds need no extra fonts. To regenerate the outlined logos and the two phone header images, supply local copies of Georgia Bold Italic and Arciform Regular.
-
-```sh
-dotnet run --project build/MenuArt -c Release -- --wordmarks data /path/to/Georgiaz.TTF /path/to/Arciform.otf
-```
+The home and configuration menus cycle the hue of `intro_bg.svg` every 20 seconds. They draw the logo, singer and text separately so their colors stay fixed. The category menu uses `intro_configure.svg`. Paths and Audio Devices share `audiodevices_bg.svg`. A profile SVG takes precedence over packaged artwork. The player renders SVGs with the active theme fonts and reuses the images in memory. Restart the player to pick up edits.
 
 The dark-green logo uses editable SVG text and the bundled NewRocker face. To use your own logo, add a `logo.svg` to your profile’s theme folder. The bundled designs use a 360 × 85 canvas.
 
 ## Create a release
 
-Run `python3 build/package.py linux-x64` for a native Linux build. The same script accepts `win-x64`, `osx-arm64` and `osx-x64`. It publishes self-contained ReadyToRun binaries, renders the bundled menu art on the build host, verifies the two pinned media binaries and creates the archive in `artifacts/`. For a cross-build supply `--worker PATH` to the release worker compiled for that target. To package offline with restored dependencies, set `KARAOKOUS_TOOL_CACHE` to a directory containing the original release assets, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`. Cached files are verified too.
+Run `python3 build/package.py linux-x64` for a native Linux build. The same script accepts `win-x64`, `osx-arm64` and `osx-x64`. It publishes self-contained ReadyToRun binaries, verifies the two pinned media binaries and creates the archive in `artifacts/`. For a cross-build supply `--worker PATH` to the release worker compiled for that target. To package offline with restored dependencies, set `KARAOKOUS_TOOL_CACHE` to a directory containing the original release assets, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`. Cached files are verified too.
 
 The archives include the .NET 11 runtime, ASP.NET Core, Avalonia, SDL2, Skia, HarfBuzz, theme fonts, FFmpeg, ffprobe, the phone client and the Rust inference worker. Linux x64 needs a glibc desktop. The Windows and macOS builds were cross-published and inspected on Linux. Verify playback on native machines before release. The packages are unsigned and the macOS packages are not notarized.

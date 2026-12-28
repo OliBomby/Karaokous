@@ -59,11 +59,6 @@ def package(rid, output, worker):
 
         check_libraries(app)
 
-        # The artwork generator runs locally, including for cross-published archives.
-        subprocess.run(["dotnet", "run", "--project", "build/MenuArt", "-c", "Release",
-                        "-p:UseCurrentRuntimeIdentifier=true", *worker_path,
-                        f"-p:NuGetLockFilePath={work}/art.lock.json",
-                        "--", app / "data", app / "menu"], cwd=ROOT, check=True)
         media_tools(rid, app)
         # Native graphics packages also ship large Windows debugger symbols.
         for symbols in app.glob("*.pdb"):
