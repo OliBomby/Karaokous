@@ -23,15 +23,15 @@ Choose a download for your computer on the [Releases page](https://github.com/Ol
 
 | Computer | Installer | How to install |
 | --- | --- | --- |
-| Windows x64 | `Karaokous-1.0.1-win-x64.exe` | Run Setup, then open Karaokous from the Start menu. |
-| Mac with Apple silicon | `Karaokous-1.0.1-osx-arm64.dmg` | Drag Karaokous to Applications and eject the disk image. |
-| Intel Mac | `Karaokous-1.0.1-osx-x64.dmg` | Drag Karaokous to Applications and eject the disk image. |
-| Ubuntu 24.04 or Debian 13, x64 | `Karaokous-1.0.1-linux-x64.deb` | Open with your package manager or run `sudo apt install ./Karaokous-1.0.1-linux-x64.deb`. |
-| Fedora x64 | `Karaokous-1.0.1-linux-x64.rpm` | Open with your package manager or run `sudo dnf install ./Karaokous-1.0.1-linux-x64.rpm`. |
+| Windows x64 | `Karaokous-1.0.2-win-x64.exe` | Run Setup, then open Karaokous from the Start menu. |
+| Mac with Apple silicon | `Karaokous-1.0.2-osx-arm64.dmg` | Drag Karaokous to Applications and eject the disk image. |
+| Intel Mac | `Karaokous-1.0.2-osx-x64.dmg` | Drag Karaokous to Applications and eject the disk image. |
+| Ubuntu 24.04 or Debian 13, x64 | `Karaokous-1.0.2-linux-x64.deb` | Open with your package manager or run `sudo apt install ./Karaokous-1.0.2-linux-x64.deb`. |
+| Fedora x64 | `Karaokous-1.0.2-linux-x64.rpm` | Open with your package manager or run `sudo dnf install ./Karaokous-1.0.2-linux-x64.rpm`. |
 
 Windows and Mac builds are unsigned, so you may see a warning when opening the installer or app. On Linux, launch the installed player from your applications menu or run `karaokous`.
 
-**Prefer a portable copy?** On Linux x64, make `Karaokous-1.0.1-linux-x64.AppImage` executable and run it. You can also extract the entire Windows `.zip` or Mac or Linux `.tar.gz` for your architecture. Open `Karaokous.exe` on Windows, `Karaokous.command` on Mac or `./Karaokous` on Linux inside the extracted folder. Keep Karaokous and Performous in separate folders.
+**Prefer a portable copy?** On Linux x64, make `Karaokous-1.0.2-linux-x64.AppImage` executable and run it. You can also extract the entire Windows `.zip` or Mac or Linux `.tar.gz` for your architecture. Open `Karaokous.exe` on Windows, `Karaokous.command` on Mac or `./Karaokous` on Linux inside the extracted folder. Keep Karaokous and Performous in separate folders.
 
 1. **Add songs.** Drag a song folder onto the window. Or open **Configure → Paths**, navigate into the folder, choose **Add this folder**, and press **Esc** to save and scan.
 2. **Find a song.** Choose **Perform**. Type to search, then use **← / →** to select a song.

@@ -48,8 +48,27 @@ if [[ "$TAG" == *-rc* ]]; then
   prerelease=true
 fi
 
+# Include direct commits as well as pull requests. Compare candidates and the
+# final release to the previous stable tag so the final notes cover all RCs.
+previous=$(git describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' \
+  --exclude '*-*' --exclude "$TAG" "$REVISION" 2>/dev/null || true)
+range=$REVISION
+if [[ -n "$previous" ]]; then
+  range="$previous..$REVISION"
+fi
+
+# Bound the initial release body even for repositories with a long history.
+commits=$(git log -100 --format='- %h %<(240,trunc)%s' "$range" -- | sed 's/ *$//')
+notes="## What's changed
+
+${commits:-No new commits since the previous release.}"
+if [[ -n "$previous" ]]; then
+  notes+="
+
+[Full changelog](https://github.com/$GH_REPO/compare/$previous...$TAG)"
+fi
+
 # Keep the release private until GitHub confirms the exact asset set and hashes.
-notes=$(cat "../.github/releases/$TAG.md")
 id=$(gh api "$repo/releases" -f tag_name="$TAG" -f target_commitish="$REVISION" \
   -f name="Karaokous $TAG" -f body="$notes" -F draft=true -F prerelease="$prerelease" --jq .id)
 gh release upload "$TAG" "${packages[@]}" SHA256SUMS

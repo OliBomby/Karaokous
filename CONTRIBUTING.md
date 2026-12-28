@@ -130,7 +130,7 @@ A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The rendere
 
 **Timing.** Playlist and part-selection timeouts use one-shot dispatcher timers. Input cancels or restarts them. [AudioPlayer.Position](Karaokous/Playback/Audio/AudioPlayer.cs) measures playback from bytes sent to SDL minus bytes still buffered. The stage subtracts the video delay from audio time, then subtracts the song gap for lyrics. The clock uses seconds. The two settings use milliseconds.
 
-**Two threads can touch the playlist.** Phone requests and desktop controls go through the same locked operations. A row number can become stale while a guest is looking at it. Pass the entry ID when moving or removing a request. Scheduling predicts future turns on a copy of the balances. Only elapsed singing time affects the permanent balance for this session.
+**Two threads can touch the playlist.** Phone requests and desktop controls go through the same locked operations. A row number can become stale while a guest is looking at it. Pass the entry ID when moving or removing a request. Wait estimates and predicted guest balances use the full audio duration, even if a chart specifies an earlier cutoff. Only elapsed singing time affects the permanent balance for this session.
 
 **Keep UI state out of render callbacks.** Read controls and view models on the UI thread. Capture the selected player and visible captions when creating a scene. The compositor reads the audio clock as it paints. Call `Canvas.StopDrawing()` before replacing a decoder or releasing stage resources. It waits for the current paint to finish and makes a late callback harmless. [Video](Karaokous/Playback/Video/VideoPlayer.cs) returns each pinned frame to its decoder pool only after Skia releases the buffer.
 
@@ -186,7 +186,7 @@ By default the desktop listens on [port 8000](http://127.0.0.1:8000) on this com
 ./Karaokous --server-only --port 8000 "$HOME/Songs"
 ```
 
-The event URL changes the QR code and displayed address only. The operator provides any reverse proxy. Use `--port 0` to disable the desktop server. Server-only mode runs a separate headless queue and uses an ephemeral port for zero. Use different profiles for simultaneous instances.
+The event URL changes the QR code and displayed address only. The operator provides any reverse proxy. Use `--port 0` to disable the desktop server. Server-only mode runs a separate headless queue. With `--server-only --port 0`, the operating system chooses a port and the app prints the assigned address unless you supply an event URL. Use different profiles for simultaneous instances.
 
 ### Off-vocal mixes
 
@@ -243,8 +243,9 @@ The [packaging scripts](packaging) use the self-contained output in `artifacts/K
 - macOS uses Swift and the system icon and disk image tools, mounts the DMG and launches a copy of the app.
 - Linux extracts the DEB and RPM, runs their launchers and tests the AppImage without FUSE. One DEB serves both Ubuntu 24.04 and Debian 13. The AppImage runtime download is pinned by version and SHA-256.
 
-1. Update `VersionPrefix` in [Karaokous.csproj](Karaokous/Karaokous.csproj) and the [download table](README.md#start-singing). Write the GitHub release body in `.github/releases/<tag>.md` using [1.0.0](.github/releases/1.0.0.md) as an example.
+1. Update `VersionPrefix` in [Karaokous.csproj](Karaokous/Karaokous.csproj) and the [download table](README.md#start-singing).
 2. Commit and push the changes to `main`. Tag that commit with the version number, such as `1.0.0` or `1.0.0-rc1`, and push the tag. A tag push publishes automatically. Release candidates are marked as prereleases.
 3. Check the [workflow run](https://github.com/OliBomby/Karaokous/actions/workflows/desktop.yml). Each platform builds, tests and launches the player with `--help`. The publisher checks all ten packages, uploads them and `SHA256SUMS` to a draft, then verifies GitHub’s file hashes and the tag before publishing.
+4. Edit the generated notes on GitHub as needed. The workflow lists up to 100 recent commit subjects since the previous stable tag and links to the full comparison. Release candidates use the same stable base. For the first release it uses the tag's commit history.
 
 To retry an existing tag, run Desktop manually with **tag** set. Manual runs leave the release as a draft by default. The publisher stops if a release or draft already exists. If an upload failed, inspect the draft and remove it only if incomplete before retrying.
