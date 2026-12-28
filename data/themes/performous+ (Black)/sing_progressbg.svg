@@ -85,7 +85,7 @@
   </defs>
   <path
      style="display:inline;overflow:visible;visibility:visible;opacity:0.7;fill:#d2d2d2;fill-opacity:0.82352941;fill-rule:nonzero;stroke:none;stroke-width:1.19366431;stroke-opacity:1;marker:none;enable-background:accumulate"
-     d="m 484,17 v 5 H 4 v -5 z"
+     d="m 484,17 v 5 H 0 v -5 z"
      id="rect2380-1"
      sodipodi:nodetypes="ccccc"
      inkscape:connector-curvature="0" />

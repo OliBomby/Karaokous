@@ -150,11 +150,10 @@ internal sealed class StageView : IDisposable
         canvas.Text.Label("sing_timetxt", label, width, height / 2, 790);
     }
 
-    /// <summary>Maps the elapsed fraction to a subpixel clip on the progress fill.</summary>
+    /// <summary>Slides the fill across the track at subpixel precision.</summary>
     void DrawProgress(SKImage fill, double width, double height, double fraction)
     {
-        // Slide the foreground across the track, leaving its rounded
-        // left cap exposed. Keep the offset fractional in physical pixels.
+        // Let the viewport clip the sliding fill at the left edge.
         const double endCap = .01;
         double pixels = width * canvas.Scale;
         double x = pixels * (endCap + (1 - 2 * endCap) * fraction - 1);
@@ -165,7 +164,7 @@ internal sealed class StageView : IDisposable
         double alpha = brighten ? .19 * (contrast - 1) : 1;
         var blend = brighten ? SKBlendMode.Plus : SKBlendMode.SrcOver;
 
-        canvas.DrawProgress(fill, bounds, alpha, blend, (float)(endCap * pixels));
+        canvas.Draw(fill, bounds, alpha, blend);
     }
 
     /// <summary>Applies the selected fill behind a letterboxed or pillarboxed video.</summary>

@@ -164,23 +164,6 @@ internal sealed class Canvas : IDisposable
     }
 
     /// <summary>
-    /// Clips the fill at a fractional pixel so slow progress is visible between whole-pixel
-    /// boundaries.
-    /// </summary>
-    /// <param name="image">Progress fill from the active theme.</param>
-    /// <param name="bounds">Target rectangle in physical pixels.</param>
-    /// <param name="alpha">Fill opacity from zero to one.</param>
-    /// <param name="blend">Blend mode selected for the theme's contrast.</param>
-    /// <param name="clipLeft">Left edge of the visible fill in device pixels.</param>
-    public void DrawProgress(SKImage image, SKRect bounds, double alpha, SKBlendMode blend, float clipLeft)
-    {
-        target.Save();
-        target.ClipRect(new SKRect(clipLeft, 0, PixelWidth, PixelHeight));
-        Draw(image, bounds, alpha, blend);
-        target.Restore();
-    }
-
-    /// <summary>
     /// Centers a backdrop, either cropping it to fill the window or fitting it inside the
     /// viewport.
     /// </summary>
