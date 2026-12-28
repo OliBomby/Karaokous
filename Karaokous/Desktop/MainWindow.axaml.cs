@@ -80,7 +80,7 @@ internal sealed partial class MainWindow : Window
         if (!IsVisible || size.Width <= 0 || size.Height <= 0)
             return;
 
-        menus.Resize(Canvas.Width * (double)size.Height / size.Width);
+        menus.Resize(Canvas.Width * (double)size.Height / size.Width, size.Width);
     }
 
     // Let pending bindings reach the visual tree before capturing it.

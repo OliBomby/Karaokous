@@ -68,6 +68,10 @@ internal sealed class AudioPlayer : IDisposable
         mixer = new AudioMixer(settings, part, mode);
         tracks = new AudioTracks(song, mode);
         device = new AudioDevice(settings.Output);
+
+        // A browser selection may change while the video is opening. Wait
+        // for the dispatcher to accept this preview before playing any audio.
+        Paused = mode == AudioMode.Preview;
         Seek(start);
     }
 

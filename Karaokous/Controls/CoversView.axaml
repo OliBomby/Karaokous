@@ -12,14 +12,17 @@
                         HorizontalAlignment="Left" RenderTransformOrigin="50%,50%" RenderTransform="{Binding Projection}">
                 <Button Height="{Binding ImageHeight}" Command="{Binding Command}" AutomationProperties.Name="{Binding Name}">
                     <Panel>
-                        <Image Source="{Binding Image}" Stretch="Fill" />
+                        <Image RenderOptions.BitmapInterpolationMode="HighQuality" Source="{Binding Image}" Stretch="Fill" />
+                        <Image RenderOptions.BitmapInterpolationMode="HighQuality" Source="{Binding Image}" Stretch="Fill" Opacity="{Binding Pulse}"
+                               RenderOptions.BitmapBlendingMode="Plus" />
                         <Border Background="Black" Opacity="{Binding Shade}" />
-                        <Border Background="White" Opacity="{Binding Pulse}" />
                     </Panel>
                 </Button>
                 <Panel Height="{Binding ImageHeight}" IsVisible="{Binding Reflect}" Opacity="0.4"
                        IsHitTestVisible="False" RenderTransform="scale(1,-1)">
-                    <Image Source="{Binding Image}" Stretch="Fill" />
+                    <Image RenderOptions.BitmapInterpolationMode="HighQuality" Source="{Binding Image}" Stretch="Fill" />
+                    <Image RenderOptions.BitmapInterpolationMode="HighQuality" Source="{Binding Image}" Stretch="Fill" Opacity="{Binding Pulse}"
+                           RenderOptions.BitmapBlendingMode="Plus" />
                     <Border Background="Black" Opacity="{Binding ReflectionShade}" />
                 </Panel>
             </StackPanel>

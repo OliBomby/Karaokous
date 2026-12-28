@@ -9,19 +9,22 @@ namespace Karaokous;
 internal static class BrowserArtwork
 {
     /// <summary>Resolves the background for the selected song and current theme.</summary>
-    public static ImageBrush? Background(MenuTheme theme, Song? song)
+    public static ImageBrush? Background(MenuTheme theme, Song? song, double height, ImageBrush? current = null)
     {
-        if (theme.Picture(song?.Background) is not { } image)
+        if (theme.Songs.Get(song?.Background ?? song?.Cover) is not { } picture)
             return null;
 
-        bool tile = image.PixelSize.Width <= 512 || image.Size.Width <= image.Size.Height * 1.1;
-        var brush = new ImageBrush(image)
+        // A refresh for a neighboring cover should not reset the pan.
+        if (current?.Source == picture.Background)
+            return current;
+
+        var brush = new ImageBrush(picture.Background)
         {
-            Stretch = tile ? Stretch.Fill : Stretch.UniformToFill,
-            TileMode = tile ? TileMode.Tile : TileMode.None
+            Stretch = picture.Tile ? Stretch.Fill : Stretch.UniformToFill,
+            TileMode = picture.Tile ? TileMode.Tile : TileMode.None
         };
 
-        BrowserAnimation.MoveBackground(brush, 0);
+        BrowserAnimation.MoveBackground(brush, 0, height);
 
         return brush;
     }
@@ -47,10 +50,9 @@ internal static class BrowserArtwork
         {
             var song = picker.Visible[i];
 
-            if (Cover.Artwork(theme, song) is not { } image)
+            if (Cover.Artwork(theme, song) is not (var image, var aspect))
                 continue;
 
-            double aspect = image.Size.Width / image.Size.Height;
             double w = .17 * Canvas.Width * Math.Min(1, aspect);
             var cover = new Cover(image, song.Caption, choose(i), w, w / aspect, i, reflect: true);
 

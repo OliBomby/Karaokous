@@ -16,7 +16,7 @@ namespace Karaokous.Tests;
 /// </summary>
 internal static class MenuFrames
 {
-    public static void Capture(string folder, string library)
+    public static async Task Capture(string folder, string library)
     {
         Directory.CreateDirectory(folder);
         CreateLibrary(library);
@@ -33,7 +33,7 @@ internal static class MenuFrames
         try
         {
             foreach (string theme in Assets.Themes())
-                CaptureTheme(folder, library, theme);
+                await CaptureTheme(folder, library, theme);
         }
         finally
         {
@@ -150,11 +150,11 @@ internal static class MenuFrames
             throw new InvalidOperationException("Clearing search failed to restore the song");
     }
 
-    static void CaptureTheme(string folder, string library, string theme)
+    static async Task CaptureTheme(string folder, string library, string theme)
     {
         string prefix = theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();
 
-        void Capture(string name, params Key[] keys)
+        async Task Capture(string name, params Key[] keys)
         {
             var settings = new Settings
             {
@@ -189,6 +189,9 @@ internal static class MenuFrames
 
                 Dispatcher.UIThread.RunJobs();
 
+                await host.Services.GetRequiredService<MenuPresenter>().ArtworkReady;
+                Dispatcher.UIThread.RunJobs();
+
                 using var captured = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, window.RenderScaling));
 
                 window.Capture(captured);
@@ -216,28 +219,28 @@ internal static class MenuFrames
             }
         }
 
-        Capture("home");
-        Capture("playlist", Key.Down);
-        Capture("config", Key.Down, Key.Down);
-        Capture("quit", Key.Up);
-        Capture("wrap", Key.Up, Key.Down);
+        await Capture("home");
+        await Capture("playlist", Key.Down);
+        await Capture("config", Key.Down, Key.Down);
+        await Capture("quit", Key.Up);
+        await Capture("wrap", Key.Up, Key.Down);
 
         Key[] configure = [Key.Down, Key.Down, Key.Enter];
         Key[] game = [.. configure, Key.Enter];
         Key[] audio = [.. configure, Key.Down, Key.Down, Key.Down, Key.Enter];
 
-        Capture("options", configure);
-        Capture("last-option", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down]);
-        Capture("game", game);
-        Capture("game-highlight", [.. game, Key.Down]);
-        Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 8)]);
-        Capture("graphic", [.. configure, Key.Down, Key.Enter]);
-        Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
-        Capture("audio", audio);
-        Capture("menu-volume", [.. audio, Key.Down]);
-        Capture("music-volume", [.. audio, Key.Down, Key.Down]);
-        Capture("audio-last", [.. audio, .. Enumerable.Repeat(Key.Down, 5)]);
-        Capture("paths", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down, Key.Enter]);
+        await Capture("options", configure);
+        await Capture("last-option", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down]);
+        await Capture("game", game);
+        await Capture("game-highlight", [.. game, Key.Down]);
+        await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 8)]);
+        await Capture("graphic", [.. configure, Key.Down, Key.Enter]);
+        await Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
+        await Capture("audio", audio);
+        await Capture("menu-volume", [.. audio, Key.Down]);
+        await Capture("music-volume", [.. audio, Key.Down, Key.Down]);
+        await Capture("audio-last", [.. audio, .. Enumerable.Repeat(Key.Down, 5)]);
+        await Capture("paths", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down, Key.Enter]);
 
         // The real playlist picks a random background on entry. Supply just
         // one image in this temporary profile so every capture is repeatable.
@@ -245,13 +248,13 @@ internal static class MenuFrames
 
         File.Copy(Assets.Find(theme, "backgrounds/blue_band.svg")!, Path.Combine(art, "blue_band.svg"));
         File.Delete(Path.Combine(Storage.Home, "queue.json"));
-        Capture("queue", Key.Down, Key.Enter);
+        await Capture("queue", Key.Down, Key.Enter);
 
-        Capture("browser", Key.Enter);
-        Capture("sort", Key.Enter, Key.Up, Key.Right);
-        Capture("filter", Key.Enter, Key.Up, Key.Right, Key.Up, Key.Right);
-        Capture("details", Key.Enter, Key.Down, Key.Down);
-        Capture("request", Key.Enter, Key.Down);
+        await Capture("browser", Key.Enter);
+        await Capture("sort", Key.Enter, Key.Up, Key.Right);
+        await Capture("filter", Key.Enter, Key.Up, Key.Right, Key.Up, Key.Right);
+        await Capture("details", Key.Enter, Key.Down, Key.Down);
+        await Capture("request", Key.Enter, Key.Down);
 
         // These are separate requests for the same recording. Persist them
         // once and let each new host restore the list on startup.
@@ -263,13 +266,13 @@ internal static class MenuFrames
 
         Key[] playlist = [Key.Down, Key.Enter];
 
-        Capture("queued-browser", Key.Enter);
-        Capture("browser-popup", Key.Enter, Key.Down, Key.Enter);
-        Capture("browser-view", Key.Enter, Key.Down, Key.Enter, Key.Down, Key.Down);
-        Capture("queued", playlist);
-        Capture("queued-actions", [.. playlist, Key.Down, Key.Right]);
-        Capture("queued-options", [.. playlist, Key.Left]);
-        Capture("queued-end", [.. playlist, .. Enumerable.Repeat(Key.Down, 8)]);
+        await Capture("queued-browser", Key.Enter);
+        await Capture("browser-popup", Key.Enter, Key.Down, Key.Enter);
+        await Capture("browser-view", Key.Enter, Key.Down, Key.Enter, Key.Down, Key.Down);
+        await Capture("queued", playlist);
+        await Capture("queued-actions", [.. playlist, Key.Down, Key.Right]);
+        await Capture("queued-options", [.. playlist, Key.Left]);
+        await Capture("queued-end", [.. playlist, .. Enumerable.Repeat(Key.Down, 8)]);
 
         File.Delete(Path.Combine(Storage.Home, "queue.json"));
 
@@ -277,15 +280,15 @@ internal static class MenuFrames
         string solo = File.ReadAllText(chart);
 
         WriteParts(chart, "Mira", "Leo");
-        Capture("duet", Key.Enter, Key.Enter);
-        Capture("duet-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
-        Capture("duet-quit", Key.Enter, Key.Enter, Key.Down, Key.Down);
+        await Capture("duet", Key.Enter, Key.Enter);
+        await Capture("duet-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
+        await Capture("duet-quit", Key.Enter, Key.Enter, Key.Down, Key.Down);
 
         WriteParts(chart, "Mira", "Leo", "Sam", "Bea");
-        Capture("group", Key.Enter, Key.Enter);
-        Capture("group-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
+        await Capture("group", Key.Enter, Key.Enter);
+        await Capture("group-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
         WriteParts(chart, "Mira", "Leo", "Sam", "Sam", "Bea");
-        Capture("group-odd", Key.Enter, Key.Enter);
+        await Capture("group-odd", Key.Enter, Key.Enter);
         File.WriteAllText(chart, solo);
 
         CapturePause(folder, theme, prefix, chart);

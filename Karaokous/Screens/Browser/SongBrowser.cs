@@ -11,32 +11,13 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     /// <summary>A focus target in the browser's vertical navigation order.</summary>
     internal enum Row { Playlist, Songs, Sort, Filter, Details }
 
-    /// <summary>A user-facing sort label paired with the corresponding ordering operation.</summary>
-    record SortOrder(string Label, Func<IEnumerable<Song>, IEnumerable<Song>> Apply);
+    enum Sort { Artist, Title, Edition, Genre, Language, Year, MostSung, Random }
+    enum Filter { All, Solo, Groups, Favorites }
 
-    /// <summary>A browser category and the rule for including a song in it.</summary>
-    record Filter(string Label, Func<Song, bool> Matches);
+    static readonly string[] Orders = ["Artist", "Title", "Edition", "Genre", "Language", "Year", "Most sung", "Random"];
+    static readonly string[] Filters = ["All songs", "Solo", "Duets and groups", "Favorites"];
 
-    readonly SortOrder[] orders =
-    [
-        new("Artist", songs => songs), // Catalog already sorts by artist, title and file.
-        new("Title", songs => songs.OrderBy(song => song.Title)),
-        new("Edition", songs => songs.OrderBy(song => song.Edition)),
-        new("Genre", songs => songs.OrderBy(song => song.Genre)),
-        new("Language", songs => songs.OrderBy(song => song.Language)),
-        new("Year", songs => songs.OrderBy(song => song.Year)),
-        new("Most sung", songs => songs.OrderByDescending(song => settings.Plays.GetValueOrDefault(song.File))),
-        new("Random", songs => songs.OrderBy(_ => Random.Shared.Next()))
-    ];
-
-    readonly Filter[] filters =
-    [
-        new("All songs", _ => true),
-        new("Solo", song => song.Voices == 1),
-        new("Duets and groups", song => song.Voices > 1),
-        new("Favorites", song => settings.Favorites.Contains(song.File))
-    ];
-
+    int revision;
     Song[] visible = [];
     string search = "";
     int order;
@@ -62,14 +43,61 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         return candidates.Length == 0 ? null : candidates[Random.Shared.Next(candidates.Length)];
     }
 
-    /// <summary>Rebuilds the visible order after a query, filter, sort or catalog change.</summary>
-    public void Refresh()
+    /// <summary>
+    /// Sorts a snapshot off the UI thread. Only the newest request can publish its
+    /// result, and navigation during a sort still determines the final selection.
+    /// </summary>
+    public async Task<bool> RefreshAsync()
     {
-        // Keep the same song selected across rescans and sort changes when possible.
+        int request = ++revision;
+        var songs = catalog.Songs;
+        var sort = (Sort)order;
+        var category = (Filter)filter;
+        string query = search;
+
+        // The catalog already has the default artist, title and file order.
+        if (sort != Sort.Artist || category != Filter.All || query.Length != 0)
+        {
+            // The desktop can edit these collections while a worker is reading.
+            var favorites = category == Filter.Favorites ? new HashSet<string>(settings.Favorites) : null;
+            var plays = sort == Sort.MostSung ? new Dictionary<string, int>(settings.Plays) : null;
+
+            Song[] BuildList()
+            {
+                IEnumerable<Song> matches = category switch
+                {
+                    Filter.Solo => songs.Where(song => song.Voices == 1),
+                    Filter.Groups => songs.Where(song => song.Voices > 1),
+                    Filter.Favorites => songs.Where(song => favorites!.Contains(song.File)),
+                    _ => songs
+                };
+
+                if (query.Length != 0)
+                    matches = matches.Where(song => song.Matches(query));
+
+                return sort switch
+                {
+                    Sort.Title => matches.OrderBy(song => song.Title).ToArray(),
+                    Sort.Edition => matches.OrderBy(song => song.Edition).ToArray(),
+                    Sort.Genre => matches.OrderBy(song => song.Genre).ToArray(),
+                    Sort.Language => matches.OrderBy(song => song.Language).ToArray(),
+                    Sort.Year => matches.OrderBy(song => song.Year).ToArray(),
+                    Sort.MostSung => matches.OrderByDescending(song => plays!.GetValueOrDefault(song.File)).ToArray(),
+                    Sort.Random => matches.Shuffle().ToArray(),
+                    _ => matches.ToArray()
+                };
+            }
+
+            songs = songs.Length <= 1 ? BuildList() : await Task.Run(BuildList);
+        }
+
+        if (request != revision)
+            return false;
+
         string? path = Selected?.File;
-        var matches = catalog.Songs.Where(song => song.Matches(search) && filters[filter].Matches(song));
-        visible = orders[order].Apply(matches).ToArray();
-        Index = Math.Max(0, Array.FindIndex(visible, song => song.File == path));
+        visible = songs;
+        Index = path == null ? 0 : Math.Max(0, Array.FindIndex(visible, song => song.File == path));
+        return true;
     }
 
     public void Select(int index) => Index = Math.Clamp(index, 0, Math.Max(0, Count - 1));
@@ -83,9 +111,9 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         Focus = (Row)(((int)Focus + direction + count) % count);
     }
 
-    public void ChangeSort(int direction) => order = (order + direction + orders.Length) % orders.Length;
+    public void ChangeSort(int direction) => order = (order + direction + Orders.Length) % Orders.Length;
 
-    public void ChangeFilter(int direction) => filter = (filter + direction + filters.Length) % filters.Length;
+    public void ChangeFilter(int direction) => filter = (filter + direction + Filters.Length) % Filters.Length;
 
     /// <summary>Adds search text and transfers focus to the song row.</summary>
     public void Type(string? text)
@@ -151,12 +179,11 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         {
             Row.Playlist when queueCount == 0 => "↵ start a playlist with this song!",
             Row.Playlist => "↵ open the playlist menu",
-            Row.Sort => $"↔ sort order:  {orders[order].Label}",
-            Row.Filter => $"↔ type filter:  {filters[filter].Label}",
+            Row.Sort => $"↔ sort order:  {Orders[order]}",
+            Row.Filter => $"↔ type filter:  {Filters[filter]}",
             Row.Details => $"{song?.Genre}   {song?.Year}   {song?.Language}   {song?.Creator}",
             _ when search != "" => search,
-            _ when filter != 0 => filters[filter].Label,
-            _ when order != 0 => orders[order].Label,
+            _ when filter != 0 => Filters[filter],
             _ => "<type in to search>   ↔ songs    ↕ options"
         };
     }

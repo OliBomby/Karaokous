@@ -16,17 +16,23 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     IDisposable? title;
     bool open;
     Stage? player;
+    Song? requested;
+    Task<Stage>? opening;
+    Task closing = Task.CompletedTask;
+    CancellationTokenSource? cancellation;
 
     public event Action? PlayerChanged;
 
     public bool Jukebox { get; private set; }
+
+    /// <summary>Only the selected recording can drive the highlight on its cover.</summary>
+    public double? PreviewTime => player?.Song == browser.Selected ? player?.Position : null;
 
     /// <summary>Resets the browser playback state and schedules the current selection.</summary>
     public void OpenBrowser()
     {
         Stop();
         open = true;
-        Jukebox = false;
         SchedulePreview();
     }
 
@@ -35,9 +41,20 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     public void SchedulePreview(double delay = RefreshDelay)
     {
         preview?.Dispose();
+        preview = null;
 
-        if (open && !Jukebox && settings.Preview)
-            preview = DispatcherTimer.RunOnce(PlaySelection, TimeSpan.FromSeconds(delay));
+        if (!open || Jukebox || !settings.Preview)
+            return;
+
+        if (requested != browser.Selected)
+            CancelOpening();
+
+        // A sort or rescan often leaves the same recording under the cursor.
+        // Keep its playback position, video buffers and beat phase intact.
+        if (opening != null || player != null && player.Song == browser.Selected)
+            return;
+
+        preview = DispatcherTimer.RunOnce(PlaySelection, TimeSpan.FromSeconds(delay));
     }
 
     /// <summary>Changes the highlighted song and schedules playback for that selection.</summary>
@@ -74,9 +91,13 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             StopPlayer();
     }
 
-    /// <summary>Opens the selected song at the preview or jukebox start position.</summary>
-    void PlaySelection()
+    /// <summary>
+    /// Retire the old scene on the dispatcher. Probing, starting FFmpeg,
+    /// opening the audio device and joining old decoder threads can all block.
+    /// </summary>
+    async void PlaySelection()
     {
+        CancelOpening();
         StopPlayer();
 
         if (browser.Selected is not Song song)
@@ -85,23 +106,87 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             return;
         }
 
-        try
-        {
-            double start = 0;
+        requested = song;
+        cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        var canvas = display.Canvas;
+        bool jukebox = Jukebox;
+        var previous = closing;
 
-            if (!Jukebox)
+        var task = opening = Task.Run(async () =>
+        {
+            await previous;
+            token.ThrowIfCancellationRequested();
+
+            double start = 0;
+            if (!jukebox)
                 start = song.Preview > 0 ? song.Preview : Math.Min(30, MediaInfo.DurationOf(song) / 3);
 
-            player = new Stage(display.Canvas, settings, song, null, [], start);
+            token.ThrowIfCancellationRequested();
+            return new Stage(canvas, settings, song, null, [], start);
+        });
+
+        try
+        {
+            var next = await task;
+
+            // Cancellation transfers ownership to the cleanup task, even if
+            // the decoder finished just before this continuation ran.
+            if (opening != task)
+                return;
+
+            player = next;
             player.Audio.Ended += OnEnded;
+            player.Audio.Pause(false);
         }
         catch (Exception error)
         {
+            if (opening != task)
+                return;
+
             notifications.Report(error);
             Jukebox = false;
         }
+        finally
+        {
+            if (opening == task)
+            {
+                opening = null;
+                cancellation.Dispose();
+                cancellation = null;
+                requested = null;
+                PlayerChanged?.Invoke();
+            }
+        }
+    }
 
-        PlayerChanged?.Invoke();
+    /// <summary>Never let a superseded preview start playing or hold the output device.</summary>
+    void CancelOpening()
+    {
+        if (opening is not { } pending)
+            return;
+
+        opening = null;
+        requested = null;
+        cancellation!.Cancel();
+        cancellation.Dispose();
+        cancellation = null;
+
+        closing = Task.Run(async () =>
+        {
+            Stage stale;
+            try
+            {
+                stale = await pending;
+            }
+            catch (Exception)
+            {
+                // An abandoned request that never opened owns no stage.
+                return;
+            }
+
+            stale.Dispose();
+        });
     }
 
     /// <summary>Pauses or resumes the browser player.</summary>
@@ -157,8 +242,13 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
         if (player == null)
             return;
 
-        player.Dispose();
+        display.Canvas.StopDrawing();
+
+        var previous = player;
         player = null;
+        previous.Audio.Ended -= OnEnded;
+        previous.Audio.Pause(true);
+        closing = Task.Run(previous.Dispose);
         PlayerChanged?.Invoke();
     }
 
@@ -166,11 +256,17 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     public void Stop()
     {
         open = false;
+        Jukebox = false;
         title?.Dispose();
         title = null;
         preview?.Dispose();
         preview = null;
+        CancelOpening();
         StopPlayer();
+
+        // Leaving the browser hands the same SDL device to the next screen.
+        // Switching between previews never waits on the dispatcher.
+        closing.GetAwaiter().GetResult();
     }
 
     public void Dispose() => Stop();

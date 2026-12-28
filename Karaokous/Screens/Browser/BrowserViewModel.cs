@@ -30,6 +30,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public SongBrowser Picker => browser;
     public PlaylistPopup? Popup => popup;
     public bool ShowVideo => playback.ShowVideo;
+    public double? PreviewTime => playback.PreviewTime;
     public bool Jukebox => playback.Jukebox;
     public Song? Selected => browser.Selected;
 
@@ -52,7 +53,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action chooseSong)
     {
         var song = Selected;
-        Artwork = ShowVideo ? null : BrowserArtwork.Background(theme, song);
+        Artwork = ShowVideo ? null : BrowserArtwork.Background(theme, song, height, Artwork);
         Background = ShowVideo || Artwork != null ? null : theme.Picture("songs_bg_default.svg");
         Ground = theme.Picture("songs_bg_ground.svg");
         Mask = theme.Picture("songs_bg.svg");
@@ -95,10 +96,23 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     }
 
     /// <summary>Reconciles the selected recording and pending preview with the filtered list.</summary>
-    public void RefreshSongs()
+    public event Action? SongsChanged;
+
+    /// <summary>Updates covers and playback after a new library view is ready.</summary>
+    public async void RefreshSongs()
     {
-        browser.Refresh();
-        playback.SchedulePreview();
+        try
+        {
+            if (!await browser.RefreshAsync())
+                return;
+
+            playback.SchedulePreview();
+            SongsChanged?.Invoke();
+        }
+        catch (Exception error)
+        {
+            notifications.Report(error);
+        }
     }
 
     /// <summary>Routes cover selection to the preview player.</summary>

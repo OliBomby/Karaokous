@@ -78,7 +78,7 @@ public sealed class NavigationTests
     }
 
     [Fact]
-    public void SearchingAndFilteringPreserveTheSelection()
+    public async Task SearchingAndFilteringPreserveTheSelection()
     {
         using var profile = new TestProfile();
         var song = profile.CreateSong().Song;
@@ -87,7 +87,7 @@ public sealed class NavigationTests
         var settings = new Settings();
         var browser = new SongBrowser(catalog, settings);
 
-        browser.Refresh();
+        await browser.RefreshAsync();
         browser.Select(Array.IndexOf(catalog.Songs, song));
 
         settings.Broken.UnionWith(catalog.Songs.Select(item => item.File));
@@ -97,12 +97,12 @@ public sealed class NavigationTests
         settings.Broken.Clear();
 
         browser.ChangeSort(1);
-        browser.Refresh();
+        await browser.RefreshAsync();
         Assert.True(browser.Selected == song, "sort preserves the selected chart");
 
         settings.Favorites.Add(song.File);
         browser.ChangeFilter(-1);
-        browser.Refresh();
+        await browser.RefreshAsync();
         Assert.True(browser.Count == 1 && browser.Selected == song, "filter wraps to favorites");
 
         settings.Broken.Add(song.File);
@@ -113,18 +113,18 @@ public sealed class NavigationTests
 
         browser.MoveFocus(-1);
         browser.Type("Etex\u0301");
-        browser.Refresh();
+        await browser.RefreshAsync();
         Assert.True(browser.Focus == SongBrowser.Row.Songs && browser.Selected == null, "typing focuses the song row");
 
         Assert.True(browser.PickForAutoplay() == null, "no search results means no autoplay");
         browser.Backspace();
-        browser.Refresh();
+        await browser.RefreshAsync();
         Assert.True(browser.Selected == song, "backspace removes the whole accented character");
         Assert.True(browser.ClearSearchOrFilter(), "first Escape clears search");
-        browser.Refresh();
+        await browser.RefreshAsync();
         Assert.True(browser.Count == 1, "clearing search leaves the filter in place");
         Assert.True(browser.ClearSearchOrFilter(), "second Escape clears the filter");
-        browser.Refresh();
+        await browser.RefreshAsync();
         Assert.True(browser.Count == catalog.Songs.Length && !browser.ClearSearchOrFilter(), "third Escape leaves the browser");
     }
 

@@ -44,7 +44,12 @@ internal sealed class Stage : IDisposable
         StageView? prepared = null)
     {
         this.canvas = canvas;
-        canvas.StopDrawing();
+
+        // BrowserPlayback retires preview scenes on the UI thread, so the
+        // preview worker never needs to mutate the shared render canvas.
+        if (chart != null)
+            canvas.StopDrawing();
+
         this.settings = settings;
         this.chart = chart;
         this.parts = parts;
@@ -194,7 +199,9 @@ internal sealed class Stage : IDisposable
 
     public void Dispose()
     {
-        canvas.StopDrawing();
+        if (chart != null)
+            canvas.StopDrawing();
+
         lyrics?.Dispose();
         view.Dispose();
         Audio.Dispose();

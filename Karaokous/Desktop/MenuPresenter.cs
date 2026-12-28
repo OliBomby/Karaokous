@@ -17,6 +17,10 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     MenuActions? actions;
     bool scheduled;
     bool disposed;
+    int pixelWidth;
+
+    /// <summary>Completes when the images requested by the current menu have loaded.</summary>
+    public Task ArtworkReady { get; private set; } = Task.CompletedTask;
 
     public Notifications Notifications { get; }
 
@@ -60,11 +64,12 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     }
 
     /// <summary>Recomputes the menu layout when its available height changes.</summary>
-    public void Resize(double height)
+    public void Resize(double height, int width)
     {
-        if (Height == height)
+        if (Height == height && pixelWidth == width)
             return;
 
+        pixelWidth = width;
         Height = height;
         Invalidate();
     }
@@ -86,15 +91,26 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     /// <summary>
     /// Retires old commands and updates the current view model against the active theme.
     /// </summary>
-    void Refresh()
+    async void Refresh()
     {
         scheduled = false;
 
         if (disposed)
             return;
 
-        actions = new MenuActions(desktop);
-        Show(screens.Current, actions);
+        var current = actions = new MenuActions(desktop);
+        Show(screens.Current, current);
+
+        var artwork = Theme.Songs.LoadVisibleAsync();
+        ArtworkReady = artwork ?? Task.CompletedTask;
+
+        if (artwork == null)
+            return;
+
+        await artwork;
+
+        if (actions == current)
+            Invalidate();
     }
 
     /// <summary>Binds the active screen and any playlist popup to the window's data templates.</summary>
@@ -105,6 +121,8 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
             Theme.Dispose();
             Theme = new MenuTheme(display.Theme);
         }
+
+        Theme.Songs.BeginFrame(pixelWidth);
 
         // Refresh the existing view model. Settings may return one of its
         // pickers, and jukebox playback uses the stage without a menu.

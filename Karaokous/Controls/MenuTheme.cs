@@ -19,7 +19,7 @@ internal sealed class MenuTheme(string name) : IDisposable
     readonly Typography type = new(name);
     readonly Dictionary<string, Bitmap?> pictures = [];
     readonly Dictionary<(string, string), Ink> labels = [];
-    readonly Queue<string> covers = new();
+    public SongPictures Songs { get; } = new(name);
     long pixels;
 
     public string Name => name;
@@ -76,16 +76,6 @@ internal sealed class MenuTheme(string name) : IDisposable
         if (bitmap != null && file is ("songs_bg.svg" or "instrumentmenu_bg.svg"))
             AdjustMask(bitmap);
 
-        // Browsing usually changes just one edge of the carousel. Keep a
-        // small working set, including the covers of upcoming requests.
-        if (Path.IsPathRooted(file))
-        {
-            covers.Enqueue(file);
-
-            if (covers.Count > 20)
-                pictures.Remove(covers.Dequeue());
-        }
-
         return pictures[file] = bitmap == null ? null : Copy(bitmap);
     }
 
@@ -123,6 +113,7 @@ internal sealed class MenuTheme(string name) : IDisposable
         foreach (var ink in labels.Values)
             ink.Image.Dispose();
 
+        Songs.Dispose();
         type.Dispose();
     }
 }

@@ -42,8 +42,14 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
     public double ReflectionShade => 1 - (1 - Shade) * Math.Sqrt(.4);
 
     /// <summary>Resolves cover art with a themed placeholder when a song has no usable image.</summary>
-    public static Bitmap? Artwork(MenuTheme theme, Song song) =>
-        theme.Picture(song.Cover ?? song.Background ?? "no_cover.svg");
+    public static (Bitmap Image, double Aspect)? Artwork(MenuTheme theme, Song song)
+    {
+        if (theme.Songs.Get(song.Cover ?? song.Background) is { } picture)
+            return (picture.Cover, picture.Aspect);
+
+        var fallback = theme.Picture("no_cover.svg");
+        return fallback == null ? null : (fallback, fallback.Size.Width / fallback.Size.Height);
+    }
 
     /// <summary>
     /// Builds clickable covers for the visible part of the queue, preserving request identity.
@@ -62,7 +68,7 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
         {
             var entry = rows[i].Entry;
 
-            if (Artwork(theme, entry.Song) is not { } image)
+            if (Artwork(theme, entry.Song) is not (var image, var aspect))
                 continue;
 
             double scale = 1;
@@ -77,7 +83,6 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
                 bottom = Math.Min(height - 5, height / 2 + (height / 2 - .06 * Width) * scale);
             }
 
-            double aspect = image.Size.Width / image.Size.Height;
             double w = .08 * Width * scale * Math.Min(1, aspect);
             double h = w / aspect;
 

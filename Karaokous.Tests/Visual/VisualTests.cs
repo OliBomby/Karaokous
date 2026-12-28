@@ -31,11 +31,11 @@ public sealed class VisualTests
     }
 
     [AvaloniaFact]
-    public void MenuScreens()
+    public async Task MenuScreens()
     {
         using var profile = new TestProfile();
         string folder = Path.Combine(profile.Temp.FullName, "menus");
-        MenuFrames.Capture(folder, profile.Songs);
+        await MenuFrames.Capture(folder, profile.Songs);
         Compare(folder);
     }
 

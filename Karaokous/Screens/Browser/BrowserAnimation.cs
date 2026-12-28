@@ -51,8 +51,7 @@ internal sealed class BrowserAnimation
 
         double cursor = Position(now);
         double bpm = picker.Selected?.Bpm ?? 0;
-        double period = bpm > 0 ? 120 / bpm : 2;
-        double pulse = .28 * Math.Pow(Math.Sin(Math.PI * idle / period), 10);
+        double pulse = BeatOpacity(browser.PreviewTime, idle, bpm);
 
         foreach (var cover in browser.Songs)
         {
@@ -71,7 +70,7 @@ internal sealed class BrowserAnimation
             cover.Pulse = picker.Focus == SongBrowser.Row.Playlist ? pulse : 0;
 
         if (browser.Artwork != null)
-            MoveBackground(browser.Artwork, now - entered);
+            MoveBackground(browser.Artwork, now - entered, height);
 
         // A search with no results and a stationary list need no more frames.
         return browser.Artwork != null || from != target
@@ -90,13 +89,42 @@ internal sealed class BrowserAnimation
         return from + (target - from) * progress * progress * (3 - 2 * progress);
     }
 
-    /// <summary>Applies the idle pan to the browser's background brush.</summary>
-    public static void MoveBackground(ImageBrush brush, double elapsed)
+    /// <summary>
+    /// Brighten the original colors for a short peak on each audible beat.
+    /// The theme uses linear light, so doubling intensity means multiplying
+    /// the displayed color by the square root of two at the peak.
+    /// </summary>
+    internal static double BeatOpacity(double? playback, double idle, double bpm)
     {
-        // Wide pictures breathe slowly. Small or square artwork scrolls
-        // across the five repeating tiles used by the original browser.
-        if (brush.TileMode == TileMode.Tile)
-            brush.DestinationRect = new RelativeRect(-.01 * elapsed % .2, 0, .2, .2, RelativeUnit.Relative);
+        // Without playback, the original browser pulses every other chart
+        // beat. Songs without tempo metadata use a two-second idle cycle.
+        double beatsPerSecond = double.IsFinite(bpm) && bpm > 0 ? bpm / 60 : 0;
+        double phase = playback.HasValue && beatsPerSecond > 0
+            ? playback.Value * beatsPerSecond
+            : .5 + idle * (beatsPerSecond > 0 ? beatsPerSecond : 1) / 2;
+
+        double brightness = 1 + Math.Pow(Math.Cos(Math.PI * phase), 10);
+        return Math.Sqrt(brightness) - 1;
+    }
+
+    /// <summary>Applies the idle pan to the browser's background brush.</summary>
+    public static void MoveBackground(ImageBrush brush, double elapsed, double height)
+    {
+        if (brush.TileMode == TileMode.Tile && brush.Source is IImage artwork)
+        {
+            // Performous repeats the image five times across a width-sized,
+            // vertically centered surface. The viewport clips the top and bottom.
+            double width = Math.Round(Canvas.Width / 5d);
+            var image = artwork.Size;
+            double tileHeight = Math.Max(1, Math.Round(width * image.Height / image.Width));
+
+            // Avalonia samples the repeated brush from this offset. Advancing
+            // the sample origin moves the visible artwork to the left.
+            double x = elapsed % 20 / 20 * width;
+            double y = (tileHeight - height) / 2;
+
+            brush.DestinationRect = new RelativeRect(x, y, width, tileHeight, RelativeUnit.Absolute);
+        }
         else
         {
             double size = 1.15 + .15 * Math.Sin(elapsed);

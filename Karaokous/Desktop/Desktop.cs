@@ -23,7 +23,8 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     /// <param name="play">Optional chart to open immediately.</param>
     public async Task OpenAsync(bool openBrowser, string? play)
     {
-        jobs.LibraryChanged += Refresh;
+        jobs.LibraryChanged += browser.RefreshSongs;
+        browser.SongsChanged += OnSongsChanged;
         screens.ScreenChanged += Invalidate;
         previews.PlayerChanged += Invalidate;
 
@@ -49,10 +50,8 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     }
 
     /// <summary>Synchronizes visible menus and the stage after a desktop action.</summary>
-    void Refresh()
+    void OnSongsChanged()
     {
-        browser.RefreshSongs();
-
         if (Current is BrowserViewModel)
             Invalidate();
     }
@@ -151,7 +150,8 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
     public void Dispose()
     {
-        jobs.LibraryChanged -= Refresh;
+        jobs.LibraryChanged -= browser.RefreshSongs;
+        browser.SongsChanged -= OnSongsChanged;
         screens.ScreenChanged -= Invalidate;
         previews.PlayerChanged -= Invalidate;
         settings.Save();
