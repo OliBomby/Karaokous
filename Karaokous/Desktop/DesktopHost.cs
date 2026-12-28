@@ -30,7 +30,7 @@ internal static class DesktopHost
         services.AddSingleton<BackgroundJobs>();
         services.AddHostedService(provider => provider.GetRequiredService<BackgroundJobs>());
 
-        // These live for one desktop run. The browser and performance
+        // These live for one desktop run. The browser and singing
         // screens own the much shorter lifetimes of previews and songs.
         services.AddSingleton<Display>();
         services.AddSingleton<MenuMusic>();
@@ -39,7 +39,7 @@ internal static class DesktopHost
         services.AddSingleton<BrowserPlayback>();
         services.AddSingleton<BrowserViewModel>();
         services.AddSingleton<PlaybackSession>();
-        services.AddSingleton<PerformanceViewModel>();
+        services.AddSingleton<SingingViewModel>();
         services.AddSingleton<Navigation>();
         services.AddSingleton<Desktop>();
         services.AddSingleton<MenuPresenter>();

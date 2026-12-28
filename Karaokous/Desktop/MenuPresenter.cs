@@ -135,7 +135,7 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
             BrowserViewModel { Jukebox: true } => null,
             BrowserViewModel browser => browser.RefreshView(Theme, buttons, Height, screens.ChooseSong),
             PlaylistViewModel playlist => playlist.RefreshView(Theme, buttons, Height),
-            PerformanceViewModel live => live.RefreshView(Theme, buttons, Height, screens.ChoosePauseAction),
+            SingingViewModel live => live.RefreshView(Theme, buttons, Height, screens.ChoosePauseAction),
             VocalSelectionViewModel vocals => vocals.RefreshView(Theme, buttons, Height, screens.ChooseVocalPart)
         };
 
@@ -150,7 +150,7 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
             _ => null
         };
 
-        Logo = Page is null or PerformanceViewModel or VocalSelectionViewModel ? null : Theme.Picture("logo.svg");
+        Logo = Page is null or SingingViewModel or VocalSelectionViewModel ? null : Theme.Picture("logo.svg");
 
         BackgroundTheme = Page is HomeViewModel or SettingsViewModel ? Theme : null;
     }

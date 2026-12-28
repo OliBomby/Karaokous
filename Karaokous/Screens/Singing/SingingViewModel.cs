@@ -1,10 +1,10 @@
 namespace Karaokous;
 
 /// <summary>
-/// Translates performance input into player operations, pause options and navigation
+/// Translates singing screen input into player operations, pause options and navigation
 /// decisions.
 /// </summary>
-internal sealed class PerformanceViewModel(PlaybackSession playback, Settings settings, Playlist queue,
+internal sealed class SingingViewModel(PlaybackSession playback, Settings settings, Playlist queue,
     BackgroundJobs jobs, Notifications notifications) : ScreenViewModel
 {
     /// <summary>Destination requested by the current performance or pause action.</summary>

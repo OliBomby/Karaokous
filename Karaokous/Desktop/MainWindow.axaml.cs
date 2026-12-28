@@ -132,7 +132,7 @@ internal sealed partial class MainWindow : Window
     {
         base.OnPointerWheelChanged(e);
 
-        if (e.Delta.Y == 0 || desktop.Current is PerformanceViewModel { Pause: null })
+        if (e.Delta.Y == 0 || desktop.Current is SingingViewModel { Pause: null })
             return;
 
         desktop.Scroll(e.Delta.Y > 0 ? -1 : 1, menus.Height);

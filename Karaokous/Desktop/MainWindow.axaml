@@ -33,7 +33,7 @@
                         <DataTemplate DataType="app:BrowserViewModel"><app:BrowserView /></DataTemplate>
                         <DataTemplate DataType="app:PlaylistViewModel"><app:PlaylistView /></DataTemplate>
                         <DataTemplate DataType="app:VocalSelectionViewModel"><app:VocalSelectionView /></DataTemplate>
-                        <DataTemplate DataType="app:PerformanceViewModel"><app:PerformanceView /></DataTemplate>
+                        <DataTemplate DataType="app:SingingViewModel"><app:SingingView /></DataTemplate>
                     </ContentPresenter.DataTemplates>
                 </ContentPresenter>
 

@@ -51,10 +51,10 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Home and Configure music | [MenuMusic](Karaokous/Desktop/MenuMusic.cs) | `AudioTests` |
 | Part selection and group layout | [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) and [VoiceGrid](Karaokous/Graphics/VoiceGrid.cs) | `NavigationTests` and the menu screenshots |
 | Popup spacing and cover perspective | [PopupViewModel](Karaokous/Controls/PopupViewModel.cs) and [Cover](Karaokous/Controls/Cover.cs) | Menu screenshots |
-| Start, restart or finish a guest turn | [PlaybackSession](Karaokous/Screens/Performance/PlaybackSession.cs) | Restart a guest song and verify it counts as one play |
+| Start, restart or finish a guest turn | [PlaybackSession](Karaokous/Screens/Singing/PlaybackSession.cs) | Restart a guest song and verify it counts as one play |
 | Off-vocal models or GPU selection | [Separation](Karaokous/Separation) | [Inference checks](#inference-checks) |
 | Effects, vocals or guide tone | [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) | `AudioTests` |
-| A playback shortcut | [PerformanceViewModel](Karaokous/Screens/Performance/PerformanceViewModel.cs) | Try the shortcut during playback and while paused |
+| A playback shortcut | [SingingViewModel](Karaokous/Screens/Singing/SingingViewModel.cs) | Try the shortcut during playback and while paused |
 | Guest priority and the confirmation window | [GuestScheduler](Karaokous/Library/GuestScheduler.cs) | `PlaylistTests` |
 | Phone edits and queue persistence | [Playlist](Karaokous/Library/Playlist.cs) | `PlaylistTests` and `GuestTests` |
 | Web server access and restarts | [GuestServer](Karaokous/Web/GuestServer.cs) | Change access in Game while a phone is connected |
@@ -121,9 +121,9 @@ A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The rendere
 
 1. [Remote](Karaokous/Web/Remote.cs) validates the phone request and calls [Playlist.Add](Karaokous/Library/Playlist.cs). Both the desktop and phone use this queue.
 2. [Desktop](Karaokous/Desktop/Desktop.cs) routes input and raises `SceneChanged` when the screen, selection or preview changes. [Navigation](Karaokous/Desktop/Navigation.cs) decides which screen to show.
-3. Enter plays the request selected in [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs). A timeout plays the first request. [SongSelection](Karaokous/Screens/Performance/SongSelection.cs) parses the chart before the browser closes its preview. [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) displays the duet or group choices over the prepared [StageView](Karaokous/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
-4. [PlaybackSession.TryStart](Karaokous/Screens/Performance/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
-5. [Stage](Karaokous/Graphics/Stage.cs) samples the audio clock. [LyricLayout](Karaokous/Graphics/LyricLayout.cs) measures the lines and [Lyrics](Karaokous/Graphics/Lyrics.cs) uses the time to animate them. [PerformanceViewModel](Karaokous/Screens/Performance/PerformanceViewModel.cs) handles the pause menu and shortcuts.
+3. Enter plays the request selected in [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs). A timeout plays the first request. [SongSelection](Karaokous/Screens/Singing/SongSelection.cs) parses the chart before the browser closes its preview. [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) displays the duet or group choices over the prepared [StageView](Karaokous/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
+4. [PlaybackSession.TryStart](Karaokous/Screens/Singing/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
+5. [Stage](Karaokous/Graphics/Stage.cs) samples the audio clock. [LyricLayout](Karaokous/Graphics/LyricLayout.cs) measures the lines and [Lyrics](Karaokous/Graphics/Lyrics.cs) uses the time to animate them. [SingingViewModel](Karaokous/Screens/Singing/SingingViewModel.cs) handles the pause menu and shortcuts.
 6. After SDL plays the last buffered sample, [AudioPlayer](Karaokous/Playback/Audio/AudioPlayer.cs) posts an end event to the UI thread. Navigation finishes the turn and opens the queue or browser. [BrowserPlayback](Karaokous/Screens/Browser/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
 
 ## Three details worth knowing before editing

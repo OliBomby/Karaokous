@@ -3,7 +3,7 @@ using Avalonia.Controls;
 namespace Karaokous;
 
 /// <summary>Hosts the pause overlay above the custom-rendered karaoke stage.</summary>
-internal sealed partial class PerformanceView : UserControl
+internal sealed partial class SingingView : UserControl
 {
-    public PerformanceView() => InitializeComponent();
+    public SingingView() => InitializeComponent();
 }

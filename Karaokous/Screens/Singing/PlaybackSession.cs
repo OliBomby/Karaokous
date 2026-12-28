@@ -8,7 +8,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     SongSelection? choice;
     StageView? prepared;
     Stage? stage;
-    (StageScene? Scene, bool ShowLyrics, bool Autoplay) performance;
+    (StageScene? Scene, bool ShowLyrics, bool Autoplay) singing;
     double lastProgress;
 
     public event Action<string?>? Ended;
@@ -38,7 +38,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
 
     /// <summary>Captures the current stage with the requested lyric visibility.</summary>
     /// <param name="showLyrics">Whether the compositor should draw the selected vocals over the video.</param>
-    public StageScene? PerformanceScene(bool showLyrics)
+    public StageScene? SingingScene(bool showLyrics)
     {
         if (stage is not { } current)
             return null;
@@ -48,11 +48,11 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
 
         // Live settings such as the lyric shadow are read during each paint.
         // Retiring an unchanged scene would leave queued compositor frames blank.
-        if (canvas.CurrentScene is { } active && performance == (active, showLyrics, autoplay))
+        if (canvas.CurrentScene is { } active && singing == (active, showLyrics, autoplay))
             return active;
 
         var scene = canvas.CreateScene(() => current.Draw(showLyrics, autoplay));
-        performance = (scene, showLyrics, autoplay);
+        singing = (scene, showLyrics, autoplay);
         return scene;
     }
 
@@ -129,7 +129,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         prepared = null;
         stage?.Dispose();
         stage = null;
-        performance = default;
+        singing = default;
     }
 
     /// <summary>Ends the current turn and releases any unused preview resources.</summary>

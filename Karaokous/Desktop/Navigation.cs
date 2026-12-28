@@ -9,11 +9,11 @@ namespace Karaokous;
 /// </summary>
 internal union Screen(
     HomeViewModel, SettingsViewModel, BrowserViewModel,
-    PlaylistViewModel, VocalSelectionViewModel, PerformanceViewModel);
+    PlaylistViewModel, VocalSelectionViewModel, SingingViewModel);
 
 /// <summary>Owns screen transitions, including automatic starts after an idle timeout.</summary>
 internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewModel browser,
-    PerformanceViewModel performance, SettingsViewModel configuration,
+    SingingViewModel singing, SettingsViewModel configuration,
     MenuMusic music, Notifications notifications, IHostApplicationLifetime lifetime) : IDisposable
 {
     readonly PlaylistViewModel playlist = new(queue);
@@ -51,10 +51,10 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <summary>Closes the selection or performance before switching back to a menu.</summary>
     void LeaveStage()
     {
-        if (Current is PerformanceViewModel or VocalSelectionViewModel)
+        if (Current is SingingViewModel or VocalSelectionViewModel)
         {
-            performance.Ended -= OnPerformanceEnded;
-            performance.Finish();
+            singing.Ended -= OnSongEnded;
+            singing.Finish();
         }
     }
 
@@ -111,21 +111,21 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
             BeginSong(choice);
         else
         {
-            performance.Prepare(choice.Song);
+            singing.Prepare(choice.Song);
             Current = new VocalSelectionViewModel(choice);
             ResetIdleTime();
         }
     }
 
-    /// <summary>Opens the performance for a completed vocal selection.</summary>
+    /// <summary>Opens the singing screen after vocal selection.</summary>
     void BeginSong(SongSelection choice)
     {
         try
         {
-            if (performance.Start(choice))
+            if (singing.Start(choice))
             {
-                performance.Ended += OnPerformanceEnded;
-                Current = performance;
+                singing.Ended += OnSongEnded;
+                Current = singing;
             }
             else
             {
@@ -135,7 +135,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         }
         catch
         {
-            performance.Finish();
+            singing.Finish();
             Browse();
             throw;
         }
@@ -144,7 +144,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <summary>Continues the playlist or returns to browsing when the turn ends.</summary>
     void Advance()
     {
-        if (performance.ContinuePlaylist)
+        if (singing.ContinuePlaylist)
             OpenQueue();
         else
             Browse();
@@ -153,7 +153,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <summary>
     /// Distinguishes normal completion from a playback failure before choosing the next screen.
     /// </summary>
-    void OnPerformanceEnded(string? error)
+    void OnSongEnded(string? error)
     {
         if (error == null)
             Advance();
@@ -212,7 +212,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     public void Dispose()
     {
         timeout?.Dispose();
-        performance.Ended -= OnPerformanceEnded;
+        singing.Ended -= OnSongEnded;
     }
 
     /// <summary>Directs committed search text to the browser while it has focus.</summary>
@@ -225,8 +225,8 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <summary>Routes the pause shortcut to the active player.</summary>
     public void TogglePause()
     {
-        if (Current is PerformanceViewModel)
-            performance.TogglePause();
+        if (Current is SingingViewModel)
+            singing.TogglePause();
         else if (Current is BrowserViewModel)
             browser.TogglePause();
         else if (Current is HomeViewModel or SettingsViewModel)
@@ -259,8 +259,8 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
                 HandleVocals(vocals, VocalSelectionViewModel.Result.Cancel);
                 break;
 
-            case PerformanceViewModel:
-                HandlePerformance(performance.Back());
+            case SingingViewModel:
+                HandleSinging(singing.Back());
                 break;
         }
     }
@@ -292,8 +292,8 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
                 vocals.MoveRow(direction, height);
                 break;
 
-            case PerformanceViewModel:
-                performance.Pause?.Move(direction);
+            case SingingViewModel:
+                singing.Pause?.Move(direction);
                 break;
         }
     }
@@ -333,8 +333,8 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
                 HandleVocals(vocals, vocals.HandleKey(key, height));
                 break;
 
-            case PerformanceViewModel:
-                HandlePerformance(performance.HandleKey(key, ctrl, shift));
+            case SingingViewModel:
+                HandleSinging(singing.HandleKey(key, ctrl, shift));
                 break;
         }
     }
@@ -348,7 +348,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
 
     public void ChooseBrowserAction(int row) => HandleBrowser(browser.ChooseAction(row));
     public void ChoosePlaylistAction(int row) => HandlePlaylist(playlist.ChooseAction(row));
-    public void ChoosePauseAction(int row) => HandlePerformance(performance.ChoosePauseAction(row));
+    public void ChoosePauseAction(int row) => HandleSinging(singing.ChoosePauseAction(row));
 
     /// <summary>Applies a selected vocal option to the active song picker.</summary>
     public void ChooseVocalPart(int row)
@@ -394,15 +394,15 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     }
 
     /// <summary>Handles the destination requested by the current performance or pause menu.</summary>
-    void HandlePerformance(PerformanceViewModel.Result result)
+    void HandleSinging(SingingViewModel.Result result)
     {
         switch (result)
         {
-            case PerformanceViewModel.Result.Next:
+            case SingingViewModel.Result.Next:
                 Advance();
                 break;
 
-            case PerformanceViewModel.Result.Browse:
+            case SingingViewModel.Result.Browse:
                 Browse();
                 break;
         }

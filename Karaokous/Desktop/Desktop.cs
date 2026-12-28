@@ -62,7 +62,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     /// </summary>
     public StageScene? CreateScene() => Current switch
     {
-        PerformanceViewModel performance => playback.PerformanceScene(showLyrics: performance.Pause == null),
+        SingingViewModel singing => playback.SingingScene(showLyrics: singing.Pause == null),
         VocalSelectionViewModel => playback.ReadyScene(),
         BrowserViewModel => previews.CreateScene(),
         _ => null
@@ -140,7 +140,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
             screens.TogglePause();
         else if (ctrl && (key is Key.Up or Key.Down) && !screens.InQueue)
         {
-            bool music = Current is PerformanceViewModel or VocalSelectionViewModel;
+            bool music = Current is SingingViewModel or VocalSelectionViewModel;
             int volume = settings.ChangeVolume(music, key == Key.Up ? 1 : -1);
             notifications.Flash($"{(music ? "Music" : "Menu")} volume {volume}%");
         }
