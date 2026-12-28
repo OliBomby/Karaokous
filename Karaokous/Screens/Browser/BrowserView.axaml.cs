@@ -46,7 +46,7 @@ internal sealed partial class BrowserView : UserControl
     void OnBrowserChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(BrowserViewModel.Songs) or nameof(BrowserViewModel.Requests)
-            or nameof(BrowserViewModel.Artwork))
+            or nameof(BrowserViewModel.Artwork) or nameof(BrowserViewModel.Tile))
             RequestFrame();
     }
 

@@ -1,7 +1,8 @@
 using System.Diagnostics;
+using System.Windows.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using System.Windows.Input;
+using SkiaSharp;
 
 namespace Karaokous;
 
@@ -36,7 +37,13 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
     public Song? PickForAutoplay() => browser.PickForAutoplay();
 
+    /// <summary>Wide backgrounds zoom in place. Cover art scrolls as a repeating tile.</summary>
     public ImageBrush? Artwork { get; private set => SetProperty(ref field, value); }
+    public SKImage? Tile { get; private set => SetProperty(ref field, value); }
+
+    /// <summary>Elapsed browser time in seconds, sampled at the display refresh rate.</summary>
+    public double TileTime { get; set => SetProperty(ref field, value); }
+
     public Bitmap? Ground { get; private set => SetProperty(ref field, value); }
     public Bitmap? Mask { get; private set => SetProperty(ref field, value); }
     public CroppedBitmap? Icon { get; private set => SetProperty(ref field, value); }
@@ -53,8 +60,11 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action chooseSong)
     {
         var song = Selected;
-        Artwork = ShowVideo ? null : BrowserArtwork.Background(theme, song, height, Artwork);
-        Background = ShowVideo || Artwork != null ? null : theme.Picture("songs_bg_default.svg");
+        var picture = ShowVideo ? null : BrowserArtwork.Background(theme, song);
+
+        Tile = picture?.Tile;
+        Artwork = BrowserArtwork.Photo(picture?.Background, Artwork);
+        Background = ShowVideo || picture != null ? null : theme.Picture("songs_bg_default.svg");
         Ground = theme.Picture("songs_bg_ground.svg");
         Mask = theme.Picture("songs_bg.svg");
         Title = browser.Title(song);

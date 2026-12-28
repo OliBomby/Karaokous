@@ -8,24 +8,20 @@ namespace Karaokous;
 /// <summary>Selects themed browser images and creates the visible set of interactive covers.</summary>
 internal static class BrowserArtwork
 {
-    /// <summary>Resolves the background for the selected song and current theme.</summary>
-    public static ImageBrush? Background(MenuTheme theme, Song? song, double height, ImageBrush? current = null)
-    {
-        if (theme.Songs.Get(song?.Background ?? song?.Cover) is not { } picture)
-            return null;
+    /// <summary>Falls back to the cover for songs without a separate backdrop.</summary>
+    public static SongPictures.Picture? Background(MenuTheme theme, Song? song) =>
+        theme.Songs.Get(song?.Background ?? song?.Cover);
 
-        // A refresh for a neighboring cover should not reset the pan.
-        if (current?.Source == picture.Background)
+    /// <summary>Retains the zoom position when neighboring covers finish loading.</summary>
+    public static ImageBrush? Photo(Bitmap? image, ImageBrush? current)
+    {
+        if (image == null)
+            return null;
+        if (current?.Source == image)
             return current;
 
-        var brush = new ImageBrush(picture.Background)
-        {
-            Stretch = picture.Tile ? Stretch.Fill : Stretch.UniformToFill,
-            TileMode = picture.Tile ? TileMode.Tile : TileMode.None
-        };
-
-        BrowserAnimation.MoveBackground(brush, 0, height);
-
+        var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        BrowserAnimation.ZoomBackground(brush, 0);
         return brush;
     }
 

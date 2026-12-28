@@ -1,5 +1,4 @@
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -12,7 +11,7 @@ namespace Karaokous.Tests;
 public sealed class BrowserTests
 {
     [AvaloniaFact]
-    public async Task CoverOnlyArtworkStaysSquareAndPansLeft()
+    public async Task CoverOnlyArtworkStaysSquareAndPansLeftInSubpixelSteps()
     {
         using var profile = new TestProfile();
         using var theme = new MenuTheme("default");
@@ -32,36 +31,50 @@ public sealed class BrowserTests
         }
 
         theme.Songs.BeginFrame(Canvas.Width);
-        Assert.Null(BrowserArtwork.Background(theme, song, 768));
+        Assert.Null(BrowserArtwork.Background(theme, song));
         await theme.Songs.LoadVisibleAsync()!;
 
-        var brush = BrowserArtwork.Background(theme, song, 768);
-        Assert.NotNull(brush);
-        Assert.Equal(brush.DestinationRect.Rect.Width, brush.DestinationRect.Rect.Height);
+        var tile = BrowserArtwork.Background(theme, song)?.Tile;
+        Assert.NotNull(tile);
+        Assert.Equal(tile.Width, tile.Height);
 
-        var background = new Border { Background = brush };
-        background.Measure(new Size(Canvas.Width, 768));
-        background.Arrange(new Rect(0, 0, Canvas.Width, 768));
+        // A single scanline captures the movement of the vertical stripe.
+        var background = new AlbumTiles { Source = tile };
+        background.Measure(new Size(Canvas.Width, 1));
+        background.Arrange(new Rect(0, 0, Canvas.Width, 1));
+        using var target = new RenderTargetBitmap(new PixelSize(Canvas.Width, 1));
 
-        SKColor Sample(double seconds, int x)
+        SKColor[] RenderRow(double seconds)
         {
-            BrowserAnimation.MoveBackground(brush, seconds, 768);
-            using var target = new RenderTargetBitmap(new PixelSize(Canvas.Width, 768));
+            background.Elapsed = seconds;
             target.Render(background);
 
             using var png = new MemoryStream();
             target.Save(png, PngBitmapEncoderOptions.Default);
 
             using var result = SKBitmap.Decode(png.ToArray());
-            return result.GetPixel(x, 384);
+            return result.Pixels;
         }
 
-        // Test actual rendered pixels. Avalonia interprets brush offsets in
-        // texture coordinates, the opposite sign from translating a control.
-        Assert.Equal(SKColors.Red, Sample(0, 305));
-        Assert.Equal(SKColors.Blue, Sample(4, 305));
-        Assert.Equal(SKColors.Red, Sample(4, 250));
-        Assert.Equal(SKColors.Red, Sample(20, 305));
+        var start = RenderRow(0);
+        var moved = RenderRow(4);
+        Assert.Equal(SKColors.Red, start[305]);
+        Assert.Equal(SKColors.Blue, moved[305]);
+        Assert.Equal(SKColors.Red, moved[250]);
+        Assert.Equal(start, RenderRow(20));
+
+        // Measure the stripe's right edge by adding up fractional red coverage.
+        // At 60 Hz each frame should move about 0.23 px, even across the wrap.
+        double Edge(double seconds) =>
+            RenderRow(seconds).Skip(300).Take(60).Sum(pixel => (int)pixel.Red) / 255d;
+
+        double previous = Edge(19.5);
+        for (int frame = 1; frame <= 60; frame++)
+        {
+            double current = Edge(19.5 + frame / 60d);
+            Assert.InRange(previous - current, .05, .45);
+            previous = current;
+        }
     }
 
     [Fact]

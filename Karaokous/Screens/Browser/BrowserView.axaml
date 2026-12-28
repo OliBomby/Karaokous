@@ -5,6 +5,7 @@
              x:DataType="app:BrowserViewModel" x:CompileBindings="True" Focusable="True">
     <Grid ClipToBounds="True">
         <Border Background="{Binding Artwork}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <app:AlbumTiles Source="{Binding Tile}" Elapsed="{Binding TileTime}" IsHitTestVisible="False" />
         <Image Source="{Binding Ground}" Stretch="UniformToFill" />
         <Image Source="{Binding Mask}" Stretch="UniformToFill" />
         <app:ThemeText Face="songs_song" Text="{Binding Title}" Margin="44,142,72,0" />

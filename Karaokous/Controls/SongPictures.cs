@@ -9,7 +9,8 @@ namespace Karaokous;
 /// </summary>
 internal sealed class SongPictures(string theme) : IDisposable
 {
-    internal sealed record Picture(Bitmap Cover, Bitmap Background, double Aspect, bool Tile);
+    /// <summary>A carousel cover with either a wide photo or a repeating tile for the browser.</summary>
+    internal sealed record Picture(Bitmap Cover, double Aspect, Bitmap? Background = null, SKImage? Tile = null);
 
     readonly record struct Key(string File, int ScreenWidth);
 
@@ -27,7 +28,7 @@ internal sealed class SongPictures(string theme) : IDisposable
         visible.Clear();
 
         // Avoid decoding the whole carousel for every pixel of a window drag.
-        width = Math.Max(Canvas.Width, (pixelWidth + 255) / 256 * 256);
+        width = pixelWidth > 0 ? (pixelWidth + 127) / 128 * 128 : Canvas.Width;
     }
 
     /// <summary>Return a cached image immediately or request it for this frame.</summary>
@@ -112,10 +113,30 @@ internal sealed class SongPictures(string theme) : IDisposable
 
         // Decide how to display the original, before reducing it for the menu.
         bool tile = bitmap.Width <= 512 || bitmap.Width <= bitmap.Height * 1.1;
-        var cover = ScaledCopy(bitmap, .15 * key.ScreenWidth);
-        var background = tile ? ScaledCopy(bitmap, .2 * key.ScreenWidth) : MenuTheme.Copy(bitmap);
+        double aspect = (double)bitmap.Width / bitmap.Height;
+        var cover = ScaledCopy(bitmap, .15 * Math.Max(Canvas.Width, key.ScreenWidth));
 
-        return new Picture(cover, background, (double)bitmap.Width / bitmap.Height, tile);
+        if (!tile)
+            return new Picture(cover, aspect, Background: MenuTheme.Copy(bitmap));
+
+        return new Picture(cover, aspect, Tile: CreateTile(bitmap, key.ScreenWidth));
+    }
+
+    /// <summary>
+    /// Filter large artwork once on the worker. Keeping the texture close to
+    /// its displayed size lets the moving sampler pick up even thin edges.
+    /// </summary>
+    static SKImage CreateTile(SKBitmap source, int screenWidth)
+    {
+        int width = screenWidth / AlbumTiles.Columns;
+        if (source.Width <= width)
+            return SKImage.FromBitmap(source);
+
+        int height = Math.Max(1, (int)Math.Round((double)width * source.Height / source.Width));
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+        using var tile = source.Resize(new SKSizeI(width, height), sampling);
+        tile.SetImmutable();
+        return SKImage.FromBitmap(tile);
     }
 
     SKBitmap? Load(string path)
@@ -156,7 +177,8 @@ internal sealed class SongPictures(string theme) : IDisposable
     static void Release(Picture? picture)
     {
         picture?.Cover.Dispose();
-        picture?.Background.Dispose();
+        picture?.Background?.Dispose();
+        picture?.Tile?.Dispose();
     }
 
     public void Dispose()

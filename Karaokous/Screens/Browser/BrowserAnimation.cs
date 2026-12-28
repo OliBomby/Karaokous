@@ -70,10 +70,12 @@ internal sealed class BrowserAnimation
             cover.Pulse = picker.Focus == SongBrowser.Row.Playlist ? pulse : 0;
 
         if (browser.Artwork != null)
-            MoveBackground(browser.Artwork, now - entered, height);
+            ZoomBackground(browser.Artwork, now - entered);
+        else if (browser.Tile != null)
+            browser.TileTime = now - entered;
 
         // A search with no results and a stationary list need no more frames.
-        return browser.Artwork != null || from != target
+        return browser.Artwork != null || browser.Tile != null || from != target
             || picker.Focus == SongBrowser.Row.Songs && browser.Songs.Length > 0
             || picker.Focus == SongBrowser.Row.Playlist && browser.Requests.Length > 0;
     }
@@ -107,29 +109,11 @@ internal sealed class BrowserAnimation
         return Math.Sqrt(brightness) - 1;
     }
 
-    /// <summary>Applies the idle pan to the browser's background brush.</summary>
-    public static void MoveBackground(ImageBrush brush, double elapsed, double height)
+    /// <summary>Gently zooms a wide photo around its center.</summary>
+    public static void ZoomBackground(ImageBrush brush, double elapsed)
     {
-        if (brush.TileMode == TileMode.Tile && brush.Source is IImage artwork)
-        {
-            // Performous repeats the image five times across a width-sized,
-            // vertically centered surface. The viewport clips the top and bottom.
-            double width = Math.Round(Canvas.Width / 5d);
-            var image = artwork.Size;
-            double tileHeight = Math.Max(1, Math.Round(width * image.Height / image.Width));
-
-            // Avalonia samples the repeated brush from this offset. Advancing
-            // the sample origin moves the visible artwork to the left.
-            double x = elapsed % 20 / 20 * width;
-            double y = (tileHeight - height) / 2;
-
-            brush.DestinationRect = new RelativeRect(x, y, width, tileHeight, RelativeUnit.Absolute);
-        }
-        else
-        {
-            double size = 1.15 + .15 * Math.Sin(elapsed);
-            double edge = (1 - size) / 2;
-            brush.DestinationRect = new RelativeRect(edge, edge, size, size, RelativeUnit.Relative);
-        }
+        double size = 1.15 + .15 * Math.Sin(elapsed);
+        double edge = (1 - size) / 2;
+        brush.DestinationRect = new RelativeRect(edge, edge, size, size, RelativeUnit.Relative);
     }
 }
