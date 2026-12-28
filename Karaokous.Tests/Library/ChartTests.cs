@@ -28,7 +28,7 @@ public sealed class ChartTests
         var audio = profile.Audio;
         var (song, chart) = profile.CreateSong();
 
-        Assert.Equal(audio, song.Audio, ignoreCase: true);
+        Assert.Equal(audio, song.Audio);
         Assert.True(song.Matches("ete"));
         Assert.False(song.Matches("no-match"));
         Assert.InRange(song.Id, 1, 9007199254740991);

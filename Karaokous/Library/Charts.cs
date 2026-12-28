@@ -92,14 +92,18 @@ internal static class Charts
             string path = Path.GetFullPath(name, folder);
             string root = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
 
-            if (path.StartsWith(root, StringComparison.Ordinal) && File.Exists(path))
+            // Use the directory's spelling even when File.Exists accepts the chart's
+            // casing. Mix discovery compares these paths with directory entries.
+            if (files.Contains(path))
                 return path;
 
-            var match = files.FirstOrDefault(candidate =>
-                Path.GetFileName(candidate).Equals(name, StringComparison.OrdinalIgnoreCase));
-
+            var match = files.FirstOrDefault(candidate => candidate.Equals(path, StringComparison.OrdinalIgnoreCase));
             if (match != null)
                 return match;
+
+            // The directory listing only covers siblings. Charts can also name subfolders.
+            if (path.StartsWith(root, StringComparison.Ordinal) && File.Exists(path))
+                return path;
         }
 
         if (pattern.Length == 0)
