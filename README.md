@@ -116,4 +116,4 @@ Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ct
 
 Karaokous keeps its settings, favorites, queue and screenshots in its own profile folder. Take a screenshot to see the full path briefly on screen. To install a custom theme, put its files in `themes/MyTheme` inside that folder, then select **MyTheme** under **Configure → Game → Theme**.
 
-[GPL version 2 or later](LICENSE.md) · [Credits and notices](NOTICE.md) · [Asset licenses](licenses) · [Contributing](https://github.com/OliBomby/Karaokous/blob/main/CONTRIBUTING.md)
+[GPL version 2 or later](LICENSE.md) · [Credits and third-party notices](NOTICE.md) · [Contributing](https://github.com/OliBomby/Karaokous/blob/main/CONTRIBUTING.md)

@@ -1,9 +1,9 @@
 Performous is
    Copyright (C) 2006-2026 The Performous Team
 
-Performous is GNU GPLv2 or later. Some parts of the project may have more
-liberal licenses, see licenses/ for details.  See NOTICE.md for
-information on copyright holders and licenses of specific parts.
+Performous is GNU GPLv2 or later. Karaokous uses the same license.
+See [NOTICE.md](NOTICE.md) for credits and the licenses of individual assets
+and third-party components.
 
 
                     GNU GENERAL PUBLIC LICENSE
