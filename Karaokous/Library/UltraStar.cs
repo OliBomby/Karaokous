@@ -152,7 +152,7 @@ internal static class UltraStar
             string lyric = note.Groups[4].Value;
 
             // A tempo change can fall inside the note. Convert both boundaries independently.
-            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric, pitch));
+            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric, pitch, Freestyle: row[0] == 'F'));
 
             if (relative && first)
                 shift = tick;

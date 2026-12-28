@@ -4,6 +4,24 @@ namespace Karaokous.Tests;
 public sealed class ChartTests
 {
     [Fact]
+    public void OnlyUltraStarFreestyleNotesAreMarked()
+    {
+        var chart = UltraStar.Read("""
+            #BPM:120
+            : 0 4 5 Sing
+            F 4 4 5  freely
+            * 8 4 5  here
+            R 12 4 5  and
+            G 16 4 5  there
+            E
+            """, new());
+
+        var notes = chart.Parts.Single().Lines.Single().Notes;
+        Assert.Equal([false, true, false, false, false], notes.Select(note => note.Freestyle));
+        Assert.Equal(new Syllable(.5, 1, " freely", 5, Freestyle: true), notes[1]);
+    }
+
+    [Fact]
     public void ResolvesAudioAndPreservesSyllableBoundaries()
     {
         using var profile = new TestProfile();

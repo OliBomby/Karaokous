@@ -36,6 +36,8 @@ You can also click menu options and song covers. Click the selected cover to sin
 
 ![Karaokous highlighting the current lyric with the next line underneath](.github/images/stage.png)
 
+In UltraStar songs, *italics* mark freestyle syllables (`F`) on both the current and upcoming lines.
+
 **No songs showing up?** No songs are included. Each recording needs a file with timed lyrics. Keep the audio alongside an UltraStar text file, a SingStar melody XML file, or a Frets on Fire `song.ini` with vocal MIDI. Press **Ctrl+R** in the browser to rescan.
 
 ## Let guests request songs

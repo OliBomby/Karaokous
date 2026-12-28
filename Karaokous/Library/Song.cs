@@ -10,7 +10,8 @@ namespace Karaokous;
 /// <param name="End">Time in seconds when the note ends.</param>
 /// <param name="Text">Lyric fragment, including spaces used to identify word boundaries.</param>
 /// <param name="Pitch">Chart pitch used for the optional guide tone.</param>
-internal sealed record Syllable(double Start, double End, string Text, double Pitch = 0);
+/// <param name="Freestyle">Whether the chart marks this syllable as freestyle.</param>
+internal sealed record Syllable(double Start, double End, string Text, double Pitch = 0, bool Freestyle = false);
 
 /// <summary>A chart line whose first and last syllables determine its visible time span.</summary>
 internal sealed record Phrase(Syllable[] Notes)

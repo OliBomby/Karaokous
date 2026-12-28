@@ -93,7 +93,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             double zoom = Zoom(note, time, settings.Progressive);
             active ??= layout.Current with { Fill = highlight.Fill, Stroke = highlight.Stroke };
 
-            var glyph = canvas.Text.Raster(note.Text, zoom > 1 ? active : style, lyric: true);
+            var glyph = canvas.Text.Raster(note.Text, zoom > 1 ? active : style, lyric: true, italic: note.Freestyle);
             double lift = i == 0 && liftFirst ? Lift(note.Start - time) / canvas.Scale : 0;
             double center = x + shape.Centers[i] * scale;
 

@@ -127,7 +127,7 @@ internal sealed class Typography(string theme) : IDisposable
     }
 
     /// <summary>Extracts the glyph contours and the height needed to rasterize the layout.</summary>
-    static SKPath Outline(TextBlock layout, out int height)
+    static SKPath Outline(TextBlock layout, bool italic, out int height)
     {
         // The text box uses rounded ascenders and descenders without line gap.
         var runs = layout.FontRuns.Where(r => r.Style.LetterSpacing == 0).ToArray();
@@ -143,7 +143,8 @@ internal sealed class Typography(string theme) : IDisposable
 
             using var font = new SKFont(run.Typeface, run.Style.FontSize)
             {
-                Embolden = run.Style.FontWeight >= 700 && !run.Typeface.IsBold
+                Embolden = run.Style.FontWeight >= 700 && !run.Typeface.IsBold,
+                SkewX = italic && !run.Typeface.IsItalic ? -.22f : 0
             };
 
             var glyphs = MemoryMarshal.AsBytes(run.Glyphs.AsSpan());
@@ -151,7 +152,10 @@ internal sealed class Typography(string theme) : IDisposable
 
             float offset = font.Embolden ? run.Style.FontSize / 48 : 0;
 
-            builder.AddPath(path, offset, above - run.Line.BaseLine - offset);
+            // Slant about the middle of the letters while keeping the original
+            // advances, even for theme fonts without an italic face.
+            float shift = font.SkewX * font.Size / 3;
+            builder.AddPath(path, offset + shift, above - run.Line.BaseLine - offset);
         }
 
         return builder.Detach();
@@ -161,10 +165,11 @@ internal sealed class Typography(string theme) : IDisposable
     /// <param name="text">Text to shape as one run.</param>
     /// <param name="style">Font and outline settings parsed from the theme.</param>
     /// <param name="lyric">Whether to use the lyric rendering rules for this run.</param>
-    public Raster Render(string text, Style style, bool lyric)
+    /// <param name="italic">Whether to italicize upright glyphs without changing the layout.</param>
+    public Raster Render(string text, Style style, bool lyric, bool italic = false)
     {
         var layout = Layout(text, style, lyric);
-        using var outlinePath = Outline(layout, out int height);
+        using var outlinePath = Outline(layout, italic, out int height);
 
         // Bold outlines can overlap. Simplify the finished path so its even-odd
         // fill rule survives and letters like P and e retain their counters.

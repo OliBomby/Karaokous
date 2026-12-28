@@ -185,6 +185,34 @@ public sealed class RenderingTests
         Assert.True(RenderWord("o").SequenceEqual(RenderWord("\u043e")), "mixed-script lyric pixels");
     }
 
+    [Theory]
+    [InlineData(.5)] // Preview
+    [InlineData(1.75)] // Current line, before the cue
+    [InlineData(2.5)] // Highlighted
+    public void FreestyleSyllablesHaveDistinctInk(double time)
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var surface = new TestSurface(canvas);
+        surface.Resize(Canvas.Width, 240);
+
+        byte[] Render(bool freestyle)
+        {
+            var part = new Part("Voice", [
+                new Phrase([new(0, 1, "Sing")]),
+                new Phrase([new(1, 2, "Sing"), new(2, 3, " freely", Freestyle: freestyle)])
+            ]);
+            using var lyrics = new Lyrics(canvas, [part], new Settings());
+            surface.Begin();
+            lyrics.Draw(time);
+            canvas.End();
+            return surface.Bitmap.GetPixelSpan().ToArray();
+        }
+
+        // Reuse the same glyph cache for both versions of the same word.
+        Assert.False(Render(false).SequenceEqual(Render(true)));
+    }
+
     [Fact]
     public void ShortSyllablesGrowAtSubpixelPrecision()
     {

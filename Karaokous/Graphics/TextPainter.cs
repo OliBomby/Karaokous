@@ -24,8 +24,8 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
 {
     const int CachePixelBudget = 12_000_000;
     readonly Typography type = new(canvas.Theme);
-    readonly Dictionary<(string, Style, bool), Glyph> cache = [];
-    readonly Queue<(string, Style, bool)> order = [];
+    readonly Dictionary<(string Text, Style Style, bool Lyric, bool Italic), Glyph> cache = [];
+    readonly Queue<(string Text, Style Style, bool Lyric, bool Italic)> order = [];
     long cachedPixels;
 
     public ThemeFonts Fonts => type.Fonts;
@@ -36,14 +36,14 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     /// <summary>
     /// Returns the cached rendering for this text, style and lyric mode or draws it on first use.
     /// </summary>
-    public Glyph Raster(string text, Style style, bool lyric)
+    public Glyph Raster(string text, Style style, bool lyric, bool italic = false)
     {
-        var key = (text, style, lyric);
+        var key = (text, style, lyric, italic);
 
         if (cache.TryGetValue(key, out var glyph))
             return glyph;
 
-        var pixels = type.Render(text, style, lyric);
+        var pixels = type.Render(text, style, lyric, italic);
         using var bitmap = pixels.Bitmap;
         GlyphImage image = lyric ? SKImage.FromBitmap(bitmap) : new StageImage(bitmap);
         glyph = new Glyph(image, pixels.Advance, pixels.Height, pixels.Padding, bitmap.Width * bitmap.Height);
