@@ -6,6 +6,7 @@ namespace Karaokous;
 internal sealed class SettingsOptions(Settings settings, Display display, GuestServer guests)
 {
     static readonly Settings Defaults = new();
+    static readonly string[] JumpLabels = ["Off", "Gaps only", "Every syllable"];
     static readonly string[] BarLabels = ["Black", "Background", "Darkened background", "Blurred video"];
     static readonly string[] PhoneModes = ["Off", "This computer", "Local network"];
 
@@ -43,6 +44,13 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
         new("Lyric font size", "Resize both lyric lines. While singing, use Ctrl + or Ctrl - to adjust and Ctrl 0 to reset.",
             () => $"{settings.LyricSize}%", settings.ChangeLyricSize,
             () => settings.LyricSize = Defaults.LyricSize),
+
+        new("Lyric jump", "Lift every syllable or just the first one after a pause of at least 1.5 seconds.",
+            () => JumpLabels[(int)settings.LyricJump], CycleLyricJump, () => settings.LyricJump = Defaults.LyricJump),
+
+        new("Lyric jump height", "Set how far syllables rise before their cue, from 1 to 100 pixels.",
+            () => $"{settings.LyricJumpHeight} px", step => settings.LyricJumpHeight += step,
+            () => settings.LyricJumpHeight = Defaults.LyricJumpHeight),
 
         Toggle("Autoplay", "Keep playing random songs after the playlist is empty.",
             s => s.Autoplay, value => settings.Autoplay = value),
@@ -107,6 +115,13 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
         Toggle("Write ReplayGain tags to files", "Save measured loudness to supported audio files.",
             s => s.WriteTags, value => settings.WriteTags = value)
     ];
+
+    /// <summary>Cycles through the lyric jump modes in menu order.</summary>
+    void CycleLyricJump(int direction)
+    {
+        int count = JumpLabels.Length;
+        settings.LyricJump = (LyricJumpMode)(((int)settings.LyricJump + direction + count) % count);
+    }
 
     /// <summary>Selects the next display mode and applies it to the window.</summary>
     void CycleDisplay(int direction)

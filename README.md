@@ -113,6 +113,8 @@ Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ct
 
 - **Game** changes the theme, lyrics, autoplay, playlist timing and guest access.
   - **Lyric font size** adjusts both the current and upcoming lines from 50% to 200% in 10% steps. At 100%, the lyrics use the theme’s original size. The player still fits the lines to the space available for each singer.
+  - **Lyric jump** defaults to **Gaps only**, which lifts the first syllable after a pause of at least 1.5 seconds. Choose **Every syllable** to lift each syllable before its cue, or **Off** to disable the jump.
+  - **Lyric jump height** sets the lift from 1 to 100 pixels in one-pixel steps. The default is 5 pixels.
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
 - **Audio** has separate **Menu volume** (menu music, previews and jukebox) and **Music volume** (singing) controls. You can also configure song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.

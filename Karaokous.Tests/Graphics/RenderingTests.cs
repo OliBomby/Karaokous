@@ -3,6 +3,49 @@ namespace Karaokous.Tests;
 /// <summary>Checks pixel-level behavior of the stage renderer on a windowless Skia canvas.</summary>
 public sealed class RenderingTests
 {
+    [Theory]
+    [InlineData(683)]
+    [InlineData(1366)]
+    public void LyricJumpsUseTheSelectedCuesAndPhysicalPixelHeight(int width)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Shadow = false, Centered = true };
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(width, 360);
+
+        // Measure the visible syllable at the peak of its jump, 0.3 seconds before the cue.
+        int Top(params Phrase[] lines)
+        {
+            using var lyrics = new Lyrics(canvas, [new Part("Voice", lines)], settings);
+            surface.Begin();
+            lyrics.Draw(2.2);
+            canvas.End();
+
+            int first = Array.FindIndex(surface.Bitmap.Pixels, pixel => pixel.Red > 0);
+            Assert.True(first >= 0);
+            return first / width;
+        }
+
+        var cue = new Phrase([new(2.5, 3, "Sing")]);
+        var later = new Phrase([new(1.5, 2.5, " "), new(2.5, 3, "Sing")]);
+        var preview = new Phrase([new(1.5, 2.5, " ")]);
+        int resting = Top(new Phrase([new(0, 1.01, "First")]), cue);
+        Assert.Equal(resting - 5, Top(new Phrase([new(0, 1, "First")]), cue));
+        Assert.Equal(resting, Top(later));
+
+        settings.LyricJump = LyricJumpMode.Off;
+        Assert.Equal(resting, Top(cue));
+        int previewResting = Top(preview, cue);
+
+        settings.LyricJump = LyricJumpMode.EverySyllable;
+        settings.LyricJumpHeight = 101;
+        Assert.Equal(resting - 100, Top(later));
+        Assert.Equal(previewResting - 100, Top(preview, cue));
+        settings.LyricJumpHeight = 0;
+        Assert.Equal(resting - 1, Top(later));
+    }
+
     [Fact]
     public void ChangingLyricSizeRewrapsThePlayingSong()
     {

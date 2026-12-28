@@ -7,6 +7,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
 {
     const double LookAheadSeconds = 4;
     const double SlideSeconds = .5;
+    const double JumpLeadSeconds = 1.5;
     const double FadePerSecond = .6;
 
     readonly LyricLayout layout = new(canvas.Text, parts, settings);
@@ -107,10 +108,10 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         if (settings.Shadow)
             shadow.Draw(x, y, scale, row.Current.HalfWidth, next?.Preview.HalfWidth ?? 0, opacity, previewOpacity);
 
-        DrawLine(row.Notes, row.Current, layout.Current, x, y, scale, time, opacity);
+        DrawLine(row, row.Current, layout.Current, x, y, scale, time, opacity);
 
         if (next != null)
-            DrawLine(next.Notes, next.Preview, layout.Preview, x, y + spacing, scale, time, previewOpacity);
+            DrawLine(next, next.Preview, layout.Preview, x, y + spacing, scale, time, previewOpacity);
     }
 
     /// <summary>Computes the new line's opacity across the preceding gap.</summary>
@@ -121,10 +122,17 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     /// Draws syllables around their measured centers so independent scaling preserves word
     /// spacing.
     /// </summary>
-    void DrawLine(Syllable[] notes, Shape shape, Style style, double x, double y,
+    void DrawLine(Row row, Shape shape, Style style, double x, double y,
         double scale, double time, double opacity)
     {
         scale *= shape.Scale;
+        var notes = row.Notes;
+        int jumpingNotes = settings.LyricJump switch
+        {
+            LyricJumpMode.EverySyllable => notes.Length,
+            LyricJumpMode.GapsOnly when row.Start - row.PreviousEnd >= JumpLeadSeconds => 1,
+            _ => 0
+        };
 
         for (int i = 0; i < notes.Length; i++)
         {
@@ -137,7 +145,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             active ??= layout.Current with { Fill = highlight.Fill, Stroke = highlight.Stroke };
 
             var glyph = canvas.Text.Raster(note.Text, zoom > 1 ? active : style, lyric: true, italic: note.Freestyle);
-            double lift = Lift(note.Start - time) / canvas.Scale;
+            double lift = i < jumpingNotes ? Lift(note.Start - time, settings.LyricJumpHeight) / canvas.Scale : 0;
             double center = x + shape.Centers[i] * scale;
 
             canvas.Text.Draw(glyph, center, y - lift, scale * zoom, opacity);
@@ -147,15 +155,13 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     /// <summary>
     /// Returns the lift in pixels as each syllable approaches its cue.
     /// </summary>
-    static double Lift(double secondsUntilStart)
+    static double Lift(double secondsUntilStart, double liftPixels)
     {
-        const double liftPixels = 4;
-        const double leadSeconds = 1.5;
         const double riseSeconds = 1.13;
         const double settleSeconds = .28;
         const double settleExponent = 2.25;
 
-        if (secondsUntilStart is < 0 or >= leadSeconds)
+        if (secondsUntilStart is < 0 or >= JumpLeadSeconds)
             return 0;
 
         if (secondsUntilStart < settleSeconds)
@@ -165,7 +171,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         }
 
         // Ease into a short hold at full height before settling.
-        double rise = Math.Min(1, (leadSeconds - secondsUntilStart) / riseSeconds);
+        double rise = Math.Min(1, (JumpLeadSeconds - secondsUntilStart) / riseSeconds);
 
         return liftPixels * rise * rise * (3 - 2 * rise);
     }

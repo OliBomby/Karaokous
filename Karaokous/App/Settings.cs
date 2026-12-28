@@ -8,6 +8,9 @@ namespace Karaokous;
 /// </summary>
 internal enum VideoBars { Black = 0, Background = 1, Darkened = 2, Blurred = 3 }
 
+/// <summary>Which syllables rise before their cue.</summary>
+internal enum LyricJumpMode { Off = 0, GapsOnly = 1, EverySyllable = 2 }
+
 /// <summary>
 /// Holds the active profile's preferences and per-chart adjustments shared by the desktop and
 /// player.
@@ -49,6 +52,15 @@ internal sealed class Settings : IJsonOnDeserialized
     public int LyricSize { get; set => field = Math.Clamp(value, 50, 200); } = 100;
 
     public void ChangeLyricSize(int steps) => LyricSize += 10 * steps;
+
+    public LyricJumpMode LyricJump
+    {
+        get;
+        set => field = Enum.IsDefined(value) ? value : LyricJumpMode.GapsOnly;
+    } = LyricJumpMode.GapsOnly;
+
+    /// <summary>Maximum lift in physical pixels, independent of lyric size.</summary>
+    public int LyricJumpHeight { get; set => field = Math.Clamp(value, 1, 100); } = 5;
 
     public bool Autoplay { get; set; }
     public bool Fullscreen { get; set; }
