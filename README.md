@@ -37,11 +37,7 @@ Windows and Mac builds are unsigned, so you may see a warning when opening the i
 2. **Find a song.** Choose **Perform**. Type to search, then use **← / →** to select a song.
 3. **Press Enter** to sing. For a duet or group song, choose **Start** for all voices or highlight a singer and press **Enter** for just that part. In a duet, use **↑ / ↓** to move between the two names. After five seconds without input, all voices start automatically. Moving the cursor stops the timer.
 
-You can also click menu options and song covers. Click the selected cover to sing or queue it. Right-click to go back and use the mouse wheel to move through a list.
-
 ![Karaokous highlighting the current lyric with the next line underneath](.github/images/stage.png)
-
-In UltraStar songs, *italics* mark freestyle syllables (`F`) on both the current and upcoming lines.
 
 **No songs showing up?** No songs are included. Each recording needs a file with timed lyrics. Keep the audio alongside an UltraStar text file, a SingStar melody XML file, or a Frets on Fire `song.ini` with vocal MIDI. Press **Ctrl+R** in the browser to rescan.
 
