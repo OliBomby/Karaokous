@@ -1,5 +1,35 @@
 # Karaokous and Performous compared
 
+## Skia playback on Avalonia’s compositor
+
+The progress bar changed about 60 times a second after the switch to [StageRenderer](src/Controls/StageRenderer.cs), up from 47 in the same test. The gap between visible changes in the lyric area fell from 65 ms to 42 ms at the 95th percentile. Playback used 16% less CPU. Median resident memory increased by 10.6 MiB during playback, and the menu appeared 21 ms later at startup.
+
+| Linux x64, median of five launches | Before `e4ed3dc` | After `1ec3501` |
+| --- | ---: | ---: |
+| First visible menu | 900.4 ms | 921.7 ms |
+| Home CPU | 129.0% | 129.3% |
+| Playlist CPU | 0.0% | 0.0% |
+| Song browser CPU | 110.8% | 109.4% |
+| Playback CPU | 138.6% | 116.6% |
+| Playback RSS | 450.5 MiB | 461.1 MiB |
+| Full-width window updates per second | 46.6 | 60.4 |
+| Visible progress changes per second | 46.6 | 60.39 |
+| P95 gap between progress changes | 33.9 ms | 23.7 ms |
+| Lyric area changes per second | 25.18 | 33.2 |
+| P95 gap between lyric area changes | 65.0 ms | 41.6 ms |
+| Displayed video changes per second | 29.6 | 30.2 |
+| P95 gap between video changes | 61.1 ms | 52.0 ms |
+| Paused CPU | 0.4% | 0.8% |
+| Paused window updates per second | 0.0 | 0.0 |
+
+The [benchmark](CONTRIBUTING.md#desktop-benchmark) ran on a 1366 × 768 Xvfb display with software graphics, .NET 11 Release, shared runtime, pre-rendered artwork and dummy audio. Both builds played the same silent chart with a 1280 × 720, 30 fps video. The [raw measurements](docs/skia-desktop.csv) exclude a warmup per build and alternate launch order for five pairs. CPU includes FFmpeg, with 100% equal to one logical core. RSS sums the process tree and can count shared pages more than once.
+
+The instrumented video has solid backgrounds behind two sampled regions. The benchmark counts visible changes to the bar and lyric area independently of the movie. A syllable can stay still between notes. A five-second sample can include an extra video change at its boundary. These numbers describe the virtual display and this chart. The earlier desktop comparison below used a different video and sampled only the video marker and window updates.
+
+**Visual checks.** All 135 stage frames and 176 menu captures matched the existing Linux reference hashes. The visible pause screen matched Print Screen at 960 × 540, 1280 × 960 and 1920 × 1080, and at 125% and 150% display scaling. A separate before-and-after check of the first frame under the duet selector matched exactly for 1280 × 720, 640 × 480 and 1366 × 768 video sources.
+
+The 40 live menu captures used four themes and five screens per theme. The median absolute channel difference per image was 0.023 out of 255 with still artwork and 0.391 with a running video, using the mean over pixels within each image. These captures include animated tints and unsynchronized video. The largest difference was in the song browser, where the video counters showed frames 205 and 208.
+
 ## Event-driven desktop
 
 A paused song keeps the last picture until something changes. This eliminated repeated full-window updates in all five paused samples. Median CPU during playback fell by 8%. Startup times varied between launches.
