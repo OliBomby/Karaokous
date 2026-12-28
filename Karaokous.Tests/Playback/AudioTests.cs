@@ -189,6 +189,57 @@ public sealed class AudioTests
     }
 
     [AvaloniaFact]
+    public async Task LiveShortcutsKeepQueuedFramesPainting()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        profile.CreateSong(withAudio: true);
+        var settings = new Settings { Shadow = true, Normalize = false, Port = 0 };
+        using var host = DesktopHost.Create(settings);
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        await desktop.OpenAsync(openBrowser: false, play: profile.Main);
+        var stage = host.Services.GetRequiredService<PlaybackSession>().Live;
+
+        using var pixels = new SkiaSharp.SKBitmap(320, 180);
+        using var target = new SkiaSharp.SKCanvas(pixels);
+        var queued = Assert.IsType<StageScene>(desktop.CreateScene());
+
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.Control)
+        {
+            desktop.KeyDown(key, modifiers, 768);
+
+            // The compositor can still paint the previous frame after the UI
+            // has prepared a scene but before the new message reaches it.
+            var next = Assert.IsType<StageScene>(desktop.CreateScene());
+            Assert.True(queued.Paint(target, 320, 180), $"Queued paint after {modifiers} {key}");
+            queued = next;
+        }
+
+        Press(Key.L);
+        Assert.False(settings.Shadow);
+        Press(Key.L);
+        Assert.True(settings.Shadow);
+        Press(Key.F5, KeyModifiers.None);
+        Assert.Equal(-10, stage.Gap);
+        Press(Key.F6, KeyModifiers.None);
+        Assert.Equal(0, stage.Gap);
+        Press(Key.F6, KeyModifiers.Control | KeyModifiers.Shift);
+        Assert.Equal(100, stage.Gap);
+        Press(Key.F7);
+        Assert.Equal(0, stage.Gap);
+
+        foreach (var key in new[] { Key.H, Key.K, Key.OemComma, Key.OemPeriod, Key.S, Key.C, Key.V, Key.B, Key.Up, Key.Down })
+            Press(key);
+
+        desktop.KeyDown(Key.Home, KeyModifiers.Control, 768);
+        Assert.False(queued.Paint(target, 320, 180));
+        Assert.True(desktop.CreateScene()!.Paint(target, 320, 180));
+
+        desktop.KeyDown(Key.Pause, KeyModifiers.None, 768);
+        Assert.False(desktop.CreateScene()!.Paint(target, 320, 180));
+    }
+
+    [AvaloniaFact]
     public async Task AutoplayContinuesOnlyPlaylistPlayback()
     {
         using var profile = new TestProfile();

@@ -14,7 +14,9 @@ internal sealed class Canvas : IDisposable
     SKPaint? fadingShadow;
     readonly SKPaint paint = new();
     SKCanvas target = null!;
-    StageScene? scene;
+
+    /// <summary>The scene still allowed to paint, or null after its resources were retired.</summary>
+    public StageScene? CurrentScene { get; private set; }
 
     public int PixelWidth { get; private set; }
     public int PixelHeight { get; private set; }
@@ -39,14 +41,14 @@ internal sealed class Canvas : IDisposable
     public StageScene CreateScene(Action draw)
     {
         StopDrawing();
-        return scene = new StageScene(this, draw);
+        return CurrentScene = new StageScene(this, draw);
     }
 
     /// <summary>Waits for any paint in progress before allowing its resources to be replaced.</summary>
     public void StopDrawing()
     {
-        scene?.Close();
-        scene = null;
+        CurrentScene?.Close();
+        CurrentScene = null;
     }
 
     /// <summary>Whether the current draw asked Avalonia for a follow-up frame.</summary>

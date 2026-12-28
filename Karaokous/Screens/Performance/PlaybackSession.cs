@@ -8,6 +8,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     SongSelection? choice;
     StageView? prepared;
     Stage? stage;
+    (StageScene? Scene, bool ShowLyrics, bool Autoplay) performance;
     double lastProgress;
 
     public event Action<string?>? Ended;
@@ -42,9 +43,17 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         if (stage is not { } current)
             return null;
 
+        var canvas = display.Canvas;
         bool autoplay = Autoplay;
 
-        return display.Canvas.CreateScene(() => current.Draw(showLyrics, autoplay));
+        // Live settings such as the lyric shadow are read during each paint.
+        // Retiring an unchanged scene would leave queued compositor frames blank.
+        if (canvas.CurrentScene is { } active && performance == (active, showLyrics, autoplay))
+            return active;
+
+        var scene = canvas.CreateScene(() => current.Draw(showLyrics, autoplay));
+        performance = (scene, showLyrics, autoplay);
+        return scene;
     }
 
     /// <summary>
@@ -120,6 +129,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         prepared = null;
         stage?.Dispose();
         stage = null;
+        performance = default;
     }
 
     /// <summary>Ends the current turn and releases any unused preview resources.</summary>
