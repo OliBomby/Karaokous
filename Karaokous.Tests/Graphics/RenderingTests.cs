@@ -3,6 +3,33 @@ namespace Karaokous.Tests;
 /// <summary>Checks pixel-level behavior of the stage renderer on a windowless Skia canvas.</summary>
 public sealed class RenderingTests
 {
+    [Fact]
+    public void ChangingLyricSizeRewrapsThePlayingSong()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        using var canvas = new Canvas(settings);
+        var notes = Enumerable.Range(0, 6).Select(i => new Syllable(i, i + 1, " word")).ToArray();
+        var part = new Part("Voice", [new Phrase(notes)]);
+        var layout = new LyricLayout(canvas.Text, [part], settings);
+
+        var original = layout.Panels(768)[0];
+        Assert.Equal(1, original.Scale);
+        Assert.Single(original.Rows);
+
+        settings.LyricSize = 250;
+        var large = layout.Panels(768)[0];
+        Assert.Equal(2, large.Scale);
+        Assert.True(large.Rows.Length > 1);
+        Assert.Equal(notes, large.Rows.SelectMany(row => row.Notes));
+        Assert.Same(large.Rows, layout.Panels(768)[0].Rows);
+
+        settings.LyricSize = 0;
+        var small = layout.Panels(768)[0];
+        Assert.Equal(.5, small.Scale);
+        Assert.Single(small.Rows);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -23,6 +50,11 @@ public sealed class RenderingTests
         Assert.Equal(180, panels[0].Y);
         Assert.True(panels[0].Y + 2 * LyricLayout.RowSpacing * panels[0].Scale < panels[1].Y);
         Assert.True(panels[1].Y + LyricLayout.RowSpacing * panels[1].Scale < 360);
+
+        settings.LyricSize = 200;
+        panels = layout.Panels(768);
+        Assert.Equal(2, panels[0].Scale);
+        Assert.True(panels[0].Y + 2 * LyricLayout.RowSpacing * panels[0].Scale < panels[1].Y);
     }
 
     [Theory]

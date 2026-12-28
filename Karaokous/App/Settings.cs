@@ -45,6 +45,11 @@ internal sealed class Settings : IJsonOnDeserialized
     public bool Shadow { get; set; } = true;
     public bool Progressive { get; set; } = true;
 
+    /// <summary>Size of both lyric lines as a percentage of the theme's default.</summary>
+    public int LyricSize { get; set => field = Math.Clamp(value, 50, 200); } = 100;
+
+    public void ChangeLyricSize(int steps) => LyricSize += 10 * steps;
+
     public bool Autoplay { get; set; }
     public bool Fullscreen { get; set; }
     public int Monitor { get; set; }

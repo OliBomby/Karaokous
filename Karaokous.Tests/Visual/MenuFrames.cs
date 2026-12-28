@@ -204,6 +204,15 @@ internal static class MenuFrames
                 if (name == "browser")
                     CheckBrowserChanges(host.Services, desktop);
 
+                if (name == "game")
+                {
+                    for (int i = 0; i < 4; i++)
+                        desktop.KeyDown(Key.Down, KeyModifiers.None, 768);
+
+                    desktop.KeyDown(Key.Right, KeyModifiers.None, 768);
+                    Assert.Equal(110, settings.LyricSize);
+                }
+
                 if (name is "options" or "game" or "graphic" or "devices" or "audio" or "paths")
                 {
                     window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
@@ -211,6 +220,13 @@ internal static class MenuFrames
 
                     if (host.Services.GetRequiredService<Notifications>().Message != "Settings saved")
                         throw new InvalidOperationException($"Ctrl+S failed on {name}");
+                }
+
+                if (name == "game")
+                {
+                    Assert.Equal(110, Storage.Load<Settings>("settings.json").LyricSize);
+                    desktop.KeyDown(Key.R, KeyModifiers.Control, 768);
+                    Assert.Equal(100, settings.LyricSize);
                 }
 
                 window.Close();
@@ -235,7 +251,7 @@ internal static class MenuFrames
         await Capture("last-option", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down]);
         await Capture("game", game);
         await Capture("game-highlight", [.. game, Key.Down]);
-        await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 8)]);
+        await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 9)]);
         await Capture("graphic", [.. configure, Key.Down, Key.Enter]);
         await Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
         await Capture("audio", audio);

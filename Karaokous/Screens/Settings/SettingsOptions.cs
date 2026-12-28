@@ -40,6 +40,10 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
         Toggle("Lyric shadow", "Place a soft, translucent black background behind the current and upcoming lyrics.",
             s => s.Shadow, value => settings.Shadow = value),
 
+        new("Lyric font size", "Resize both lyric lines. While singing, use Ctrl + or Ctrl - to adjust and Ctrl 0 to reset.",
+            () => $"{settings.LyricSize}%", settings.ChangeLyricSize,
+            () => settings.LyricSize = Defaults.LyricSize),
+
         Toggle("Autoplay", "Keep playing random songs after the playlist is empty.",
             s => s.Autoplay, value => settings.Autoplay = value),
 

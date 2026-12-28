@@ -11,6 +11,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     public const double RowSpacingFraction = .04;
     public const double RowSpacing = RowSpacingFraction * Canvas.Width;
     public const double MaxZoom = 1.1;
+    // The preview moves up by one row as the following line comes into view.
+    const double SlidingHeight = 3 * RowSpacing;
     const double BottomMargin = .094 * Canvas.Width;
     const double ColumnWidthFraction = .94;
     const double UsableWidth = .96;
@@ -37,20 +39,20 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     readonly Panel[] panels = new Panel[parts.Length];
 
     /// <summary>
-    /// Returns the layout for the current stage height, reusing it until the available space
-    /// changes.
+    /// Reuses measured rows until the viewport or lyric size changes the available width.
     /// </summary>
     /// <param name="height">Available height in the stage's logical coordinate system.</param>
     public ReadOnlySpan<Panel> Panels(double height)
     {
         var grid = VoiceGrid.Fit(parts.Length, height);
 
-        // A duet needs room below the midpoint for P1's pair and P2's bottom margin.
+        double size = settings.LyricSize / 100d;
         double scale = parts.Length switch
         {
-            1 => 1,
-            2 => Math.Clamp(height / 2 / (VoiceGrid.PairHeight + BottomMargin), .05, 1),
-            _ => Math.Max(.05, grid.Scale)
+            // A centered line needs room for two rows and half a glyph below it.
+            1 => Math.Min(size, height / (settings.Centered ? 5 * RowSpacing : SlidingHeight)),
+            2 => size * Math.Clamp(height / 2 / (VoiceGrid.PairHeight + BottomMargin), .05, 1),
+            _ => Math.Min(size * grid.Scale, grid.CellHeight / SlidingHeight)
         };
 
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
@@ -77,8 +79,14 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
 
         if (parts.Length <= 2)
         {
-            bool centered = parts.Length == 1 ? settings.Centered : index == 0;
-            double baseline = centered ? middle : height - BottomMargin * scale;
+            // Let enlarged rows grow upward, keeping the slide clear of the song title.
+            double margin = scale <= 1 ? BottomMargin * scale : BottomMargin + SlidingHeight * (scale - 1);
+            double baseline = height - margin;
+
+            if (parts.Length == 1 && settings.Centered)
+                baseline = middle;
+            else if (parts.Length == 2 && index == 0)
+                baseline = Math.Min(middle, baseline - SlidingHeight * scale);
 
             return (Canvas.Width / 2d, baseline);
         }

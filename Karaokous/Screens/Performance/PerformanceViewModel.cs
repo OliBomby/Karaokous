@@ -207,6 +207,15 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
                 notifications.Flash(settings.Centered ? "Centered lyrics" : "Normal lyrics");
                 break;
 
+            case Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0:
+                if (key is Key.D0 or Key.NumPad0)
+                    settings.LyricSize = 100;
+                else
+                    settings.ChangeLyricSize(key is Key.OemPlus or Key.Add ? 1 : -1);
+
+                notifications.Flash($"Lyric font size {settings.LyricSize}%");
+                break;
+
             case Key.OemComma or Key.OemPeriod:
                 settings.VideoDelayMs += key == Key.OemComma ? -10 : 10;
                 notifications.Flash($"Video delay {settings.VideoDelayMs} ms");

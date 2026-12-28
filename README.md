@@ -70,6 +70,7 @@ On macOS, use **Command** in place of **Ctrl**.
 | Ctrl+Home | Return to the start |
 | Ctrl+H | Switch between Asian highlighting (the default) and Western highlighting |
 | Ctrl+K / Ctrl+L | Center the lyrics / toggle the lyric shadow |
+| Ctrl++ / Ctrl+− / Ctrl+0 | Enlarge lyrics / shrink lyrics / reset to 100% |
 | Ctrl+F5 / Ctrl+F6 | Adjust lyric timing by −10 / +10 ms. Hold Shift for 100 ms steps |
 | Ctrl+F7 | Reset lyric timing for this song |
 | Ctrl+, / Ctrl+. | Adjust video delay |
@@ -111,6 +112,7 @@ The first time you create a mix, Karaokous downloads the tools and model. Your a
 Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ctrl+S** to save and look for **Settings saved**. **Ctrl+R** resets the selected option and **Esc** goes back.
 
 - **Game** changes the theme, lyrics, autoplay, playlist timing and guest access.
+  - **Lyric font size** adjusts both the current and upcoming lines from 50% to 200% in 10% steps. At 100%, the lyrics use the theme’s original size. The player still fits the lines to the space available for each singer.
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
 - **Audio** has separate **Menu volume** (menu music, previews and jukebox) and **Music volume** (singing) controls. You can also configure song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.

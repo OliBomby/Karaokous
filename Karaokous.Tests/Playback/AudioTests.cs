@@ -219,6 +219,14 @@ public sealed class AudioTests
         Assert.False(settings.Shadow);
         Press(Key.L);
         Assert.True(settings.Shadow);
+        Press(Key.OemPlus, KeyModifiers.Control | KeyModifiers.Shift);
+        Assert.Equal(110, settings.LyricSize);
+        Press(Key.OemMinus);
+        Assert.Equal(100, settings.LyricSize);
+        Press(Key.Subtract);
+        Assert.Equal(90, settings.LyricSize);
+        Press(Key.D0);
+        Assert.Equal(100, settings.LyricSize);
         Press(Key.F5, KeyModifiers.None);
         Assert.Equal(-10, stage.Gap);
         Press(Key.F6, KeyModifiers.None);
