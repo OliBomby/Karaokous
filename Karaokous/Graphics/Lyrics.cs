@@ -7,7 +7,6 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
 {
     const double LookAheadSeconds = 4;
     const double SlideSeconds = .5;
-    const double PauseBeforeLift = 1.5;
     const double FadePerSecond = .6;
 
     readonly LyricLayout layout = new(canvas.Text, parts, settings);
@@ -108,10 +107,10 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         if (settings.Shadow)
             shadow.Draw(x, y, scale, row.Current.HalfWidth, next?.Preview.HalfWidth ?? 0, opacity, previewOpacity);
 
-        DrawLine(row.Notes, row.Current, layout.Current, x, y, scale, time, opacity, liftFirst: gap >= PauseBeforeLift);
+        DrawLine(row.Notes, row.Current, layout.Current, x, y, scale, time, opacity);
 
         if (next != null)
-            DrawLine(next.Notes, next.Preview, layout.Preview, x, y + spacing, scale, time, previewOpacity, liftFirst: false);
+            DrawLine(next.Notes, next.Preview, layout.Preview, x, y + spacing, scale, time, previewOpacity);
     }
 
     /// <summary>Computes the new line's opacity across the preceding gap.</summary>
@@ -123,7 +122,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     /// spacing.
     /// </summary>
     void DrawLine(Syllable[] notes, Shape shape, Style style, double x, double y,
-        double scale, double time, double opacity, bool liftFirst)
+        double scale, double time, double opacity)
     {
         scale *= shape.Scale;
 
@@ -138,7 +137,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             active ??= layout.Current with { Fill = highlight.Fill, Stroke = highlight.Stroke };
 
             var glyph = canvas.Text.Raster(note.Text, zoom > 1 ? active : style, lyric: true, italic: note.Freestyle);
-            double lift = i == 0 && liftFirst ? Lift(note.Start - time) / canvas.Scale : 0;
+            double lift = Lift(note.Start - time) / canvas.Scale;
             double center = x + shape.Centers[i] * scale;
 
             canvas.Text.Draw(glyph, center, y - lift, scale * zoom, opacity);
@@ -146,7 +145,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     }
 
     /// <summary>
-    /// Returns the vertical displacement in theme units as the next line approaches its cue.
+    /// Returns the lift in pixels as each syllable approaches its cue.
     /// </summary>
     static double Lift(double secondsUntilStart)
     {
