@@ -1,5 +1,6 @@
 namespace Karaokous.Tests;
 
+/// <summary>Exercises absolute tempo changes, relative ticks, duets and backward seeks.</summary>
 public sealed class TempoTests
 {
     [Fact]
@@ -15,7 +16,9 @@ public sealed class TempoTests
             : 16 4 0  after
             E
             """, new()).Parts.Single();
+
         var notes = part.Lines.Single().Notes;
+
         Assert.True(notes[0].Start == .25 && notes[0].End == .5, "earlier notes ignore later tempo changes");
         Assert.True(notes[1].Start == .5 && notes[1].End == 2.875, "held syllable spans two tempo changes");
         Assert.True(notes[2].Start == 3 && notes[2].End == 3.25, "tempo changes accumulate elapsed seconds once");
@@ -34,6 +37,7 @@ public sealed class TempoTests
             : 4 2 9 Second
             E
             """, new()).Parts;
+
         Assert.True(duet[0].Lines[0].Start == 1.5 && duet[0].Lines[0].End == 3 && duet[1].Lines[0].Start == 1,
             "an inline change can split a note and each singer restarts at the header tempo");
     }
@@ -50,6 +54,7 @@ public sealed class TempoTests
             : 8 4 4 Second
             E
             """, new()).Parts;
+
         Assert.True(shared.All(part => part.Lines[0].Start == 1.5), "both singers see changes before the first P marker");
     }
 
@@ -66,6 +71,7 @@ public sealed class TempoTests
             * 2 2 10 Second
             E
             """, new()).Parts.Single().Lines;
+
         Assert.True(relative[1].Start == 2 && relative[1].End == 2.5, "relative notes use absolute BPM ticks");
     }
 

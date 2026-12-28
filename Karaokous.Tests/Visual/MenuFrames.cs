@@ -5,12 +5,15 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Karaokous;
 using SkiaSharp;
 using static SDL2.SDL;
 
-// Load the real AXAML pages and send the same routed key events as a user.
-// The test controls the first draw so the background tint starts at zero.
+namespace Karaokous.Tests;
+
+/// <summary>
+/// Load the real AXAML pages and send the same routed key events as a user.
+/// The test controls the first draw so the background tint starts at zero.
+/// </summary>
 internal static class MenuFrames
 {
     public static void Capture(string folder, string library)
@@ -23,14 +26,19 @@ internal static class MenuFrames
 
         SDL_SetMainReady();
         SDL_SetHint("SDL_AUDIODRIVER", "dummy");
-        if (SDL_Init(SDL_INIT_AUDIO) != 0) throw new IOException(SDL_GetError());
+
+        if (SDL_Init(SDL_INIT_AUDIO) != 0)
+            throw new IOException(SDL_GetError());
 
         try
         {
             foreach (string theme in Assets.Themes())
                 CaptureTheme(folder, library, theme);
         }
-        finally { SDL_Quit(); }
+        finally
+        {
+            SDL_Quit();
+        }
     }
 
     static void CreateLibrary(string library)
@@ -48,7 +56,9 @@ internal static class MenuFrames
             """);
 
         using var image = new SKBitmap(1366, 768);
+
         image.Erase(new SKColor(81, 102, 128));
+
         using (var file = File.Create(Path.Combine(library, "back.png")))
             image.Encode(file, SKEncodedImageFormat.Png, 100);
     }
@@ -58,41 +68,53 @@ internal static class MenuFrames
         var menus = services.GetRequiredService<MenuPresenter>();
         var home = (HomeViewModel)menus.Page!;
         var originalRows = home.Rows;
+
         Dispatcher.UIThread.RunJobs();
+
         if (menus.Page != home || home.Rows != originalRows)
             throw new InvalidOperationException("Idle frame rebuilt the home menu");
 
         desktop.Scroll(1, menus.Height);
         Dispatcher.UIThread.RunJobs();
+
         if (menus.Page != home || !home.Rows[1].Selected)
             throw new InvalidOperationException("Scrolling should update the existing home view model");
 
         var message = new string('A', 141);
+
         menus.Notifications.Flash(message);
+
         if (menus.Notifications.Message != message[..140])
             throw new InvalidOperationException("Long notification changed its visible text");
+
         menus.Notifications.Clear();
 
         // Commands expire even when the same view model stays on screen.
         originalRows[0].Command.Execute(null);
+
         if (desktop.Current is not HomeViewModel)
             throw new InvalidOperationException("An old button survived a change of selection");
 
         // A pointer release can also arrive before the next frame is drawn.
         var currentRows = home.Rows;
+
         currentRows[1].Command.Execute(null);
         currentRows[0].Command.Execute(null);
         Dispatcher.UIThread.RunJobs();
+
         if (menus.Page is not PlaylistViewModel playlist)
             throw new InvalidOperationException("Retired button accepted a click");
 
         // A phone can change the visible queue without any desktop input.
         var queue = services.GetRequiredService<Playlist>();
         var song = services.GetRequiredService<Catalog>().Songs.Single();
+
         Task.Run(() => queue.Add(song, 200, "Guest")).GetAwaiter().GetResult();
         Dispatcher.UIThread.RunJobs();
+
         if (menus.Page != playlist || !playlist.Rows[0].Title.Contains("Guest"))
             throw new InvalidOperationException("Guest request did not reach the open playlist");
+
         queue.Clear();
     }
 
@@ -101,9 +123,12 @@ internal static class MenuFrames
         var menus = services.GetRequiredService<MenuPresenter>();
         var browser = (BrowserViewModel)menus.Page!;
         var motion = new BrowserAnimation();
+
         motion.Tick(browser, 768, 0, 0);
+
         var initial = browser.Artwork!.DestinationRect;
         bool moving = motion.Tick(browser, 768, 1, .5);
+
         if (!moving || browser.Songs[0].Pulse <= 0 || browser.Artwork.DestinationRect == initial)
             throw new InvalidOperationException("Cover pulse or background motion stopped");
 
@@ -111,6 +136,7 @@ internal static class MenuFrames
         // and restore it when the search is cleared.
         desktop.Type("nothing matches this title");
         Dispatcher.UIThread.RunJobs();
+
         if (menus.Page != browser || browser.Songs.Length != 0 || browser.Artwork != null || browser.Icon != null)
             throw new InvalidOperationException("Empty search retained the previous song");
 
@@ -119,6 +145,7 @@ internal static class MenuFrames
 
         desktop.Back();
         Dispatcher.UIThread.RunJobs();
+
         if (menus.Page != browser || browser.Songs.Length != 1 || browser.Artwork == null || browser.Background != null)
             throw new InvalidOperationException("Clearing search failed to restore the song");
     }
@@ -126,6 +153,7 @@ internal static class MenuFrames
     static void CaptureTheme(string folder, string library, string theme)
     {
         string prefix = theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();
+
         void Capture(string name, params Key[] keys)
         {
             var settings = new Settings
@@ -139,37 +167,53 @@ internal static class MenuFrames
 
             using var host = DesktopHost.Create(settings);
             host.Start();
+
             try
             {
                 host.Services.GetRequiredService<BackgroundJobs>().InitialLoad.GetAwaiter().GetResult();
+
                 if (host.Services.GetRequiredService<Catalog>().Songs.Length != 1)
                     throw new InvalidDataException("Missing menu fixture");
 
                 var desktop = host.Services.GetRequiredService<Desktop>();
+
                 desktop.OpenAsync(openBrowser: false, play: null).GetAwaiter().GetResult();
+
                 var window = host.Services.GetRequiredService<MainWindow>();
+
                 window.Show();
 
                 // Route the entire sequence before the first layout and animation tick.
                 foreach (var key in keys)
                     window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
+
                 Dispatcher.UIThread.RunJobs();
 
                 using var captured = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, window.RenderScaling));
+
                 window.Capture(captured);
                 captured.Save(Path.Combine(folder, $"{prefix}-{name}.png"), PngBitmapEncoderOptions.Default);
-                if (name == "home") CheckMenuChanges(host.Services, desktop);
-                if (name == "browser") CheckBrowserChanges(host.Services, desktop);
+
+                if (name == "home")
+                    CheckMenuChanges(host.Services, desktop);
+                if (name == "browser")
+                    CheckBrowserChanges(host.Services, desktop);
+
                 if (name is "options" or "game" or "graphic" or "devices" or "audio" or "paths")
                 {
                     window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
                     Dispatcher.UIThread.RunJobs();
+
                     if (host.Services.GetRequiredService<Notifications>().Message != "Settings saved")
                         throw new InvalidOperationException($"Ctrl+S failed on {name}");
                 }
+
                 window.Close();
             }
-            finally { host.StopAsync().GetAwaiter().GetResult(); }
+            finally
+            {
+                host.StopAsync().GetAwaiter().GetResult();
+            }
         }
 
         Capture("home");
@@ -181,6 +225,7 @@ internal static class MenuFrames
         Key[] configure = [Key.Down, Key.Down, Key.Enter];
         Key[] game = [.. configure, Key.Enter];
         Key[] audio = [.. configure, Key.Down, Key.Down, Key.Down, Key.Enter];
+
         Capture("options", configure);
         Capture("last-option", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down]);
         Capture("game", game);
@@ -197,6 +242,7 @@ internal static class MenuFrames
         // The real playlist picks a random background on entry. Supply just
         // one image in this temporary profile so every capture is repeatable.
         string art = Directory.CreateDirectory(Path.Combine(Storage.Home, "themes", theme, "backgrounds")).FullName;
+
         File.Copy(Assets.Find(theme, "backgrounds/blue_band.svg")!, Path.Combine(art, "blue_band.svg"));
         File.Delete(Path.Combine(Storage.Home, "queue.json"));
         Capture("queue", Key.Down, Key.Enter);
@@ -211,10 +257,12 @@ internal static class MenuFrames
         // once and let each new host restore the list on startup.
         var queue = new Playlist(new Settings());
         var song = new Song(Path.Combine(library, "song.txt"), "Studio", "Acceptance Test", "silence.wav");
+
         foreach (string singer in new[] { "Jo", "Lena", "Sam", "Mia", "Max", "Ari", "Rin", "Leo" })
             queue.Add(song, 200, singer);
 
         Key[] playlist = [Key.Down, Key.Enter];
+
         Capture("queued-browser", Key.Enter);
         Capture("browser-popup", Key.Enter, Key.Down, Key.Enter);
         Capture("browser-view", Key.Enter, Key.Down, Key.Enter, Key.Down, Key.Down);
@@ -224,8 +272,10 @@ internal static class MenuFrames
         Capture("queued-end", [.. playlist, .. Enumerable.Repeat(Key.Down, 8)]);
 
         File.Delete(Path.Combine(Storage.Home, "queue.json"));
+
         string chart = Path.Combine(library, "song.txt");
         string solo = File.ReadAllText(chart);
+
         WriteParts(chart, "Mira", "Leo");
         Capture("duet", Key.Enter, Key.Enter);
         Capture("duet-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
@@ -249,12 +299,16 @@ internal static class MenuFrames
             "#TITLE:Acceptance Test", "#ARTIST:Studio", "#BPM:120",
             "#AUDIO:silence.wav", "#BACKGROUND:back.png"
         };
-        for (int i = 0; i < singers.Length; i++) lines.Add($"#P{i + 1}:{singers[i]}");
+
+        for (int i = 0; i < singers.Length; i++)
+            lines.Add($"#P{i + 1}:{singers[i]}");
+
         for (int i = 0; i < singers.Length; i++)
         {
             lines.Add($"P {i + 1}");
             lines.Add(": 0 16 3 Test");
         }
+
         lines.Add("E");
         File.WriteAllLines(chart, lines);
     }
@@ -266,11 +320,14 @@ internal static class MenuFrames
         using var host = DesktopHost.Create(new Settings { Theme = theme.Name, Port = 0 });
         var window = host.Services.GetRequiredService<MainWindow>();
         var scene = new Avalonia.Controls.Panel();
+
         scene.SetValue(ThemeText.PaletteProperty, theme);
         scene.Children.AddRange(layers);
         window.Content = scene;
         window.Show();
+
         using var captured = window.CaptureRenderedFrame() ?? throw new InvalidDataException(path);
+
         captured.Save(path, PngBitmapEncoderOptions.Default);
         window.Close();
     }
@@ -288,6 +345,7 @@ internal static class MenuFrames
             stage.DrawBackground(42);
             stage.DrawClock(42, 120);
         });
+
         foreach (string name in new[] { "resume", "restart", "skip", "abort", "quit" })
         {
             var surface = new StageSurface { DataContext = scene };

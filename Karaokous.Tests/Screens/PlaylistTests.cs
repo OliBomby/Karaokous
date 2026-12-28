@@ -2,6 +2,7 @@ using Avalonia.Input;
 
 namespace Karaokous.Tests;
 
+/// <summary>Exercises guest scheduling and host edits against a changing queue.</summary>
 public sealed class PlaylistTests
 {
     [Fact]
@@ -23,7 +24,9 @@ public sealed class PlaylistTests
         ];
 
         scheduler.Arrange(requests, confirmedCount: 1, currentSinger: "CHRIS", remainingSeconds: 60);
+
         long[] expected = [1, 4, 3, 7, 5, 6, 2];
+
         Assert.True(requests.Select(r => r.Id).SequenceEqual(expected),
             "first turns, host slots, promised turns and per-singer order");
         scheduler.Arrange(requests, 1, "CHRIS", 60);
@@ -31,6 +34,7 @@ public sealed class PlaylistTests
 
         // A previous forecast alone cannot push a guest behind a first-time singer.
         List<Request> tied = [new(9, song, "New", 60), new(8, song, "Alex", 60.0001)];
+
         scheduler.Arrange(tied, 0, null, 0);
         Assert.True(tied[0].Id == 8, "request ID decides a tie within a millisecond");
         scheduler.RecordSingingTime("ALEX", 15, tied);
@@ -49,18 +53,25 @@ public sealed class PlaylistTests
 
         var settings = new Settings { Horizon = 0, Timeout = 10 };
         var q = new Playlist(settings);
+
         q.Add(song, 120, "Alex");
         q.Add(song, 120, " alex ");
         q.Add(song, 160, "Bea");
+
         var rows = q.Snapshot();
+
         Assert.True(rows[1].Entry.Name == "Bea" && rows[2].StartsIn == 300, "first turns, timeout and name folding");
         Assert.True(q.Edit(0, rows[1].Entry.Id) == null, "stale move rejected");
         q.Add(song, 50);
         Assert.True(q.Snapshot()[0].Confirmed && q.Snapshot()[0].Entry.Name == null, "host priority");
+
         var restored = new Playlist(settings);
+
         restored.Restore([song]);
         Assert.True(restored.Snapshot().SequenceEqual(q.Snapshot()), "queue persistence");
+
         var host = q.Snapshot()[0].Entry;
+
         q.Edit(0, host.Id);
         Assert.True(!q.Start(host, 50) && q.Count == 3, "cancel while choosing parts");
         Assert.True(q.Start(rows[0].Entry, 120) && q.Count == 2, "claim exactly once");
@@ -74,6 +85,7 @@ public sealed class PlaylistTests
 
         var menu = new PlaylistViewModel(q);
         var first = q.Snapshot()[0].Entry;
+
         menu.HandleKey(Key.Down, ctrl: true);
         Assert.True(menu.Index == 1 && q.Snapshot()[1].Entry == first, "playlist cursor follows a moved entry");
 
@@ -93,12 +105,15 @@ public sealed class PlaylistTests
         var queue = new Playlist(new Settings());
 
         var menu = new PlaylistViewModel(queue);
+
         PlaylistViewModel.Result Press(Key key) => menu.HandleKey(key, ctrl: false);
 
         queue.Clear();
         queue.Add(song, 90, "Alex");
         queue.Add(song, 90, "Bea");
+
         var first = queue.Snapshot()[0].Entry;
+
         Assert.True(queue.Snapshot(limit: 1).Single().Entry == first, "preview only reads the requested number of rows");
         Press(Key.Right);
         Press(Key.Down); // Remove
@@ -125,6 +140,7 @@ public sealed class PlaylistTests
         Assert.True(Press(Key.Enter).Browse && queue.Count == 0, "clear and exit");
 
         var restored = new Playlist(new Settings());
+
         restored.Restore([song]);
         Assert.True(restored.Count == 0, "cleared playlist stays empty on restart");
     }

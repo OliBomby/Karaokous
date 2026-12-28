@@ -216,6 +216,9 @@ def exercise(home, folder):
     key("Down", "Return", "Return")
     sleep(.8)
     start_menu = pixels()
+    # Ignore temporary notifications at the edge when recognizing the picker again.
+    picker_area = (385, 235, 981, 530)
+    picker = ImageGrab.grab(bbox=picker_area).tobytes()
     sleep(.35)
     assert pixels() == start_menu, "pre-song menu holds the first video frame"
     key("Down", "Right")
@@ -225,11 +228,14 @@ def exercise(home, folder):
     assert len(queue()) == 1, "a highlighted Quit must never auto-start a song"
     key("Return")
     assert len(queue()) == 1, "cancelled part selection lost the request"
-    # The guest can withdraw a request while the host is choosing parts.
+    # Wait for the picker to open before cancelling. Opening the decoder can
+    # take longer than the delay between key presses on a busy test machine.
     key("Return")
+    wait(lambda: ImageGrab.grab(bbox=picker_area).tobytes() == picker, "reopen the duet picker")
     api("remove", {"songId": 0, "entryId": queue()[0]["EntryId"]})
     key("Return")
     assert not queue(), "cancelled guest should be gone"
+    wait(lambda: ImageGrab.grab(bbox=picker_area).tobytes() != picker, "leave the cancelled duet picker")
     api("add", dict(duet, RequestedBy="Guest"))
     key("Return", "Return")
     wait(lambda: not queue(), "start duet after a guest cancellation")

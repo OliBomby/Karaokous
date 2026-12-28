@@ -1,10 +1,14 @@
-using Karaokous;
 using SkiaSharp;
 
-// Supply the same drawing code with an offscreen canvas and a fixed size.
+namespace Karaokous.Tests;
+
+/// <summary>
+/// Supply the same drawing code with an offscreen canvas and a fixed size.
+/// </summary>
 internal sealed class TestSurface(Canvas canvas) : IDisposable
 {
     public SKBitmap Bitmap { get; private set; } = new(Canvas.Width, 768, SKColorType.Bgra8888, SKAlphaType.Opaque);
+
     SKCanvas? target;
 
     public void Resize(int width, int height)
@@ -18,13 +22,17 @@ internal sealed class TestSurface(Canvas canvas) : IDisposable
     {
         target ??= new SKCanvas(Bitmap);
         canvas.Begin(target, Bitmap.Width, Bitmap.Height);
-        if (background is { } color) target.Clear(color);
+
+        if (background is { } color)
+            target.Clear(color);
     }
 
     public void Screenshot(string path)
     {
         using var file = File.Create(path);
-        if (!Bitmap.Encode(file, SKEncodedImageFormat.Png, 100)) throw new IOException(path);
+
+        if (!Bitmap.Encode(file, SKEncodedImageFormat.Png, 100))
+            throw new IOException(path);
     }
 
     public void Dispose()

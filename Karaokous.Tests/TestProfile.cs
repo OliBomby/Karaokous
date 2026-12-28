@@ -60,8 +60,11 @@ internal sealed class TestProfile : IDisposable
     public void AddOtherFormats()
     {
         var root = Songs;
+
         File.WriteAllText(Path.Combine(root, "readme.txt"), "not a chart");
+
         var duet = Path.Combine(root, "duet.txt");
+
         File.WriteAllText(duet, """
             #ARTIST:A
             #TITLE:Duo
@@ -78,6 +81,7 @@ internal sealed class TestProfile : IDisposable
             """);
 
         var xml = Path.Combine(root, "song.xml");
+
         File.WriteAllText(xml, """
             <!-- ARTIST:Studio --><!-- TITLE:Lines -->
             <MELODY Tempo="120" Resolution="Semiquaver" xmlns="urn:melody">
@@ -89,18 +93,23 @@ internal sealed class TestProfile : IDisposable
             """);
 
         var ini = Path.Combine(root, "song.ini");
+
         File.WriteAllText(ini, "[song]\nname = Chart\nartist = Artist\npreview_start_time = 1500");
+
         var midi = new MidiFile(new TrackChunk(), new TrackChunk(new SequenceTrackNameEvent("PART VOCALS"),
             new LyricEvent("Test"), new NoteOnEvent((SevenBitNumber)60, (SevenBitNumber)96),
             new NoteOffEvent((SevenBitNumber)60, (SevenBitNumber)0) { DeltaTime = 96 }));
+
         midi.Write(Path.Combine(root, "notes.mid"));
     }
 
     public Catalog ScanLibrary()
     {
         AddOtherFormats();
+
         var library = new Catalog();
         library.Scan([Songs]);
+
         return library;
     }
 

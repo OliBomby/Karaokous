@@ -39,6 +39,8 @@ KARAOKOUS_HOME=$(mktemp -d) dotnet run -c Release --project Karaokous -- --play 
 
 ## Where to make a change
 
+Open [Karaokous.slnx](Karaokous.slnx) for the application and its xUnit tests. The standalone [artwork generator](build/MenuArt) and [library benchmark](benchmarks/Library) each have their own entry point. The [integration scripts](integration) exercise an installed player, the phone client or the native inference worker.
+
 Start in [Karaokous/Screens](Karaokous/Screens). Each folder contains one screen and its helpers. For example, open [Browser](Karaokous/Screens/Browser) to work on song selection.
 
 | File | What to change |
@@ -106,6 +108,14 @@ The data templates in [MainWindow.axaml](Karaokous/Desktop/MainWindow.axaml) map
 
 [MenuStyles](Karaokous/Desktop/MenuStyles.axaml) defines the control templates. Keep keyboard focus on the screen so typing in the browser still reaches the IME. Buttons invoke the same actions as the keyboard. Use [ThemeText](Karaokous/Controls/ThemeText.cs) for a single SVG-styled label. It shares the stage’s font shaping and outline code. Avalonia handles layout, image transforms, hit testing and compositing. [MenuTheme](Karaokous/Controls/MenuTheme.cs) caches the pictures and shaped runs.
 
+### Audio and video
+
+[AudioPlayer](Karaokous/Playback/Audio/AudioPlayer.cs) coordinates one session. [AudioTracks](Karaokous/Playback/Audio/AudioTracks.cs) chooses the recording, [AudioStream](Karaokous/Playback/Audio/AudioStream.cs) decodes stereo blocks and [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) applies gain and effects. [AudioDevice](Karaokous/Playback/Audio/AudioDevice.cs) owns the SDL queue and subtracts buffered samples from the playback clock.
+
+[VideoPlayer](Karaokous/Playback/Video/VideoPlayer.cs) chooses the frame for that clock. [VideoDecoder](Karaokous/Playback/Video/VideoDecoder.cs) reads FFmpeg output into three reusable buffers. The [media helpers](Karaokous/Playback/Media) handle process startup and metadata.
+
+Only two methods need pointers. SDL copies samples during `AudioDevice.Queue`. Skia can hold a video frame after the draw returns, so [VideoFrame.BorrowImage](Karaokous/Playback/Video/VideoFrame.cs) keeps that buffer pinned until Skia releases the image.
+
 ### Playback rendering
 
 [StageSurface](Karaokous/Controls/StageSurface.cs) sits underneath the AXAML menus. On a song, overlay, window size or DPI change, the UI thread sends the current [scene](Karaokous/Graphics/StageScene.cs) and its dimensions to [StageRenderer](Karaokous/Controls/StageRenderer.cs). This Avalonia `CompositionCustomVisualHandler` borrows the compositor’s Skia canvas for one paint pass. Print Screen uses the same drawing code inside the control tree to include the stage below the menus.
@@ -133,7 +143,7 @@ A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The rendere
 
 ## Run the tests
 
-Run from the repository root after setting up the media tools. The web tests use Node.js. The Linux desktop test needs Python with Pillow, Xvfb, xauth, setxkbmap, xdotool and a system FFmpeg with test sources. Keep the system FFmpeg on your PATH and point `KARAOKOUS_NATIVE` at the player’s media tools.
+Run `dotnet test -c Release` from the repository root after setting up the media tools. The suite uses xUnit with Microsoft.Testing.Platform. The web tests use Node.js. The Linux desktop test needs Python with Pillow, Xvfb, xauth, setxkbmap, xdotool and a system FFmpeg with test sources. Keep the system FFmpeg on your PATH and point `KARAOKOUS_NATIVE` at the player’s media tools.
 
 ```sh
 dotnet build -c Release
@@ -172,7 +182,7 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1366x768x24 -noreset" \
 
 The script generates silent audio and a 30 fps test video. It runs one warmup per build, then five pairs in alternating order. Each launch uses a new profile and records the time to the first visible menu. The five rows for that launch repeat the same startup time. Compare medians within each scene. Avoid running other tests while measuring.
 
-The window counter records full-width X11 damage events. A separate marker in the video changes once per source frame. Two solid bands in the video isolate the progress bar and the lyric area. The benchmark counts changes in each region and reports the 95th percentile of the gaps between them. The lyric area includes the shadow and can stay still between notes. These are observed pixel changes on the virtual display. They cannot measure the refresh rate of a physical monitor.
+The window counter records full-width X11 damage events. Software rendering can update the window in strips. The sampler waits four milliseconds after the top strip before reading both regions. A separate marker in the video changes once per source frame. Two solid bands in the video isolate the progress bar and the lyric area. The benchmark counts changes in each region and reports the 95th percentile of the gaps between them. The lyric area includes the shadow and can stay still between notes. These are observed pixel changes on the virtual display. They cannot measure the refresh rate of a physical monitor.
 
 ### Library benchmark
 
@@ -195,7 +205,7 @@ To inspect the images, choose an empty output folder. To see the pixels that cha
 
 ```sh
 KARAOKOUS_CAPTURES="$PWD/artifacts/after" KARAOKOUS_REFERENCE="$PWD/artifacts/before" \
-  dotnet test -c Release --filter FullyQualifiedName~VisualTests
+  dotnet test -c Release -- --filter-class Karaokous.Tests.VisualTests
 ```
 
 Changed pixels appear in magenta in the corresponding `differences/` folder. For an intentional visual change, review the PNGs before copying the generated `frames.json` or `menus.json` over the matching Linux x64 manifest.

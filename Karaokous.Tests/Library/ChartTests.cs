@@ -1,5 +1,6 @@
 namespace Karaokous.Tests;
 
+/// <summary>Checks chart parsing, recording lookup and catalog refreshes across all supported formats.</summary>
 public sealed class ChartTests
 {
     [Fact]
@@ -9,13 +10,16 @@ public sealed class ChartTests
         var audio = profile.Audio;
         var (song, chart) = profile.CreateSong();
 
-        Assert.True(song.Audio.Equals(audio, StringComparison.OrdinalIgnoreCase) && song.Matches("ete") && !song.Matches("no-match"), "Unicode and file lookup");
-        var line = chart.Parts.Single().Lines.Single();
-        Assert.True(line.Start == .25 && line.End == 1.75 && line.Notes[1].Text == " again", "gap, BPM change and spaces");
-        Assert.True(song.Id is > 0 and < 9007199254740992, "safe chart ID");
-        Assert.True(Lyrics.Zoom(line.Notes[0], 1, true) == 1.1 && Lyrics.Zoom(line.Notes[0], 1, false) == 1, "progressive highlight");
-        Assert.True(Wrap.Rows(line.Notes, [100, 100], 160).Count() == 2, "wrap at a word");
-        Assert.True(Wrap.Rows([new(0, .1, "X"), new(.1, 1, " Y")], [100, 100], 160).Count() == 1, "avoid a flashing short row");
+        Assert.Equal(audio, song.Audio, ignoreCase: true);
+        Assert.True(song.Matches("ete"));
+        Assert.False(song.Matches("no-match"));
+        Assert.InRange(song.Id, 1, 9007199254740991);
+
+        var line = Assert.Single(Assert.Single(chart.Parts).Lines);
+
+        Assert.Equal(.25, line.Start);
+        Assert.Equal(1.75, line.End);
+        Assert.Equal(" again", line.Notes[1].Text);
     }
 
     [Fact]
@@ -25,13 +29,15 @@ public sealed class ChartTests
         var root = profile.Songs;
         var main = profile.Main;
         var song = profile.CreateSong().Song;
+
         profile.AddOtherFormats();
 
         var catalog = new Catalog();
+
         catalog.Scan([root, root]);
         Assert.True(catalog.Songs.Length == 4, "overlapping roots and malformed file isolation");
         catalog.Scan([root]);
-        Assert.True(catalog.Songs.Single(s => s.File == main) == song, "catalog cache round trip");
+        Assert.Equal(song, catalog.Songs.Single(s => s.File == main));
     }
 
     [Fact]
@@ -39,11 +45,13 @@ public sealed class ChartTests
     {
         using var profile = new TestProfile();
         var root = profile.Songs;
+
         profile.CreateSong();
         profile.AddOtherFormats();
 
         var duet = Path.Combine(root, "duet.txt");
         var parts = Charts.Read(duet).Chart.Parts;
+
         Assert.True(parts.Length == 2 && parts.All(p => p.Lines.Length == 2), "duet shared line");
         Assert.True(parts[0].Name == "One" && parts[1].Lines[0].Notes[0].Text == "二", "part identity");
     }
@@ -53,11 +61,13 @@ public sealed class ChartTests
     {
         using var profile = new TestProfile();
         var root = profile.Songs;
+
         profile.CreateSong();
         profile.AddOtherFormats();
 
         var xml = Path.Combine(root, "song.xml");
         var parsed = Charts.Read(xml);
+
         Assert.True(parsed.Chart.Sections.Single() == 0 && parsed.Chart.Parts.Single().Lines[0].Start == .5, "SingStar rests and sections");
     }
 
@@ -66,11 +76,38 @@ public sealed class ChartTests
     {
         using var profile = new TestProfile();
         var root = profile.Songs;
+
         profile.CreateSong();
         profile.AddOtherFormats();
 
         var ini = Path.Combine(root, "song.ini");
         var vocal = Charts.Read(ini);
+
         Assert.True(vocal.Song.Preview == 1.5 && vocal.Chart.Parts.Single().Lines[0].Notes[0].Text == "Test ", "MIDI note at tick zero");
+    }
+
+    [Fact]
+    public void SingStarDuetKeepsBothSingersOnTheSameTimeline()
+    {
+        var chart = SingStar.Read("""
+            <MELODY Tempo="120" Resolution="Semiquaver">
+              <TRACK Name="First"/>
+              <TRACK Name="Second"/>
+              <SENTENCE Singer="Solo 1">
+                <NOTE Duration="4" MidiNote="60" Lyric="Test -"/>
+              </SENTENCE>
+              <SENTENCE Singer="Solo 2">
+                <NOTE Duration="4" MidiNote="61" Lyric="Hold-"/>
+              </SENTENCE>
+              <SENTENCE Singer="Both">
+                <NOTE Duration="4" MidiNote="62" Lyric="Together"/>
+              </SENTENCE>
+            </MELODY>
+            """, new());
+
+        Assert.Equal("Test", chart.Parts[0].Lines[0].Notes[0].Text);
+        Assert.Equal("Hold~", chart.Parts[1].Lines[0].Notes[0].Text);
+        Assert.Equal(.5, chart.Parts[1].Lines[0].Start);
+        Assert.All(chart.Parts, part => Assert.Equal(1, part.Lines[1].Start));
     }
 }

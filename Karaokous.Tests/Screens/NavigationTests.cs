@@ -3,6 +3,7 @@ using Avalonia.Input;
 
 namespace Karaokous.Tests;
 
+/// <summary>Drives home, folder, browser and part-selection controls without a desktop window.</summary>
 public sealed class NavigationTests
 {
     [Fact]
@@ -39,9 +40,12 @@ public sealed class NavigationTests
         var second = temp.CreateSubdirectory("Second drive");
         string music = second.CreateSubdirectory("My songs").FullName;
         var settings = JsonSerializer.Deserialize<Settings>("""{"Folders":[]}""")!;
+
         Assert.True(settings.Folders.Length == 0 && new Settings().Folders.Length == 1, "an empty saved folder list stays empty");
+
         string[] drives = [systemRoot, second.FullName];
         var picker = new FolderPickerViewModel(settings, systemRoot, () => drives);
+
         picker.Open();
 
         Assert.True(picker.Label(2) == ".. (Drives)", "the root offers a drive list");
@@ -82,6 +86,7 @@ public sealed class NavigationTests
 
         var settings = new Settings();
         var browser = new SongBrowser(catalog, settings);
+
         browser.Refresh();
         browser.Select(Array.IndexOf(catalog.Songs, song));
 
@@ -139,18 +144,23 @@ public sealed class NavigationTests
             P 1
             : 0 16 3 One
             """;
+
         File.WriteAllText(file, solo + "\nP 2\n: 0 16 4 Two\nE\n");
 
         var guest = new Request(1, song, "Guest", 120);
         var choice = new SongSelection(file, guest);
+
         Assert.True(choice.Voices.Length == 2, "part selection starts with all voices");
+
         var cancel = new VocalSelectionViewModel(choice);
+
         cancel.HandleKey(Key.Down, 768);
         cancel.HandleKey(Key.Down, 768);
         Assert.True(!cancel.CanAutoStart && cancel.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Cancel,
             "Quit leaves the guest request unclaimed");
 
         var menu = new VocalSelectionViewModel(choice);
+
         Assert.True(menu.CanAutoStart, "unattended duet can start");
         menu.HandleKey(Key.Down, 768);
         menu.HandleKey(Key.Left, 768);
@@ -174,18 +184,23 @@ public sealed class NavigationTests
         menu.HandleKey(Key.Down, 768);
         menu.HandleKey(Key.Enter, 768);
         Assert.True(choice.Voices.Single() == choice.Chart.Parts[3], "group navigation follows the lyric grid");
+
         // Six singers fit in two columns at 16:9 and three on a short window.
         // Resize between keys without ever drawing a frame.
         var tags = Enumerable.Range(1, 6).Select(i => $"#P{i}:Singer {i}");
         var parts = Enumerable.Range(2, 5).Select(i => $"P {i}\n: 0 16 4 Test");
+
         File.WriteAllLines(file, [.. tags, solo, .. parts, "E"]);
+
         int? SelectSecondRow(double height)
         {
             var group = new SongSelection(file, guest);
             var picker = new VocalSelectionViewModel(group);
+
             picker.HandleKey(Key.Down, 768);
             picker.HandleKey(Key.Down, height);
             picker.HandleKey(Key.Enter, height);
+
             return group.PartIndex;
         }
 

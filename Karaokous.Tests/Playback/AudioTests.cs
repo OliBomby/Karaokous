@@ -3,6 +3,7 @@ using static SDL2.SDL;
 
 namespace Karaokous.Tests;
 
+/// <summary>Exercises the mixer, SDL clock, FFmpeg processes and off-vocal export with disposable audio.</summary>
 public sealed class AudioTests
 {
     [Fact]
@@ -12,6 +13,7 @@ public sealed class AudioTests
         var settings = JsonSerializer.Deserialize<Settings>("""{"Volume":100,"Suppress":true}""")!;
         var mixer = new AudioMixer(settings, null);
         float[] samples = [1, 1, 1, 0];
+
         mixer.Mix(samples, [.5f, .5f], level: 1, start: 0, guide: false);
         Assert.True(samples[0] == .0025f && samples[1] == samples[0], "suppress the center before adding vocals");
         Assert.True(samples[2] > 0 && samples[3] == -samples[2], "short vocal stems leave the backing intact");
@@ -23,6 +25,7 @@ public sealed class AudioTests
 
         var part = new Part("Test", [new Phrase([new Syllable(0, 1, "Test", 33)])]);
         var guide = new AudioMixer(settings, part);
+
         guide.Mix(samples, [], level: 1, start: 2, guide: true);
         guide.Mix(samples, [], level: 1, start: .1255, guide: true);
         Assert.True(samples[0] > 0 && samples[0] == samples[1], "the guide follows a backward seek");
@@ -31,9 +34,12 @@ public sealed class AudioTests
         Assert.True(settings.MenuVolume == 40, "legacy settings preserve the preview level");
         settings.ChangeVolume(music: true, -2);
         Assert.True(settings.Volume == 90 && settings.MenuVolume == 40, "music volume leaves the menu level alone");
+
         var muted = JsonSerializer.Deserialize<Settings>("""{"Volume":0}""")!;
+
         Assert.True(muted.MenuVolume == 0 && muted.ChangeVolume(music: false, -1) == 0, "legacy mute and lower limit");
         Assert.True(muted.ChangeVolume(music: true, 21) == 100 && muted.MenuVolume == 0, "upper limit and separate levels");
+
         var menu = new AudioMixer(settings, null, AudioMode.Menu);
         samples = Enumerable.Repeat(1f, AudioStream.Rate + 2).ToArray();
         menu.Mix(samples, [], 1, 0, false);
@@ -48,16 +54,19 @@ public sealed class AudioTests
         var temp = profile.Temp;
 
         var duplicate = Path.Combine(temp.FullName, "dates.flac");
+
         using (var encode = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=1",
             "-metadata", "DATE=2001", "-metadata", "DATX=2002", duplicate))
         {
             await encode.WaitForExitAsync(TestContext.Current.CancellationToken);
             Assert.True(encode.ExitCode == 0, "metadata fixture");
         }
+
         // FFmpeg merges repeated tags at write time. Give the second comment
         // the same name after encoding so the file contains both DATE fields.
         var bytes = File.ReadAllBytes(duplicate);
         int tag = bytes.AsSpan().IndexOf("DATX="u8);
+
         "DATE="u8.CopyTo(bytes.AsSpan(tag));
         File.WriteAllBytes(duplicate, bytes);
         Assert.True(MediaInfo.Probe(duplicate).Duration == 1 && Loudness.Gain(duplicate) == 1,
@@ -68,12 +77,13 @@ public sealed class AudioTests
     public void ReadsDurationAndLimitsGain()
     {
         using var profile = new TestProfile();
-        var (song, chart) = profile.CreateSong(withAudio: true);
+        var song = profile.CreateSong(withAudio: true).Song;
         var audio = profile.Audio;
 
         Assert.True(Math.Abs(MediaInfo.DurationOf(song) - 3) < .02, "real duration");
 
         var level = Loudness.Measure(audio, TestContext.Current.CancellationToken);
+
         Assert.True(level.Peak > 0 && level.Peak * level.Factor <= 1.00001, "peak-limited gain");
     }
 
@@ -81,21 +91,27 @@ public sealed class AudioTests
     public async Task ReusesAnAlternateWithoutReplacingUserCharts()
     {
         using var profile = new TestProfile();
-        var (song, chart) = profile.CreateSong(withAudio: true);
+        var song = profile.CreateSong(withAudio: true).Song;
         var audio = profile.Audio;
         var root = profile.Songs;
         var main = profile.Main;
 
         var alternate = Path.Combine(root, "off-vocal.ogg");
+
         File.Copy(audio, alternate);
+
         var mix = await Separator.Generate(song, false, _ => { }, TestContext.Current.CancellationToken);
         var copy = Path.ChangeExtension(main, "off-vocal.txt");
+
         Assert.True(mix == alternate && Charts.Read(copy).Song.Audio == mix, "reuse alternate without a model");
+
         var offVocal = Charts.Read(copy).Song;
-        Assert.True(AudioTracks.Mixes(offVocal).Contains(audio), "an off-vocal chart finds its original by chart name");
+
+        Assert.Contains(audio, AudioTracks.Mixes(offVocal));
+
         File.WriteAllText(copy, "user-owned");
         await Separator.Generate(song, true, _ => { }, TestContext.Current.CancellationToken);
-        Assert.True(File.ReadAllText(copy) == "user-owned", "preserve existing chart");
+        Assert.Equal("user-owned", File.ReadAllText(copy));
     }
 
     [Fact]
@@ -110,67 +126,98 @@ public sealed class AudioTests
     }
 
     [Fact]
-    public async Task PlaysMenuMusicAndSwitchesTracksWithoutLosingTime()
+    public async Task ThemeWithoutMusicInheritsTheDefaultTrack()
     {
         using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        string? track = Assets.Find("default", "menu.ogg");
+
+        Assert.NotNull(track);
+        Assert.Equal(track, Assets.Find("dark-green", "menu.ogg"));
+
+        using var menu = AudioPlayer.PlayMenuMusic(new Settings(), track);
+        await WaitForPlayback(menu);
+    }
+
+    [Fact]
+    public async Task CanStartWithTheInstrumentalAndReturnToIt()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+
         var (song, chart) = profile.CreateSong(withAudio: true);
-        var audio = profile.Audio;
-        var root = profile.Songs;
-        var main = profile.Main;
+        File.Copy(profile.Audio, Path.Combine(profile.Songs, "off-vocal.ogg"));
+        await Separator.Generate(song, false, _ => { }, TestContext.Current.CancellationToken);
 
-        var alternate = Path.Combine(root, "off-vocal.ogg");
-        File.Copy(audio, alternate);
-        var mix = await Separator.Generate(song, false, _ => { }, TestContext.Current.CancellationToken);
-        var copy = Path.ChangeExtension(main, "off-vocal.txt");
-        var offVocal = Charts.Read(copy).Song;
+        var offVocal = Charts.Read(Path.ChangeExtension(profile.Main, "off-vocal.txt")).Song;
+        using var player = new AudioPlayer(new(), offVocal, chart.Parts[0], 0);
 
-        SDL_SetHint("SDL_AUDIODRIVER", "dummy");
-        Assert.True(SDL_Init(SDL_INIT_AUDIO) == 0, "test audio device");
-        try
+        Assert.Equal("back.ogg", player.CycleMix());
+        await WaitForPlayback(player);
+        Assert.Equal("off-vocal.ogg", player.CycleMix());
+    }
+
+    [Fact]
+    public async Task PauseAndMixChangesPreserveThePlaybackClock()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+
+        var (song, chart) = profile.CreateSong(withAudio: true);
+        File.Copy(profile.Audio, Path.Combine(profile.Songs, "off-vocal.ogg"));
+
+        using var player = new AudioPlayer(new(), song, chart.Parts[0], 0);
+        await WaitForPlayback(player);
+
+        player.Pause(true);
+        var position = player.Position;
+
+        await Task.Delay(120, TestContext.Current.CancellationToken);
+        Assert.Equal(position, player.Position);
+        Assert.Equal("off-vocal.ogg", player.CycleMix());
+        Assert.Equal(position, player.Position);
+
+        player.Seek(1.25);
+        player.Pause(false);
+        await WaitForPlayback(player, 1.25);
+
+        player.CycleMix();
+        await WaitForPlayback(player, 1.75);
+    }
+
+    static async Task WaitForPlayback(AudioPlayer player, double after = 0)
+    {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+
+        while (player.Position <= after && player.Error == null && elapsed.Elapsed < TimeSpan.FromSeconds(5))
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+
+        Assert.Null(player.Error);
+        Assert.True(player.Position > after, $"Playback did not advance beyond {after} seconds");
+    }
+
+    /// <summary>Keeps the real SDL clock and queue without sending sound to an output device.</summary>
+    sealed class DummyAudio : IDisposable
+    {
+        public DummyAudio()
         {
-            string? themeTrack = Assets.Find("default", "menu.ogg");
-            Assert.True(themeTrack != null && Assets.Find("dark-green", "menu.ogg") == themeTrack,
-                "themes without menu music inherit the default track");
-            using (var menu = AudioPlayer.PlayMenuMusic(new Settings(), themeTrack!))
-            {
-                await Task.Delay(500, TestContext.Current.CancellationToken);
-                Assert.True(menu.Position > 0 && menu.Error == null, "bundled menu music reaches the audio device");
-            }
-
-            using (var reverse = new AudioPlayer(new(), offVocal, chart.Parts[0], 0))
-            {
-                Assert.True(reverse.CycleMix() == "back.ogg", "switch from off-vocal to original");
-                await Task.Delay(500, TestContext.Current.CancellationToken);
-                Assert.True(reverse.Position > 0 && reverse.Error == null && reverse.CycleMix() == "off-vocal.ogg",
-                    "return to off-vocal without restarting");
-            }
-
-            using var player = new AudioPlayer(new(), song, chart.Parts[0], 0);
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-            player.Pause(true);
-            var position = player.Position;
-            await Task.Delay(120, TestContext.Current.CancellationToken);
-            Assert.True(position > 0 && position == player.Position, "pause freezes clock");
-            Assert.True(player.CycleMix() == "off-vocal.ogg" && position == player.Position, "switch without clearing clock");
-            player.Seek(1.25);
-            player.Pause(false);
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-            Assert.True(player.Position > 1.25 && player.Error == null, "seek and resume");
-            player.CycleMix();
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-            Assert.True(player.Position > 1.75 && player.Error == null, "switch while playing");
+            SDL_SetMainReady();
+            SDL_SetHint("SDL_AUDIODRIVER", "dummy");
+            Assert.Equal(0, SDL_Init(SDL_INIT_AUDIO));
         }
-        finally { SDL_Quit(); }
+
+        public void Dispose() => SDL_Quit();
     }
 
     [Fact]
     public void FindsOriginalFromInstrumentalName()
     {
         using var profile = new TestProfile();
-        var (song, chart) = profile.CreateSong(withAudio: true);
+        var song = profile.CreateSong(withAudio: true).Song;
         var audio = profile.Audio;
 
         var generated = Path.ChangeExtension(audio, "off-vocal.ogg");
+
         File.Copy(audio, generated);
         Assert.True(AudioTracks.Mixes(song with { Audio = generated }).Contains(audio),
             "a named instrumental finds the original even without a companion chart");
@@ -180,7 +227,7 @@ public sealed class AudioTests
     public void RoundTripsReplayGain()
     {
         using var profile = new TestProfile();
-        var (song, chart) = profile.CreateSong(withAudio: true);
+        var song = profile.CreateSong(withAudio: true).Song;
         var audio = profile.Audio;
 
         // Only the disposable fixture is tagged.
@@ -208,11 +255,15 @@ public sealed class AudioTests
 
         using var decoder = MediaTools.Ffmpeg("-i", encoded, "-f", "f32le", "pipe:1");
         using var data = new MemoryStream();
+
         decoder.StandardOutput.BaseStream.CopyTo(data);
         decoder.WaitForExit();
+
         var decoded = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(data.ToArray()).ToArray();
+
         int Peak(int channel) => Enumerable.Range(0, decoded.Length / 2)
             .MaxBy(frame => Math.Abs(decoded[frame * 2 + channel]));
+
         Assert.True(decoder.ExitCode == 0 && Peak(0) == 100 && Peak(1) == 43000, "Vorbis sample alignment");
     }
 }

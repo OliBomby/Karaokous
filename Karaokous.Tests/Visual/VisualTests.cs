@@ -10,6 +10,7 @@ using SkiaSharp;
 
 namespace Karaokous.Tests;
 
+/// <summary>Bootstraps real Skia drawing on an isolated Avalonia test dispatcher.</summary>
 internal class TestApplication
 {
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<Application>()
@@ -24,30 +25,25 @@ public sealed class VisualTests
     public void PlaybackFrames()
     {
         using var profile = new TestProfile();
-        string folder = CaptureFolder("frames");
+        string folder = Path.Combine(profile.Temp.FullName, "frames");
         Frames.Capture(folder, profile.Temp.FullName);
-        Compare(folder, "frames");
+        Compare(folder);
     }
 
     [AvaloniaFact]
     public void MenuScreens()
     {
         using var profile = new TestProfile();
-        string folder = CaptureFolder("menus");
+        string folder = Path.Combine(profile.Temp.FullName, "menus");
         MenuFrames.Capture(folder, profile.Songs);
-        Compare(folder, "menus");
+        Compare(folder);
     }
 
-    static string CaptureFolder(string suite)
+    // Compare only files produced by this run. An old screenshot in the
+    // output folder must never hide a missing capture.
+    static void Compare(string folder)
     {
-        string root = Environment.GetEnvironmentVariable("KARAOKOUS_CAPTURES")
-            ?? Path.Combine(AppContext.BaseDirectory, "captures");
-
-        return Path.GetFullPath(Path.Combine(root, suite));
-    }
-
-    static void Compare(string folder, string suite)
-    {
+        string suite = Path.GetFileName(folder);
         string baseline = Path.Combine(AppContext.BaseDirectory, "Visual", $"{suite}-linux-x64.json");
         var expected = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(baseline))!;
         var actual = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -56,13 +52,16 @@ public sealed class VisualTests
         // Other platforms use different font rasterizers. Still check the complete
         // set of filenames and decode every image, even there.
         bool comparePixels = OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
+
         foreach (string file in Directory.EnumerateFiles(folder, "*.png"))
         {
             string name = Path.GetFileName(file);
             using var image = SKBitmap.Decode(file);
+
             Assert.NotNull(image);
 
             string hash = Fingerprint(image);
+
             actual.Add(name, hash);
 
             if (comparePixels && expected.GetValueOrDefault(name) != hash)
@@ -72,12 +71,31 @@ public sealed class VisualTests
             }
         }
 
-        string manifest = JsonSerializer.Serialize(actual, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(folder + ".json", manifest + "\n");
+        string? output = Environment.GetEnvironmentVariable("KARAOKOUS_CAPTURES");
+        if (differences.Count > 0 || !expected.Keys.Order().SequenceEqual(actual.Keys.Order()))
+            output ??= Path.Combine(AppContext.BaseDirectory, "captures");
+
+        if (output != null)
+            Export(folder, Path.Combine(output, suite), actual);
 
         Assert.Equal(expected.Keys.Order(), actual.Keys.Order());
         Assert.True(differences.Count == 0,
-            $"Changed images in {folder}\n{string.Join(Environment.NewLine, differences)}");
+            $"Changed images in {output}\n{string.Join(Environment.NewLine, differences)}");
+    }
+
+    static void Export(string source, string destination, SortedDictionary<string, string> hashes)
+    {
+        Directory.CreateDirectory(destination);
+
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
+
+        string manifest = JsonSerializer.Serialize(hashes, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(destination + ".json", manifest + "\n");
     }
 
     // Hash RGB values in row order. PNG compression and metadata vary by encoder.
@@ -85,6 +103,7 @@ public sealed class VisualTests
     {
         var rgb = new byte[image.Width * image.Height * 3];
         int offset = 0;
+
         foreach (var color in image.Pixels)
         {
             rgb[offset++] = color.Red;
@@ -100,20 +119,27 @@ public sealed class VisualTests
         if (Environment.GetEnvironmentVariable("KARAOKOUS_REFERENCE") is not { } root)
             return;
 
-        using var reference = SKBitmap.Decode(Path.Combine(root, suite, name));
+        string path = Path.Combine(root, suite, name);
+        if (!File.Exists(path))
+            return;
+
+        using var reference = SKBitmap.Decode(path);
+
         if (reference == null || reference.Width != actual.Width || reference.Height != actual.Height)
             return;
 
         var pixels = actual.Pixels;
         var before = reference.Pixels;
+
         for (int i = 0; i < pixels.Length; i++)
             pixels[i] = pixels[i] == before[i] ? SKColors.Black : SKColors.Magenta;
 
         using var mask = new SKBitmap(actual.Width, actual.Height);
         mask.Pixels = pixels;
 
-        string path = Directory.CreateDirectory(Path.Combine(folder, "differences")).FullName;
-        using var output = File.Create(Path.Combine(path, name));
+        string differences = Directory.CreateDirectory(Path.Combine(folder, "differences")).FullName;
+        using var output = File.Create(Path.Combine(differences, name));
+
         mask.Encode(output, SKEncodedImageFormat.Png, 100);
     }
 }
