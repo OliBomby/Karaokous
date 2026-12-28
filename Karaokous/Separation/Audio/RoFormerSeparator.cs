@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using FftFlat;
 
 namespace Karaokous.Separation;
@@ -20,8 +21,13 @@ internal sealed class RoFormerSeparator
     internal static readonly long[] InputShape = [1, Frames, Bins * 4];
     internal static readonly long[] OutputShape = [1, 1, Bins * 2, Frames, 2];
 
-    readonly FastFourierTransform fft = new(Size);
-    readonly Complex[] frame = new Complex[Size];
+    sealed class Transform
+    {
+        public readonly FastFourierTransform Fft = new(Size);
+        public readonly Complex[] Frame = new Complex[Size];
+    }
+
+    readonly FrameTransforms<Transform> transforms = new(Frames, Size, Hop, Window, Size / 2, () => new());
     readonly float[] hann = StereoTrack.Hann(Size);
     readonly float[] spectrum = new float[Frames * Bins * 4];
     readonly float[] mask = new float[Frames * Bins * 4];
@@ -60,10 +66,10 @@ internal sealed class RoFormerSeparator
             int available = source.Read(origin, input);
             FillWindow(input, (int)(start - origin), available);
 
-            Analyze();
+            transforms.Analyze(Analyze);
             spectrum.CopyTo(mask, 0);
             predict(mask);
-            SubtractVocals();
+            transforms.Synthesize(SubtractVocals);
 
             if (shortClip)
             {
@@ -119,9 +125,12 @@ internal sealed class RoFormerSeparator
         }
     }
 
-    void Analyze()
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    void Analyze(Transform transform, int first, int end)
     {
-        for (int t = 0; t < Frames; t++)
+        var frame = transform.Frame;
+
+        for (int t = first; t < end; t++)
         {
             int start = t * Hop - Size / 2;
 
@@ -130,7 +139,7 @@ internal sealed class RoFormerSeparator
                 for (int i = 0; i < Size; i++)
                     frame[i] = audio[2 * Reflect(start + i, Window) + channel] * hann[i];
 
-                fft.Forward(frame);
+                transform.Fft.Forward(frame);
 
                 for (int bin = 0; bin < Bins; bin++)
                 {
@@ -142,9 +151,12 @@ internal sealed class RoFormerSeparator
         }
     }
 
-    void SubtractVocals()
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    void SubtractVocals(Transform transform, int first, int end, int startSample, int endSample)
     {
-        for (int t = 0; t < Frames; t++)
+        var frame = transform.Frame;
+
+        for (int t = first; t < end; t++)
         {
             int start = t * Hop - Size / 2;
 
@@ -163,9 +175,9 @@ internal sealed class RoFormerSeparator
                         frame[Size - bin] = Complex.Conjugate(vocal);
                 }
 
-                fft.Inverse(frame);
+                transform.Fft.Inverse(frame);
 
-                for (int i = Math.Max(-start, 0); i < Size && start + i < Window; i++)
+                for (int i = Math.Max(0, startSample - start); i < Math.Min(Size, endSample - start); i++)
                 {
                     int at = start + i;
                     audio[2 * at + channel] -= (float)frame[i].Real * hann[i] * scale[at];

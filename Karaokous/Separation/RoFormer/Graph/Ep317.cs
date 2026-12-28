@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.MemoryMappedFiles;
 using Google.Protobuf;
 using Onnx;
 using static Karaokous.Separation.OnnxGraph;
@@ -25,13 +26,35 @@ internal sealed class Ep317
 
     public Ep317(string path)
     {
-        using var stream = File.OpenRead(path);
-        model = ModelProto.Parser.ParseFrom(stream);
+        model = ReadModel(path);
         weights = model.Graph.Initializer.ToDictionary(w => w.Name);
 
         for (int i = 0; i < model.Graph.Node.Count; i++)
             foreach (string output in model.Graph.Node[i].Output)
                 producers[output] = i;
+    }
+
+    // Parse the large tensor fields directly from a read-only view. Protobuf copies
+    // them into owned ByteStrings, so no reference to the mapping escapes this call.
+    static unsafe ModelProto ReadModel(string path)
+    {
+        using var stream = File.OpenRead(path);
+        int length = checked((int)stream.Length);
+        using var file = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read,
+            HandleInheritability.None, leaveOpen: true);
+        using var view = file.CreateViewAccessor(0, length, MemoryMappedFileAccess.Read);
+
+        byte* data = null;
+        view.SafeMemoryMappedViewHandle.AcquirePointer(ref data);
+
+        try
+        {
+            return ModelProto.Parser.ParseFrom(new ReadOnlySpan<byte>(data, length));
+        }
+        finally
+        {
+            view.SafeMemoryMappedViewHandle.ReleasePointer();
+        }
     }
 
     // These output names are boundaries in the checksum-pinned export. Skip

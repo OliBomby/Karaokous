@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using FftFlat;
 
 namespace Karaokous.Separation;
@@ -14,20 +15,21 @@ internal sealed class MdxTransform
 
     readonly FastFourierTransform fft = new(Part);
     readonly Complex[] scratch = new Complex[Size];
-    readonly Complex[] phase = new Complex[Size];
+    static readonly Complex[] Phase = new Complex[Size];
 
     public Complex[] Frame { get; } = new Complex[Size];
 
-    public MdxTransform()
+    static MdxTransform()
     {
         for (int i = 0; i < Size; i++)
-            phase[i] = Complex.FromPolarCoordinates(1, -Math.Tau * i / Size);
+            Phase[i] = Complex.FromPolarCoordinates(1, -Math.Tau * i / Size);
     }
 
     /// <summary>
     /// The inverse needs only the real part. Conjugate the input and reuse the forward
     /// transform. The caller applies the inverse scale together with the window gain.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Transform(bool inverse)
     {
         for (int group = 0; group < 3; group++)
@@ -43,12 +45,14 @@ internal sealed class MdxTransform
             fft.Forward(samples);
         }
 
-        for (int k = 0; k < Size; k++)
+        // The model only consumes the positive half of the forward transform.
+        int count = inverse ? Size : Size / 2;
+        for (int k = 0; k < count; k++)
         {
             int bin = k % Part;
             Frame[k] = scratch[bin]
-                + scratch[Part + bin] * phase[k]
-                + scratch[2 * Part + bin] * phase[2 * k % Size];
+                + scratch[Part + bin] * Phase[k]
+                + scratch[2 * Part + bin] * Phase[2 * k % Size];
         }
     }
 }

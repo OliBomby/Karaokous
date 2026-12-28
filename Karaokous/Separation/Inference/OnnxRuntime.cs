@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 
@@ -107,10 +108,26 @@ internal static class OnnxRuntime
 
         var data = output.GetTensorDataAsSpan<float>();
 
-        foreach (float sample in data)
-            if (!float.IsFinite(sample))
-                throw new InvalidDataException("The separator returned a non-finite value.");
+        if (!AllFinite(data))
+            throw new InvalidDataException("The separator returned a non-finite value.");
 
         data.CopyTo(destination);
+    }
+
+    internal static bool AllFinite(ReadOnlySpan<float> data)
+    {
+        var vectors = MemoryMarshal.Cast<float, Vector<float>>(data);
+        // The ordered comparison also rejects NaNs. Some shapes leave a partial vector.
+        var infinity = new Vector<float>(float.PositiveInfinity);
+
+        foreach (var values in vectors)
+            if (!Vector.LessThanAll(Vector.Abs(values), infinity))
+                return false;
+
+        foreach (float sample in data[(vectors.Length * Vector<float>.Count)..])
+            if (!float.IsFinite(sample))
+                return false;
+
+        return true;
     }
 }

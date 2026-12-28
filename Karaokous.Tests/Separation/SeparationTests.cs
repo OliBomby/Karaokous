@@ -8,6 +8,68 @@ namespace Karaokous.Tests;
 public sealed class SeparationTests
 {
     [Fact]
+    public void MdxDrainsEachWindowOnceAndKeepsThePredictionOrder()
+    {
+        const int step = MdxSeparator.Step;
+        var samples = new float[2 * (3 * step + 1)];
+        for (int i = 0; i < 3; i++)
+            samples[2 * (i * step + step / 2)] = .5f;
+
+        using var source = new MemoryStream(MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
+        var peaks = new List<float>();
+        int prediction = 0;
+
+        void Predict(float[] spectrum)
+        {
+            if (++prediction == 2)
+                Array.Clear(spectrum);
+        }
+
+        new MdxSeparator().Separate(new StereoTrack(source), Predict, block =>
+            peaks.Add(block.Length == 2 ? block[0] : block[step]));
+
+        Assert.Equal(4, prediction);
+        Assert.Equal(4, peaks.Count);
+        Assert.InRange(peaks[0], .50f, .52f);
+        Assert.Equal(0f, peaks[1]);
+        Assert.Equal(peaks[0], peaks[2]);
+        Assert.Equal(0f, peaks[3]);
+    }
+
+    [Fact]
+    public void MdxSingleWindowFlushesTheLastSample()
+    {
+        float[] samples = [0f, .5f];
+        using var source = new MemoryStream(MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
+        int written = 0;
+        new MdxSeparator().Separate(new StereoTrack(source), _ => { }, block =>
+        {
+            written += block.Length;
+            Assert.InRange(block[1], .50f, .52f);
+        });
+
+        Assert.Equal(samples.Length, written);
+    }
+
+    [Fact]
+    public void PredictionCheckRejectsNonFiniteValuesInEveryLaneAndTail()
+    {
+        var samples = new float[System.Numerics.Vector<float>.Count + 1];
+        Array.Fill(samples, float.MinValue);
+        Assert.True(OnnxRuntime.AllFinite(samples));
+
+        foreach (float invalid in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity })
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] = invalid;
+                Assert.False(OnnxRuntime.AllFinite(samples));
+                samples[i] = float.MaxValue;
+            }
+        }
+    }
+
+    [Fact]
     public void MdxKeepsStereoImpulsesInPlaceThroughOverlapAndFinalPadding()
     {
         const int step = MdxSeparator.Step;
