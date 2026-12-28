@@ -13,7 +13,7 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
     const double SoftEdge = .027;
     const double HalfBand = .031;
     const double NextRow = LyricLayout.RowSpacingFraction;
-    const double MaxOpacity = .86;
+    const double MaxOpacity = .88;
 
     readonly StageImage texture = new(Width, Height);
     readonly byte[] pixels = new byte[Width * Height * 4];
