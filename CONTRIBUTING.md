@@ -59,7 +59,7 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Web server access and restarts | [GuestServer](Karaokous/Web/GuestServer.cs) | Change access in Game while a phone is connected |
 | Scan, loudness and export jobs | [BackgroundJobs](Karaokous/App/BackgroundJobs.cs) | Rescan with Ctrl+R and [export an off-vocal mix](#off-vocal-mixes) |
 | The phone API | [Remote](Karaokous/Web/Remote.cs) | `GuestTests` |
-| Phone search suggestions | [search.js](data/themes/default/www/js/search.js) | [Phone search tests](#phone-search) |
+| Phone search suggestions | [search.js](data/themes/default/www/js/search.js) | [SearchTests](Karaokous.Tests/Web/SearchTests.cs) |
 | Cyrillic lookalikes in Latin words | [LyricText](Karaokous/Graphics/LyricText.cs) | `LyricTextTests` and `RenderingTests` |
 | UltraStar tempo changes | [TempoMap](Karaokous/Library/TempoMap.cs) and [UltraStar](Karaokous/Library/UltraStar.cs) | `TempoTests` |
 | How a line breaks | [LyricLayout](Karaokous/Graphics/LyricLayout.cs) and [Wrap](Karaokous/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
@@ -125,19 +125,11 @@ A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The rendere
 
 ## Run the tests
 
-The .NET suite includes the [visual regression checks](#visual-regression-checks). It uses xUnit with Microsoft.Testing.Platform.
+Run the xUnit suite from the repository root. It includes the [visual regression checks](#visual-regression-checks) and [phone search tests](Karaokous.Tests/Web/SearchTests.cs). The search tests use Jint to run the bundled [search.js](data/themes/default/www/js/search.js) without starting a browser or the player.
 
 ```sh
-dotnet test -c Release
+dotnet test
 dotnet format whitespace Karaokous.slnx --verify-no-changes
-```
-
-### Phone search
-
-Run the [search tests](Karaokous.Tests/Web/search.test.js) separately with Node.js. They exercise the phone client’s [search suggestions](data/themes/default/www/js/search.js) without starting a browser or the player.
-
-```sh
-node --test Karaokous.Tests/Web/search.test.js
 ```
 
 ### Visual regression checks
