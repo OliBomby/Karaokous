@@ -235,4 +235,10 @@ To target another platform, choose `win-x64`, `linux-x64`, `osx-arm64` or `osx-x
 dotnet publish Karaokous -r win-x64 -o artifacts/win-x64/Karaokous
 ```
 
-To produce all four archives, start the [Desktop workflow](.github/workflows/desktop.yml) manually. It packages the published folders using the names in the [player guide](README.md#start-singing). Verify playback on each platform before release. The packages are unsigned and the macOS packages are not notarized.
+Run the [Desktop workflow](.github/workflows/desktop.yml) manually with **tag** empty to test all four packages without creating a release. These test archives omit the version from their filenames. Verify playback before release. Windows and macOS packages are unsigned and the Mac packages are not notarized.
+
+1. Update `VersionPrefix` in [Karaokous.csproj](Karaokous/Karaokous.csproj) and the [download table](README.md#start-singing). Write the GitHub release body in `.github/releases/<tag>.md` using [1.0.0](.github/releases/1.0.0.md) as an example.
+2. Commit and push the changes to `main`. Tag that commit with the version number, such as `1.0.0` or `1.0.0-rc1`, and push the tag. A tag push publishes automatically. Release candidates are marked as prereleases.
+3. Check the [workflow run](https://github.com/OliBomby/Karaokous/actions/workflows/desktop.yml). Each platform builds, tests and launches the player with `--help`. The publisher checks the archives, uploads them and `SHA256SUMS` to a draft, then verifies GitHub’s file hashes and the tag before publishing.
+
+To retry an existing tag, run Desktop manually with **tag** set. Manual runs leave the release as a draft by default. The publisher stops if a release or draft already exists. If an upload failed, inspect the draft and remove it only if incomplete before retrying.

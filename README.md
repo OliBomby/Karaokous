@@ -9,6 +9,8 @@ Sing solo or with friends, follow the highlighted lyrics and switch between voca
 and instrumental tracks. Guests can browse your songs and queue requests from
 their phones. There’s no scoring, and you don’t need a microphone.
 
+[Download Karaokous](https://github.com/OliBomby/Karaokous/releases/latest) ·
+[Changelog](https://github.com/OliBomby/Karaokous/blob/main/.github/releases/1.0.0.md) ·
 [Start singing](#start-singing) ·
 [Guest requests](#let-guests-request-songs) ·
 [Keyboard shortcuts](#keyboard-shortcuts) ·
@@ -17,14 +19,14 @@ their phones. There’s no scoring, and you don’t need a microphone.
 
 ## Start singing
 
-Extract the entire archive, then open the player inside the **Karaokous** folder. Everything you need for normal playback is included. Keep Karaokous and Performous in separate folders.
+Download the archive for your computer from [Releases](https://github.com/OliBomby/Karaokous/releases/latest). Extract the entire archive, then open the player inside the **Karaokous** folder. Everything you need for normal playback is included. Keep Karaokous and Performous in separate folders.
 
 | Computer | Archive | Open or run |
 | --- | --- | --- |
-| Windows x64 | `Karaokous-win-x64.zip` | `Karaokous.exe` |
-| Mac with Apple silicon | `Karaokous-osx-arm64.tar.gz` | `Karaokous.command` |
-| Intel Mac | `Karaokous-osx-x64.tar.gz` | `Karaokous.command` |
-| Linux x64 | `Karaokous-linux-x64.tar.gz` | `./Karaokous` |
+| Windows x64 | `Karaokous-1.0.0-win-x64.zip` | `Karaokous.exe` |
+| Mac with Apple silicon | `Karaokous-1.0.0-osx-arm64.tar.gz` | `Karaokous.command` |
+| Intel Mac | `Karaokous-1.0.0-osx-x64.tar.gz` | `Karaokous.command` |
+| Linux x64 | `Karaokous-1.0.0-linux-x64.tar.gz` | `./Karaokous` |
 
 The Windows and macOS builds are unsigned, so you may see a warning when opening the app.
 

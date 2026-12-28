@@ -1,10 +1,60 @@
 name: Desktop
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-rc[0-9]+'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag (1.0.0 or 1.0.0-rc1). Leave blank to test packaging only.
+        type: string
+      draft:
+        description: Leave the complete release as a draft
+        type: boolean
+        default: true
+
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  source:
+    if: github.event.deleted != true
+    runs-on: ubuntu-24.04
+    outputs:
+      revision: ${{ steps.source.outputs.revision }}
+      tag: ${{ steps.source.outputs.tag }}
+    env:
+      TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name) || '' }}
+    steps:
+      - uses: actions/checkout@v6
+        if: env.TAG != ''
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin all builds to the same commit
+        id: source
+        run: |
+          revision=$GITHUB_SHA
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "Invalid tag"; exit 1; }
+            revision=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              test "$revision" = "$(git rev-parse HEAD)"
+            fi
+            git show "$revision:.github/releases/$TAG.md" | grep -q '[^[:space:]]'
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -17,30 +67,79 @@ jobs:
     env:
       KARAOKOUS_CAPTURES: ${{ github.workspace }}/artifacts/frames
       SDL_AUDIODRIVER: dummy
+      # MSBuild reads Version from the environment, including the RC suffix.
+      Version: ${{ needs.source.outputs.tag }}
+      PACKAGE: Karaokous-${{ needs.source.outputs.tag && format('{0}-', needs.source.outputs.tag) || '' }}${{ matrix.rid }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          persist-credentials: false
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 11.0.x
       - run: dotnet restore --locked-mode
       - run: dotnet build -c Release --no-restore
       - run: dotnet test -c Release --no-build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: frames-${{ matrix.rid }}
           path: artifacts/frames
 
-      - run: dotnet publish Karaokous -r ${{ matrix.rid }} -o artifacts/Karaokous
-
-      # Only manual runs need downloadable release archives.
-      - if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
-        run: Compress-Archive artifacts/Karaokous artifacts/Karaokous-${{ matrix.rid }}.zip
-      - if: github.event_name == 'workflow_dispatch' && runner.os != 'Windows'
-        run: tar -czf artifacts/Karaokous-${{ matrix.rid }}.tar.gz -C artifacts Karaokous
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+      - run: dotnet publish Karaokous -c Release -r ${{ matrix.rid }} -o artifacts/Karaokous
+      - name: Check the published player
+        shell: bash
+        working-directory: artifacts/Karaokous
+        run: |
+          ext=''
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
+          test -s data/themes/default/logo.svg
+          test -s LICENSE.md
+          test -s NOTICE.md
+          for dll in *.dll; do
+            test -s "$dll" || { echo "Empty library $dll"; exit 1; }
+          done
+          "./ffmpeg$ext" -version
+          "./ffprobe$ext" -version
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ./Karaokous.command --help
+          else
+            "./Karaokous$ext" --help
+          fi
+      - if: (github.event_name == 'workflow_dispatch' || env.Version != '') && runner.os == 'Windows'
+        run: Compress-Archive artifacts/Karaokous "artifacts/$env:PACKAGE.zip"
+      - if: (github.event_name == 'workflow_dispatch' || env.Version != '') && runner.os != 'Windows'
+        run: tar -czf "artifacts/$PACKAGE.tar.gz" -C artifacts Karaokous
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch' || env.Version != ''
         with:
-          name: Karaokous-${{ matrix.rid }}
-          path: artifacts/Karaokous-${{ matrix.rid }}.*
+          name: ${{ env.PACKAGE }}
+          path: artifacts/${{ env.PACKAGE }}.*
+          if-no-files-found: error
           compression-level: 0
+
+  publish:
+    needs: [source, test]
+    if: needs.source.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Karaokous-${{ needs.source.outputs.tag }}-*
+          path: release
+          merge-multiple: true
+      - name: Verify and release the four desktop archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.source.outputs.tag }}
+          REVISION: ${{ needs.source.outputs.revision }}
+          DRAFT: ${{ inputs.draft || false }}
+        run: bash .github/scripts/release.sh
