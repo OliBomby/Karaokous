@@ -5,7 +5,7 @@
     <ApplicationIcon>Desktop/Karaokous.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- SDL copies queued audio and Skia borrows pinned video frames. -->
+    <!-- SDL copies audio, Skia borrows video frames and ONNX Runtime borrows pinned layer weights. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
@@ -25,6 +25,15 @@
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="15.0.0.100" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.macOS" Version="15.0.0.100" />
+  </ItemGroup>
+
+  <!-- The worker loads the verified native ONNX Runtime on demand. The managed
+       API must also work with the older Intel Mac runtime. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.22.0" />
+    <PackageReference Include="OnnxSharp" Version="0.3.2" />
+    <PackageReference Include="FftFlat" Version="1.0.1" />
+    <PackageReference Include="Vortice.DXGI" Version="3.9.0" />
   </ItemGroup>
 
   <ItemGroup>

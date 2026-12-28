@@ -115,13 +115,13 @@ public sealed class AudioTests
     }
 
     [Fact]
-    public async Task StartsNativeWorker()
+    public async Task StartsIsolatedSeparationWorker()
     {
-        using (var worker = MediaTools.Start("karaokous-separate", [], errors: true))
+        using (var worker = MediaTools.Start("Karaokous", [Separation.SeparationWorker.Command], errors: true))
         {
             var message = await worker.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
             await worker.WaitForExitAsync(TestContext.Current.CancellationToken);
-            Assert.True(worker.ExitCode != 0 && message.Contains("--separate"), "native worker starts and checks arguments");
+            Assert.True(worker.ExitCode != 0 && message.Contains("--separate"), "separation worker starts and checks arguments");
         }
     }
 

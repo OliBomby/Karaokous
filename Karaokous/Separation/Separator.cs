@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Karaokous.Separation;
 
 namespace Karaokous;
 
@@ -9,9 +10,6 @@ namespace Karaokous;
 /// </summary>
 internal static class Separator
 {
-    internal static string WorkerPath => Path.Combine(AppContext.BaseDirectory,
-        OperatingSystem.IsWindows() ? "karaokous-separate.exe" : "karaokous-separate");
-
     /// <summary>
     /// Reuses a compatible recording or runs separation and exports a new instrumental beside the
     /// song.
@@ -84,21 +82,31 @@ internal static class Separator
     }
 
     /// <summary>
-    /// Streams status from the native worker and keeps its input open for the lifetime of the
+    /// Streams status from the worker and keeps its input open for the lifetime of the
     /// host.
     /// </summary>
     static async Task RunWorker(string runtime, string weights, bool roformer, string input,
         Action<string> progress, CancellationToken token, bool requireGpu)
     {
-        var info = new ProcessStartInfo(WorkerPath)
+        var info = new ProcessStartInfo(Environment.ProcessPath ?? throw new IOException("Missing player path"))
         {
-            ArgumentList = { roformer ? "roformer" : "mdx", runtime, weights, input, input + ".out" },
             UseShellExecute = false,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true
         };
+
+        // The player can also be started as dotnet Karaokous.dll.
+        if (Path.GetFileNameWithoutExtension(info.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            info.ArgumentList.Add(typeof(Program).Assembly.Location);
+
+        info.ArgumentList.Add(SeparationWorker.Command);
+        info.ArgumentList.Add(roformer ? "roformer" : "mdx");
+        info.ArgumentList.Add(runtime);
+        info.ArgumentList.Add(weights);
+        info.ArgumentList.Add(input);
+        info.ArgumentList.Add(input + ".out");
 
         if (requireGpu)
             info.ArgumentList.Add("--require-gpu");

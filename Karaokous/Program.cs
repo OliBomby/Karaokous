@@ -26,6 +26,9 @@ internal sealed class Program(string[] args)
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is [Separation.SeparationWorker.Command, ..])
+            return Separation.SeparationWorker.Run(args);
+
         // Explorer starts the GUI without a console. Reuse an existing
         // terminal for --help, --server-only and other command-line output.
         bool hasConsole = !OperatingSystem.IsWindows() || AttachConsole(AttachParentProcess);
