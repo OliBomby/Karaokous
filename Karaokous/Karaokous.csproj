@@ -9,6 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
@@ -17,17 +18,43 @@
     <PackageReference Include="OggVorbisEncoder" Version="1.2.2" />
     <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" />
     <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" />
+    <PackageReference Include="TagLibSharp" Version="2.3.0" />
     <PackageReference Include="Topten.RichTextKit" Version="0.7.178" />
     <PackageReference Include="Svg.Skia" Version="6.0.0" />
     <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="15.0.0.100" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.macOS" Version="15.0.0.100" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="Desktop/Karaokous.ico" />
     <Content Include="../data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Karaokous.Tests" />
     <InternalsVisibleTo Include="LibraryBenchmarks" />
-    <PackageReference Include="TagLibSharp" Version="2.3.0" />
   </ItemGroup>
-  <Import Project="../worker/Worker.targets" />
+
+  <Import Project="NativeTools.targets" />
+
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Keep platform-specific runtime packs out of the source lockfile. -->
+    <NuGetLockFilePath>$(BaseIntermediateOutputPath)publish.$(ToolRid).lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="../LICENSE.md;../NOTICE.md;../README.md" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../licenses/**/*" LinkBase="licenses" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../.github/images/*" LinkBase=".github/images" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Desktop/Karaokous.command" Condition="$(ToolRid.StartsWith('osx-'))"
+          TargetPath="Karaokous.command" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Some native graphics packages include large Windows debugger symbols. -->
+  <Target Name="ExcludeDebugSymbols" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>

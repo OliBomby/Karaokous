@@ -15,7 +15,6 @@ jobs:
           - { os: macos-15-intel, rid: osx-x64 }
     runs-on: ${{ matrix.os }}
     env:
-      KARAOKOUS_NATIVE: ${{ github.workspace }}/artifacts/media
       KARAOKOUS_CAPTURES: ${{ github.workspace }}/artifacts/frames
       SDL_AUDIODRIVER: dummy
     steps:
@@ -23,19 +22,30 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 11.0.x
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - uses: dtolnay/rust-toolchain@stable
-
-      - run: python build/package.py ${{ matrix.rid }} --tools-only artifacts/media
       - run: dotnet restore --locked-mode
       - run: dotnet build -c Release --no-restore
       - run: dotnet test -c Release --no-build
-      - run: cargo test --release --locked --manifest-path worker/Cargo.toml
-      - run: node --test integration/search.test.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: frames-${{ matrix.rid }}
           path: artifacts/frames
+
+      - run: dotnet publish Karaokous -r ${{ matrix.rid }} -o artifacts/Karaokous
+
+      # Only manual runs need downloadable release archives.
+      - if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
+        run: Compress-Archive artifacts/Karaokous artifacts/Karaokous-${{ matrix.rid }}.zip
+      - if: github.event_name == 'workflow_dispatch' && runner.os != 'Windows'
+        run: tar -czf artifacts/Karaokous-${{ matrix.rid }}.tar.gz -C artifacts Karaokous
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: Karaokous-${{ matrix.rid }}
+          path: artifacts/Karaokous-${{ matrix.rid }}.*
+          compression-level: 0
+
+      # The web client and separator source have their own tests.
+      - run: node --test integration/search.test.js
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --release --locked --manifest-path worker/Cargo.toml

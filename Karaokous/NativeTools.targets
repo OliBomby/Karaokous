@@ -1,0 +1,57 @@
+<Project>
+  <!-- A plain build targets this machine. A publish can select another platform with -r. -->
+  <PropertyGroup>
+    <ToolRid>$(RuntimeIdentifier)</ToolRid>
+    <ToolRid Condition="'$(ToolRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</ToolRid>
+    <ToolExtension Condition="'$(ToolRid)' == 'win-x64'">.exe</ToolExtension>
+    <MediaVersion>n8.1.2-2</MediaVersion>
+    <MediaDir>$(BaseIntermediateOutputPath)media/$(MediaVersion)/$(ToolRid)</MediaDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(ToolRid)' == 'linux-x64'">
+    <MediaTool Include="ffmpeg" Sha256="9eac5b2b5076db5ff853a6fa0dcd6b8de7d0cac8481eadda6c47cd935825f1ee" />
+    <MediaTool Include="ffprobe" Sha256="065d3c56926052a76e884c4e4b51b7d95248da9391ab7effdcca6b94ceab98cf" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ToolRid)' == 'win-x64'">
+    <MediaTool Include="ffmpeg" Sha256="e86f2793c73ae6ab4256428a7b5a75a3d323fcd743a7272a948e77f916a87da0" />
+    <MediaTool Include="ffprobe" Sha256="ec5099f30ff7b151ef6db4b2d4e7fcc97660c8b82a184567daa4c8eb6ed2eb5a" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ToolRid)' == 'osx-arm64'">
+    <MediaTool Include="ffmpeg" Sha256="bae78d9849a6e99eadcc83872f4de68adbd149d0847290bbada612d25c12f15e" />
+    <MediaTool Include="ffprobe" Sha256="e510a6099182ab55ab062f7e29d3662e587a954a39d0bbae0c6aa3ad110b5478" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ToolRid)' == 'osx-x64'">
+    <MediaTool Include="ffmpeg" Sha256="241c8d5718ceb8b6741887cc13b70cf2b07bf5393356407c83fafe798d0b0930" />
+    <MediaTool Include="ffprobe" Sha256="c5a93f563e7b3e27b73af99aaa1b06db4140c6ed2ae0e1baa2819f648b0dc87e" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <MediaTool Update="@(MediaTool)" Asset="%(Identity)-$(ToolRid)$(ToolExtension)" File="%(Identity)$(ToolExtension)" />
+    <Content Include="@(MediaTool->'$(MediaDir)/%(File)')"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../worker/prebuilt/$(ToolRid)/karaokous-separate$(ToolExtension)"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="PrepareMediaTools" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'@(MediaTool)' == ''" Text="Karaokous has no bundled media tools for $(ToolRid)." />
+
+    <!-- Keep downloads in obj. An offline build can supply the original release files. -->
+    <Copy Condition="'$(KARAOKOUS_TOOL_CACHE)' != ''" SkipUnchangedFiles="true"
+          SourceFiles="$(KARAOKOUS_TOOL_CACHE)/%(MediaTool.Asset)" DestinationFiles="$(MediaDir)/%(MediaTool.File)" />
+    <DownloadFile Condition="!Exists('$(MediaDir)/%(MediaTool.File)')"
+                  SourceUrl="https://github.com/shaka-project/static-ffmpeg-binaries/releases/download/$(MediaVersion)/%(MediaTool.Asset)"
+                  DestinationFolder="$(MediaDir)" DestinationFileName="%(MediaTool.File)" Retries="2" />
+
+    <VerifyFileHash File="$(MediaDir)/%(MediaTool.File)" Hash="%(MediaTool.Sha256)" Algorithm="SHA256" />
+    <Exec Condition="'$(OS)' != 'Windows_NT' and '$(ToolExtension)' == ''"
+          Command="chmod +x &quot;$(MediaDir)/%(MediaTool.File)&quot;" />
+
+    <OnError ExecuteTargets="DiscardMediaDownloads" />
+  </Target>
+
+  <!-- A partial download must not block the next build. Leave the offline source untouched. -->
+  <Target Name="DiscardMediaDownloads">
+    <Delete Files="@(MediaTool->'$(MediaDir)/%(File)')" />
+  </Target>
+</Project>

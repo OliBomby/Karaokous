@@ -6,25 +6,17 @@ For installation, controls and guest requests, see the [player guide](README.md)
 
 ## Build from source
 
-The optional [mise configuration](mise.toml) pins the toolchain families. Run `mise install` or install the .NET 11 SDK, Python 3 and [stable Rust](https://rustup.rs/) with a platform linker. On Windows use the MSVC Rust toolchain with the Visual Studio C++ Build Tools. On macOS use the Xcode command line tools. The .NET build runs Cargo with the checked-in lockfile. NuGet supplies Avalonia, the graphics packages and the SDL bindings. Run from the repository root.
+Install the **.NET 11 SDK** directly or with `mise install`. From the repository root, start the player with one command.
 
 ```sh
-dotnet restore --locked-mode
-python3 build/package.py linux-x64 --tools-only artifacts/media
-export KARAOKOUS_NATIVE="$PWD/artifacts/media"
-dotnet run -c Release --project Karaokous -- --browser "$HOME/Songs"
+dotnet run --project Karaokous
 ```
 
-On macOS, substitute `osx-arm64` for Apple silicon or `osx-x64` for Intel. In Windows PowerShell, use the following commands.
+Use `dotnet build` to compile the solution or `dotnet test` to build and run the tests. To open a song folder directly, run `dotnet run --project Karaokous -- --browser "/path/to/songs"`.
 
-```powershell
-dotnet restore --locked-mode
-python build/package.py win-x64 --tools-only artifacts/media
-$env:KARAOKOUS_NATIVE = "$PWD\artifacts\media"
-dotnet run -c Release --project Karaokous -- --browser "$HOME\Songs"
-```
+The first build needs internet access for NuGet and the pinned FFmpeg and ffprobe binaries. [NativeTools.targets](Karaokous/NativeTools.targets) checks their SHA-256 hashes and caches them under `Karaokous/obj/media`. It copies both tools and the [prebuilt vocal separator](worker/prebuilt) beside the player. The same setup works for Windows x64, Linux x64 and both Intel and Apple silicon Macs.
 
-Omit `--browser` to see the home screen. The player looks for FFmpeg and ffprobe beside the executable first. If you already have both programs on your PATH, you can skip the media download and leave `KARAOKOUS_NATIVE` unset.
+For offline builds, restore NuGet packages in advance and keep the media cache. You can also set `KARAOKOUS_TOOL_CACHE` to a directory with the original release files for your platform, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`.
 
 ### Try a silent chart
 
@@ -141,14 +133,19 @@ A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The rendere
 
 ## Run the tests
 
-Run `dotnet test -c Release` from the repository root after setting up the media tools. The suite uses xUnit with Microsoft.Testing.Platform. The web tests use Node.js. The Linux desktop test needs Python with Pillow, Xvfb, xauth, setxkbmap, xdotool and a system FFmpeg with test sources. Keep the system FFmpeg on your PATH and point `KARAOKOUS_NATIVE` at the player’s media tools.
+The .NET suite includes the [visual regression checks](#visual-regression-checks). It uses xUnit with Microsoft.Testing.Platform.
 
 ```sh
-dotnet build -c Release
-cargo test --locked --release --manifest-path worker/Cargo.toml
-dotnet test -c Release --no-build
-node --test integration/search.test.js
+dotnet test -c Release
 dotnet format whitespace Karaokous.slnx --verify-no-changes
+```
+
+### Optional integration tests
+
+The search test needs Node.js. The Linux desktop test needs Python with Pillow, Xvfb, xauth, setxkbmap, xdotool and a system FFmpeg with test sources on your PATH.
+
+```sh
+node --test integration/search.test.js
 python3 integration/desktop.py Karaokous/bin/Release/net11.0/Karaokous
 ```
 
@@ -183,7 +180,7 @@ The window counter records full-width X11 damage events. Software rendering can 
 
 ### Library benchmark
 
-After the Release build above, use a temporary directory on a volume that supports hard links. The generator creates 100,000 folders with a chart and a link to silent audio in each. It refuses to overwrite an existing directory. Allow space for 200,000 files plus the scan cache. Use `--count 10000` for a smaller run.
+After running `dotnet test -c Release`, use a temporary directory on a volume that supports hard links. The generator creates 100,000 folders with a chart and a link to silent audio in each. It refuses to overwrite an existing directory. Allow space for 200,000 files plus the scan cache. Use `--count 10000` for a smaller run.
 
 ```sh
 work=$(mktemp -d)
@@ -206,6 +203,17 @@ KARAOKOUS_CAPTURES="$PWD/artifacts/after" KARAOKOUS_REFERENCE="$PWD/artifacts/be
 ```
 
 Changed pixels appear in magenta in the corresponding `differences/` folder. For an intentional visual change, review the PNGs before copying the generated `frames.json` or `menus.json` over the matching Linux x64 manifest.
+
+### Updating the vocal separator
+
+Only changes to the [worker](worker/src) require [Rust](https://rustup.rs/) and a native linker. Build and test on each target platform. Replace the corresponding executable in [worker/prebuilt](worker/prebuilt) with the one from `worker/target/release` and commit the binaries with the source change. Keep the executable bit on Unix.
+
+```sh
+cargo test --release --locked --manifest-path worker/Cargo.toml
+cargo build --release --locked --manifest-path worker/Cargo.toml
+```
+
+The desktop uses `karaokous-separate.exe` on Windows and `karaokous-separate` elsewhere. Run `dotnet test` after replacing the executable to check that the player can launch it.
 
 ### Inference checks
 
@@ -283,6 +291,12 @@ The dark-green logo uses editable SVG text and the bundled NewRocker face. To us
 
 ## Create a release
 
-Run `python3 build/package.py linux-x64` for a native Linux build. The same script accepts `win-x64`, `osx-arm64` and `osx-x64`. It publishes self-contained ReadyToRun binaries, verifies the two pinned media binaries and creates the archive in `artifacts/`. For a cross-build supply `--worker PATH` to the release worker compiled for that target. To package offline with restored dependencies, set `KARAOKOUS_TOOL_CACHE` to a directory containing the original release assets, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`. Cached files are verified too.
+Run `dotnet publish` from the repository root for this computer. The self-contained ReadyToRun application goes into `Karaokous/bin/Release/net11.0/<rid>/publish/`. Distribute the whole folder.
 
-The archives include the .NET 11 runtime, ASP.NET Core, Avalonia, SDL2, Skia, HarfBuzz, theme fonts, FFmpeg, ffprobe, the phone client and the Rust inference worker. Linux x64 needs a glibc desktop. The Windows and macOS builds were cross-published and inspected on Linux. Verify playback on native machines before release. The packages are unsigned and the macOS packages are not notarized.
+To target another platform, choose `win-x64`, `linux-x64`, `osx-arm64` or `osx-x64`. Use a separate output directory for each platform.
+
+```sh
+dotnet publish Karaokous -r win-x64 -o artifacts/win-x64/Karaokous
+```
+
+To produce all four archives, start the [Desktop workflow](.github/workflows/desktop.yml) manually. It packages the published folders using the names in the [player guide](README.md#start-singing). Verify playback on each platform before release. The packages are unsigned and the macOS packages are not notarized.
