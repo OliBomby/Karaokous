@@ -117,6 +117,50 @@ public sealed class RenderingTests
         Assert.True(Corner(3.2) is { Red: > 20, Blue: < 8 }, "letterbox blur crops horizontally");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VideoReusesSourceImagesWhenTheWindowChangesShape(bool transparent)
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var surface = new TestSurface(canvas);
+        var pool = System.Threading.Channels.Channel.CreateBounded<VideoFrame>(1);
+        var frame = new VideoFrame(64, 36, pool.Writer);
+        Array.Fill(frame.Pixels, (byte)255);
+
+        if (transparent)
+            Array.Clear(frame.Pixels);
+
+        using var image = frame.BorrowImage();
+        using var blur = new VideoBlur();
+        blur.Update([0, 0, 255, 255], 1, 1);
+        var original = image.AtSize(64, 36, 255);
+        var thumbnail = blur.Image.AtSize(32, 18, 255);
+        var bar = new SkiaSharp.SKColor(137, 0, 0);
+        var movie = transparent ? bar : SkiaSharp.SKColors.White;
+
+        void Draw(int width, int height)
+        {
+            surface.Resize(width, height);
+            surface.Begin();
+            canvas.Video(image, blur.Image);
+            canvas.End();
+
+            // A viewport-sized CPU resize would evict the source from either cache.
+            Assert.Same(original, image.AtSize(64, 36, 255));
+            Assert.Same(thumbnail, blur.Image.AtSize(32, 18, 255));
+        }
+
+        Draw(344, 144);
+        for (int x = 0; x < 344; x++)
+            Assert.Equal(x is >= 44 and < 300 ? movie : bar, surface.Bitmap.GetPixel(x, 72));
+
+        Draw(320, 240);
+        for (int y = 0; y < 240; y++)
+            Assert.Equal(y is >= 30 and < 210 ? movie : bar, surface.Bitmap.GetPixel(160, y));
+    }
+
     [Fact]
     public void ProducesAStageScene()
     {

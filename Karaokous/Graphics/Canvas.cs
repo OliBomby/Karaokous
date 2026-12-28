@@ -163,11 +163,36 @@ internal sealed class Canvas : IDisposable
         target.DrawImage(image, bounds, sampling, paint);
     }
 
+    /// <summary>Fits a live frame and fills any bars with its optional blurred thumbnail.</summary>
+    public void Video(StageImage frame, StageImage? blur)
+    {
+        // Keep both textures at source resolution. Resizing them on the CPU
+        // would stall lyric animation every time the decoder advances.
+        var image = frame.AtSize(frame.Width, frame.Height, 255);
+        var viewport = SKRect.Create(PixelWidth, PixelHeight);
+        var size = new SKSize(frame.Width, frame.Height);
+        var bounds = viewport.AspectFit(size);
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear);
+
+        if (blur != null)
+        {
+            using var restore = new SKAutoCanvasRestore(target, true);
+
+            if (image.AlphaType == SKAlphaType.Opaque)
+                target.ClipRect(bounds, SKClipOperation.Difference);
+
+            var thumbnail = blur.AtSize(blur.Width, blur.Height, 255);
+            target.DrawImage(thumbnail, viewport.AspectFill(size), sampling);
+        }
+
+        target.DrawImage(image, bounds, sampling);
+    }
+
     /// <summary>
     /// Centers a backdrop, either cropping it to fill the window or fitting it inside the
     /// viewport.
     /// </summary>
-    /// <param name="image">Still or live frame to place behind the lyrics.</param>
+    /// <param name="image">Still image to place behind the lyrics.</param>
     /// <param name="crop">Whether to fill the viewport by clipping excess pixels.</param>
     /// <param name="displayAspect">Original video aspect ratio when drawing a downsampled blur.</param>
     public void Background(StageImage? image, bool crop = true, double? displayAspect = null)

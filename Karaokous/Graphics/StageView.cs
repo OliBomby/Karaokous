@@ -75,10 +75,16 @@ internal sealed class StageView : IDisposable
 
         if (video?.Frame is { } frame)
         {
-            if (frame.Width * canvas.PixelHeight != frame.Height * canvas.PixelWidth)
-                DrawBars(video.Backdrop, frame.Aspect, mode);
+            if (mode is VideoBars.Background or VideoBars.Darkened &&
+                frame.Width * canvas.PixelHeight != frame.Height * canvas.PixelWidth)
+            {
+                canvas.Background(canvas.Image(background));
 
-            canvas.Background(frame, crop: false);
+                if (mode == VideoBars.Darkened)
+                    canvas.Dim(135);
+            }
+
+            canvas.Video(frame, video.Backdrop);
             return;
         }
 
@@ -165,26 +171,6 @@ internal sealed class StageView : IDisposable
         var blend = brighten ? SKBlendMode.Plus : SKBlendMode.SrcOver;
 
         canvas.Draw(fill, bounds, alpha, blend);
-    }
-
-    /// <summary>Applies the selected fill behind a letterboxed or pillarboxed video.</summary>
-    void DrawBars(StageImage? backdrop, double aspect, VideoBars mode)
-    {
-        // The canvas is already black. Skip the still if an opaque backdrop
-        // will completely cover it.
-        if (mode == VideoBars.Black)
-            return;
-
-        if (mode == VideoBars.Blurred && backdrop != null)
-        {
-            canvas.Background(backdrop, displayAspect: aspect);
-            return;
-        }
-
-        canvas.Background(canvas.Image(background));
-
-        if (mode is VideoBars.Darkened or VideoBars.Blurred)
-            canvas.Dim(135);
     }
 
     public void Dispose()
