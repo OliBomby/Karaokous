@@ -34,7 +34,7 @@ The Windows and macOS builds are unsigned, so you may see a warning when opening
 
 You can also click menu options and song covers. Click the selected cover to sing or queue it. Right-click to go back and use the mouse wheel to move through a list.
 
-![Karaokous highlighting the current lyric with the next line underneath](docs/new-stage.png)
+![Karaokous highlighting the current lyric with the next line underneath](.github/images/stage.png)
 
 **No songs showing up?** No songs are included. Each recording needs a file with timed lyrics. Keep the audio alongside an UltraStar text file, a SingStar melody XML file, or a Frets on Fire `song.ini` with vocal MIDI. Press **Ctrl+R** in the browser to rescan.
 
@@ -104,7 +104,7 @@ The first time you create a mix, Karaokous downloads the tools and model. Your a
 
 | Configure | Game |
 | --- | --- |
-| ![The five settings sections](docs/configure.png) | ![Lyric settings in the Game menu](docs/game.png) |
+| ![The five settings sections](.github/images/configure.png) | ![Lyric settings in the Game menu](.github/images/game.png) |
 
 Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ctrl+S** to save and look for **Settings saved**. **Ctrl+R** resets the selected option and **Esc** goes back.
 
@@ -116,4 +116,4 @@ Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ct
 
 Karaokous keeps its settings, favorites, queue and screenshots in its own profile folder. Take a screenshot to see the full path briefly on screen. To install a custom theme, put its files in `themes/MyTheme` inside that folder, then select **MyTheme** under **Configure → Game → Theme**.
 
-[GPL version 2 or later](LICENSE.md) · [Credits](Authors.txt) · [Notices](NOTICE.md) · [Asset licenses](license) · [Contributing](CONTRIBUTING.md)
+[GPL version 2 or later](LICENSE.md) · [Credits and notices](NOTICE.md) · [Asset licenses](licenses) · [Contributing](https://github.com/OliBomby/Karaokous/blob/main/CONTRIBUTING.md)

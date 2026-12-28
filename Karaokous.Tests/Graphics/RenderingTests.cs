@@ -1,0 +1,238 @@
+namespace Karaokous.Tests;
+
+public sealed class RenderingTests
+{
+    [Fact]
+    public void FitsBlurredVideoToTheWindow()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var surface = new TestSurface(canvas);
+
+        // Independent horizontal and vertical steps reveal both filter passes.
+        byte[] frame = new byte[128 * 72 * 4];
+        for (int i = 0; i < 128 * 72; i++)
+        {
+            frame[4 * i] = (byte)(i % 128 < 64 ? 255 : 0);
+            frame[4 * i + 2] = (byte)(i / 128 < 36 ? 255 : 0);
+        }
+
+        byte[] thumbnail = new byte[32 * 18 * 4];
+        VideoBlur.Thumbnail(frame, 128, 72, thumbnail);
+        int center = (9 * 32 + 16) * 4;
+        Assert.True(thumbnail[..4] is [137, 0, 137, 255] && thumbnail[^4..] is [0, 0, 0, 255],
+            "video bars clamp the edges and retain a quarter of the light");
+        Assert.True(thumbnail[center..(center + 4)] is [39, 0, 39, 255], "both blur axes preserve separate color channels");
+
+        VideoBlur.Thumbnail([3, 91, 187, 255], 1, 1, thumbnail);
+        Assert.True(thumbnail.Chunk(4).All(pixel => pixel is [1, 45, 99, 255]), "tiny video frames replace the entire blur");
+
+        // A red horizontal ramp and blue vertical ramp let us read the crop
+        // from the top left pixel. Stretching would leave both near zero.
+        for (int i = 0; i < 128 * 72; i++)
+        {
+            frame[4 * i] = (byte)(i / 128 * 255 / 71);
+            frame[4 * i + 2] = (byte)(i % 128 * 255 / 127);
+        }
+
+        SkiaSharp.SKColor Corner(double aspect)
+        {
+            using var blur = new VideoBlur();
+            blur.Update(frame, 128, 72);
+            surface.Resize(320, 180);
+            surface.Begin();
+            canvas.Background(blur.Image, displayAspect: aspect);
+            canvas.End();
+            return surface.Bitmap.GetPixel(0, 0);
+        }
+
+        Assert.True(Corner(1) is { Red: < 8, Blue: > 20 }, "pillarbox blur crops vertically");
+        Assert.True(Corner(3.2) is { Red: > 20, Blue: < 8 }, "letterbox blur crops horizontally");
+    }
+
+    [Fact]
+    public void ProducesAStageScene()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+
+        using var pixels = new SkiaSharp.SKBitmap(320, 180);
+        using var target = new SkiaSharp.SKCanvas(pixels);
+        int paints = 0;
+        var active = canvas.CreateScene(() =>
+        {
+            paints++;
+            canvas.RequestAnimationFrame();
+        });
+
+        Assert.True(active.Paint(target, 320, 180), "a playing scene schedules another frame");
+        var paused = canvas.CreateScene(() => paints++);
+        Assert.True(!active.Paint(target, 320, 180) && paints == 1, "ignore a queued paint of the old scene");
+        Assert.True(!paused.Paint(target, 320, 180) && paints == 2, "draw a still scene once");
+        canvas.ClearImages();
+        Assert.True(!paused.Paint(target, 320, 180) && paints == 2, "close the scene before clearing its resources");
+    }
+
+    [Fact]
+    public void LoadsThePackagedMenuFromTheCacheWhenPresent()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+
+        string menu = Path.Combine(AppContext.BaseDirectory, "menu");
+        if (!Directory.Exists(menu))
+            return;
+
+        foreach (string name in MenuArt.Names)
+        {
+            string source = Assets.Find("default", name)!;
+            Assert.True(File.Exists(MenuArt.CachedPath(menu, source)), name);
+            Assert.NotNull(canvas.Image(name));
+        }
+    }
+
+    [Fact]
+    public void RendersAndReloadsTheTheme()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var surface = new TestSurface(canvas);
+
+        surface.Begin();
+        var overlay = canvas.Image("sing_bg_top.svg");
+        Assert.True(overlay is { Width: > 0 }, "theme SVG");
+        canvas.Background(overlay);
+        Assert.True(canvas.Text.Label("songs_song", "Karaokous", 50, 50) > 0, "theme font and text layout");
+        var png = Path.Combine(profile.Temp.FullName, "stage.png");
+        surface.Screenshot(png);
+        canvas.End();
+        Assert.True(canvas.Image(png) is { Width: Canvas.Width, Height: 768 }, "PNG render and reload");
+    }
+
+    [Fact]
+    public void RendersMixedScriptAsOneWord()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var surface = new TestSurface(canvas);
+        var png = Path.Combine(profile.Temp.FullName, "stage.png");
+
+        // A word split over three notes must measure and draw identically
+        // when the middle note contains a Cyrillic lookalike.
+        byte[] RenderWord(string middle)
+        {
+            Syllable[] notes = [new(1, 2, "M"), new(2, 3, middle), new(3, 5, "on")];
+            var part = new Part("Voice", [new Phrase(notes)]);
+            using var lyrics = new Lyrics(canvas, [part], new Settings());
+            surface.Begin();
+            lyrics.Draw(1.3);
+            surface.Screenshot(png);
+            canvas.End();
+            return File.ReadAllBytes(png);
+        }
+        Assert.True(RenderWord("o").SequenceEqual(RenderWord("\u043e")), "mixed-script lyric pixels");
+    }
+
+    [Fact]
+    public void ShortSyllablesGrowAtSubpixelPrecision()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var surface = new TestSurface(canvas);
+
+        // A short syllable should keep moving when a frame changes its
+        // width by much less than one physical pixel.
+        var glyph = canvas.Text.Raster("a", canvas.Text.StyleFor("sing_lyricscurrent"), true);
+        surface.Resize(200, 120);
+        var frames = new HashSet<string>();
+        for (int i = 0; i < 12; i++)
+        {
+            surface.Begin();
+            canvas.Text.Draw(glyph, 683, 410, 4 + .01 * i);
+            var pixels = surface.Bitmap.GetPixelSpan();
+            frames.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels)));
+            canvas.End();
+        }
+        Assert.True(frames.Count == 12, "fractional lyric growth produces distinct frames");
+    }
+
+    [Fact]
+    public void ProgressMovesOnEveryFrame()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var surface = new TestSurface(canvas);
+
+        // At 60 Hz a four-minute song moves just over two pixels per
+        // second on this bar. The clock text stays fixed during the test.
+        using (var stage = new StageView(canvas, new Settings(), new Song("", "Test", "Progress", "")))
+        {
+            var buffer = surface.Bitmap;
+            string Progress(double time)
+            {
+                surface.Begin();
+                stage.DrawClock(time, 240);
+                canvas.End();
+                var bar = buffer.GetPixelSpan()[..(buffer.RowBytes * 44)];
+                return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bar));
+            }
+
+            var steps = Enumerable.Range(0, 30).Select(i => Progress(80.25 + i / 60d)).ToArray();
+            int distinct = steps.Distinct().Count();
+            Assert.True(distinct == steps.Length, $"fractional song progress ({distinct}/30 distinct frames)");
+            Assert.True(Progress(80.25) == steps[0] && Progress(80.25) == steps[0], "seeking back and pausing keep the bar still");
+        }
+    }
+
+    [Fact]
+    public void LetterCountersStayTransparent()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var surface = new TestSurface(canvas);
+        var png = Path.Combine(profile.Temp.FullName, "stage.png");
+
+        // A counter (the hole in a letter) must reveal the background.
+        surface.Begin(new SkiaSharp.SKColor(21, 64, 106));
+        canvas.Text.Label("mainmenu_option_selected", "Perform", 205, 246, scale: 3);
+        surface.Screenshot(png);
+        canvas.End();
+        using var frame = SkiaSharp.SKBitmap.Decode(png);
+        var background = frame.GetPixel(0, 0);
+        Assert.True(frame.GetPixel(240, 240).Red > 200, "menu letters keep their white fill");
+        Assert.True(frame.GetPixel(256, 228) == background, "P counter is transparent");
+        Assert.True(frame.GetPixel(337, 235) == background, "e counter is transparent");
+        Assert.True(frame.GetPixel(542, 246) == background, "o counter is transparent");
+    }
+
+    [Fact]
+    public void CustomArtOverridesTheMenuCache()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+
+        string theme = Path.Combine(Storage.Home, "themes", "default");
+        Directory.CreateDirectory(theme);
+        File.WriteAllText(Path.Combine(theme, "logo.svg"), """
+            <svg xmlns="http://www.w3.org/2000/svg" width="72" height="36">
+              <rect width="72" height="36" fill="red"/>
+            </svg>
+            """);
+        canvas.ClearImages();
+        Assert.True(canvas.Image("logo.svg") is { Width: 108, Height: 54 }, "user SVG overrides bundled menu art");
+    }
+
+    [Fact]
+    public void TintRepeatsEveryTwentySeconds()
+    {
+        // One third of a revolution moves red towards blue. Neutral gray stays put.
+        using var colors = new SkiaSharp.SKBitmap(2, 1);
+        colors.SetPixel(0, 0, SkiaSharp.SKColors.Red);
+        colors.SetPixel(1, 0, SkiaSharp.SKColors.Gray);
+        using var rotated = MenuBackground.Shade(colors, 6667);
+        using var repeated = MenuBackground.Shade(colors, 26667);
+        Assert.True(rotated.GetPixel(0, 0).Blue > 250 && rotated.GetPixel(0, 0).Red < 5, "RGB rotation direction");
+        Assert.True(rotated.GetPixel(1, 0) == SkiaSharp.SKColors.Gray, "tint preserves gray");
+        Assert.True(rotated.GetPixel(0, 0) == repeated.GetPixel(0, 0), "20-second tint loop");
+    }
+}

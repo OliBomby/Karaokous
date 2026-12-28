@@ -2,7 +2,7 @@ Performous is
    Copyright (C) 2006-2026 The Performous Team
 
 Performous is GNU GPLv2 or later. Some parts of the project may have more
-liberal licenses, see docs/license for details.  See docs/Authors.txt for
+liberal licenses, see licenses/ for details.  See NOTICE.md for
 information on copyright holders and licenses of specific parts.
 
 

@@ -1,0 +1,197 @@
+using System.Text.Json;
+using Avalonia.Input;
+
+namespace Karaokous.Tests;
+
+public sealed class NavigationTests
+{
+    [Fact]
+    public void HomeMenuRespondsToKeys()
+    {
+        using var profile = new TestProfile();
+
+        string? action = null;
+        var home = new HomeViewModel(
+            () => action = "perform",
+            () => action = "playlist",
+            () => action = "configure",
+            () => action = "quit");
+
+        foreach (string expected in new[] { "perform", "playlist", "configure", "quit", "perform" })
+        {
+            home.HandleKey(Key.Enter);
+            Assert.True(action == expected, $"home selects {expected}");
+            home.HandleKey(Key.Down);
+        }
+
+        home.HandleKey(Key.Escape);
+        Assert.True(action == "quit", "Escape exits from any home item");
+    }
+
+    [Fact]
+    public void FolderPickerSupportsChangingDrives()
+    {
+        using var profile = new TestProfile();
+        var temp = profile.Temp;
+
+        // Use real folders as extra drives so the same test runs on a one-drive machine.
+        string systemRoot = Path.GetPathRoot(temp.FullName)!;
+        var second = temp.CreateSubdirectory("Second drive");
+        string music = second.CreateSubdirectory("My songs").FullName;
+        var settings = JsonSerializer.Deserialize<Settings>("""{"Folders":[]}""")!;
+        Assert.True(settings.Folders.Length == 0 && new Settings().Folders.Length == 1, "an empty saved folder list stays empty");
+        string[] drives = [systemRoot, second.FullName];
+        var picker = new FolderPickerViewModel(settings, systemRoot, () => drives);
+        picker.Open();
+
+        Assert.True(picker.Label(2) == ".. (Drives)", "the root offers a drive list");
+        picker.Activate(2);
+        Assert.True(picker.Count == 2 && picker.Label(0) == systemRoot && picker.Label(1) == second.FullName,
+            "clicking the parent at the root shows only drives");
+        picker.HandleKey(Key.Back);
+        picker.HandleKey(Key.Down);
+        picker.HandleKey(Key.Enter);
+        Assert.True(picker.Label(3) == music, "open a second drive with the keyboard");
+
+        picker.Activate(3);
+        picker.Activate(1);
+        Assert.True(settings.Folders.SequenceEqual([music]), "add a song folder on the other drive");
+        picker.HandleKey(Key.Back);
+        Assert.True(picker.Label(3) == music, "Backspace inside a folder still goes to its parent");
+
+        picker = new FolderPickerViewModel(settings, systemRoot, () => drives);
+        picker.Open();
+        picker.HandleKey(Key.Back);
+        Assert.True(picker.Count == 2 && picker.Hint == "Open drive", "Backspace at the root shows drives");
+        picker.Activate(1);
+        Assert.True(picker.Label(3) == music && settings.Folders.SequenceEqual([music]),
+            "clicking a drive opens it without changing song folders");
+
+        second.Delete(true);
+        drives = [systemRoot];
+        picker.Open();
+        Assert.True(picker.Count == 1 && picker.Label(0) == systemRoot, "recover when a drive is unplugged");
+    }
+
+    [Fact]
+    public void SearchingAndFilteringPreserveTheSelection()
+    {
+        using var profile = new TestProfile();
+        var song = profile.CreateSong().Song;
+        var catalog = profile.ScanLibrary();
+
+        var settings = new Settings();
+        var browser = new SongBrowser(catalog, settings);
+        browser.Refresh();
+        browser.Select(Array.IndexOf(catalog.Songs, song));
+
+        settings.Broken.UnionWith(catalog.Songs.Select(item => item.File));
+        Assert.True(browser.PickForAutoplay() == null, "all candidates are flagged");
+        settings.Broken.Remove(song.File);
+        Assert.True(browser.PickForAutoplay() == song, "only the unflagged chart is eligible");
+        settings.Broken.Clear();
+
+        browser.ChangeSort(1);
+        browser.Refresh();
+        Assert.True(browser.Selected == song, "sort preserves the selected chart");
+
+        settings.Favorites.Add(song.File);
+        browser.ChangeFilter(-1);
+        browser.Refresh();
+        Assert.True(browser.Count == 1 && browser.Selected == song, "filter wraps to favorites");
+
+        settings.Broken.Add(song.File);
+        Assert.True(browser.PickForAutoplay() == null && browser.Selected == song,
+            "autoplay respects the filter and leaves a flagged song selectable by hand");
+        settings.Broken.Clear();
+        Assert.True(browser.PickForAutoplay() == song, "clearing a flag takes effect immediately");
+
+        browser.MoveFocus(-1);
+        browser.Type("Etex\u0301");
+        browser.Refresh();
+        Assert.True(browser.Focus == SongBrowser.Row.Songs && browser.Selected == null, "typing focuses the song row");
+
+        Assert.True(browser.PickForAutoplay() == null, "no search results means no autoplay");
+        browser.Backspace();
+        browser.Refresh();
+        Assert.True(browser.Selected == song, "backspace removes the whole accented character");
+        Assert.True(browser.ClearSearchOrFilter(), "first Escape clears search");
+        browser.Refresh();
+        Assert.True(browser.Count == 1, "clearing search leaves the filter in place");
+        Assert.True(browser.ClearSearchOrFilter(), "second Escape clears the filter");
+        browser.Refresh();
+        Assert.True(browser.Count == catalog.Songs.Length && !browser.ClearSearchOrFilter(), "third Escape leaves the browser");
+    }
+
+    [Fact]
+    public void SelectsVocalPartsBeforeStarting()
+    {
+        using var profile = new TestProfile();
+        var song = profile.CreateSong().Song;
+        var root = profile.Songs;
+
+        var file = Path.Combine(root, "voices.txt");
+        const string solo = """
+            #ARTIST:Demo
+            #TITLE:Parts
+            #AUDIO:back.ogg
+            #BPM:120
+            P 1
+            : 0 16 3 One
+            """;
+        File.WriteAllText(file, solo + "\nP 2\n: 0 16 4 Two\nE\n");
+
+        var guest = new Request(1, song, "Guest", 120);
+        var choice = new SongSelection(file, guest);
+        Assert.True(choice.Voices.Length == 2, "part selection starts with all voices");
+        var cancel = new VocalSelectionViewModel(choice);
+        cancel.HandleKey(Key.Down, 768);
+        cancel.HandleKey(Key.Down, 768);
+        Assert.True(!cancel.CanAutoStart && cancel.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Cancel,
+            "Quit leaves the guest request unclaimed");
+
+        var menu = new VocalSelectionViewModel(choice);
+        Assert.True(menu.CanAutoStart, "unattended duet can start");
+        menu.HandleKey(Key.Down, 768);
+        menu.HandleKey(Key.Left, 768);
+        Assert.True(!menu.CanAutoStart, "wait while choosing a part");
+        Assert.True(menu.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Start, "start a duet part");
+        Assert.True(choice.Voices.Single() == choice.Chart.Parts[1], "part selection wraps to the last singer");
+
+        choice.Reload();
+        Assert.True(choice.Voices.Single() == choice.Chart.Parts[1], "reload preserves the selected part");
+        File.WriteAllText(file, solo + "\nE\n");
+        choice.Reload();
+        Assert.True(choice.Voices == choice.Chart.Parts && choice.Request == guest, "missing part falls back to all voices");
+
+        File.WriteAllText(file, "#P3:Sam\n#P4:Bea\n" + solo + "\nP 2\n: 0 16 4 Two\nP 3\n: 0 16 5 Three\nP 4\n: 0 16 6 Four\nE\n");
+        choice.Reload();
+        menu = new VocalSelectionViewModel(choice);
+        Assert.True(menu.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Start && choice.Voices.Length == 4,
+            "group Start keeps every voice");
+        menu.HandleKey(Key.Down, 768);
+        menu.HandleKey(Key.Right, 768);
+        menu.HandleKey(Key.Down, 768);
+        menu.HandleKey(Key.Enter, 768);
+        Assert.True(choice.Voices.Single() == choice.Chart.Parts[3], "group navigation follows the lyric grid");
+        // Six singers fit in two columns at 16:9 and three on a short window.
+        // Resize between keys without ever drawing a frame.
+        var tags = Enumerable.Range(1, 6).Select(i => $"#P{i}:Singer {i}");
+        var parts = Enumerable.Range(2, 5).Select(i => $"P {i}\n: 0 16 4 Test");
+        File.WriteAllLines(file, [.. tags, solo, .. parts, "E"]);
+        int? SelectSecondRow(double height)
+        {
+            var group = new SongSelection(file, guest);
+            var picker = new VocalSelectionViewModel(group);
+            picker.HandleKey(Key.Down, 768);
+            picker.HandleKey(Key.Down, height);
+            picker.HandleKey(Key.Enter, height);
+            return group.PartIndex;
+        }
+
+        Assert.True(SelectSecondRow(768) == 2, "six singers use two columns at 16:9");
+        Assert.True(SelectSecondRow(480) == 3, "vocal navigation uses the resized grid before any draw");
+
+        File.Delete(file);
+    }
+}

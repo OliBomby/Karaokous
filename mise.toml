@@ -1,0 +1,5 @@
+[tools]
+dotnet = "11"
+rust = "stable"
+python = "3.14"
+node = "24"

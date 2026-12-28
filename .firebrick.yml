@@ -1,0 +1,10 @@
+name: karaokous
+resources:
+  cpu: 8
+  memory: 24 GiB
+init: true
+mise:
+  enabled: true
+volumes:
+  root: 48 GiB
+  docker: 1 GiB

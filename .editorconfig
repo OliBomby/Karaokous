@@ -10,7 +10,7 @@ indent_size = 4
 [*.cs]
 csharp_style_namespace_declarations = file_scoped
 csharp_using_directive_placement = outside_namespace
-csharp_preserve_single_line_statements = true
+csharp_preserve_single_line_statements = false
 csharp_preserve_single_line_blocks = true
 
 [*.{csproj,slnx,json,yml}]

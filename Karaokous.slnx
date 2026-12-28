@@ -1,5 +1,4 @@
 <Solution>
-  <Project Path="src/Karaokous.csproj" />
-  <Project Path="tests/Checks.csproj" />
-  <Project Path="tools/MenuArt.csproj" />
+  <Project Path="Karaokous/Karaokous.csproj" />
+  <Project Path="Karaokous.Tests/Karaokous.Tests.csproj" />
 </Solution>
