@@ -1,7 +1,8 @@
-Performous is
-   Copyright (C) 2006-2026 The Performous Team
+Karaokous is licensed under the GNU GPLv2 or later.
 
-Performous is GNU GPLv2 or later. Karaokous uses the same license.
+Karaokous is based on Performous.
+Copyright (C) 2006-2026 The Performous Team
+
 See [NOTICE.md](NOTICE.md) for credits and the licenses of individual assets
 and third-party components.
 
