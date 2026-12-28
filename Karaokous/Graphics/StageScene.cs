@@ -6,10 +6,16 @@ namespace Karaokous;
 /// Serializes a render callback with scene retirement so queued paints cannot touch disposed
 /// song resources.
 /// </summary>
-internal sealed class StageScene(Canvas canvas, Action draw)
+internal sealed class StageScene(Canvas canvas, Action draw, object? owner)
 {
     readonly Lock gate = new();
+    volatile Action render = draw;
     bool closed;
+
+    public object? Owner { get; } = owner;
+
+    /// <summary>Publishes a new callback without interrupting a paint already in progress.</summary>
+    public void Update(Action next) => render = next;
 
     /// <summary>
     /// Draws a complete frame under the scene lock and releases the canvas even if drawing fails.
@@ -29,7 +35,7 @@ internal sealed class StageScene(Canvas canvas, Action draw)
 
             try
             {
-                draw();
+                render();
                 return canvas.NeedsAnotherFrame;
             }
             finally

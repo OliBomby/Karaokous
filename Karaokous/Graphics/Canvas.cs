@@ -15,8 +15,7 @@ internal sealed class Canvas : IDisposable
     readonly SKPaint paint = new();
     SKCanvas target = null!;
 
-    /// <summary>The scene still allowed to paint, or null after its resources were retired.</summary>
-    public StageScene? CurrentScene { get; private set; }
+    StageScene? currentScene;
 
     public int PixelWidth { get; private set; }
     public int PixelHeight { get; private set; }
@@ -36,19 +35,26 @@ internal sealed class Canvas : IDisposable
     }
 
     /// <summary>
-    /// Retires the previous drawing callback before handing the new one to the compositor.
+    /// Keeps queued frames drawable when only the overlays on a live stage change.
+    /// A different owner or a standalone draw retires the previous scene.
     /// </summary>
-    public StageScene CreateScene(Action draw)
+    public StageScene CreateScene(Action draw, object? owner = null)
     {
+        if (owner != null && currentScene is { } active && ReferenceEquals(active.Owner, owner))
+        {
+            active.Update(draw);
+            return active;
+        }
+
         StopDrawing();
-        return CurrentScene = new StageScene(this, draw);
+        return currentScene = new StageScene(this, draw, owner);
     }
 
     /// <summary>Waits for any paint in progress before allowing its resources to be replaced.</summary>
     public void StopDrawing()
     {
-        CurrentScene?.Close();
-        CurrentScene = null;
+        currentScene?.Close();
+        currentScene = null;
     }
 
     /// <summary>Whether the current draw asked Avalonia for a follow-up frame.</summary>

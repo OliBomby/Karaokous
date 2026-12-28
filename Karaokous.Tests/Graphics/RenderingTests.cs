@@ -307,6 +307,27 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void QueuedFramesUseTheLatestOverlayOnlyForTheSameStage()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        using var pixels = new SkiaSharp.SKBitmap(320, 180);
+        using var target = new SkiaSharp.SKCanvas(pixels);
+        var stage = new object();
+        string? painted = null;
+        var queued = canvas.CreateScene(() => painted = "lyrics", stage);
+
+        canvas.CreateScene(() => painted = "paused", stage);
+        queued.Paint(target, 320, 180);
+        Assert.Equal("paused", painted);
+
+        painted = null;
+        canvas.CreateScene(() => painted = "next song", new object());
+        queued.Paint(target, 320, 180);
+        Assert.Null(painted);
+    }
+
+    [Fact]
     public void ProducesAStageScene()
     {
         using var profile = new TestProfile();

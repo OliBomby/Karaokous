@@ -244,7 +244,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
                 canvas.Text.Label("songs_song", "Paused", Width / 2, canvas.Height / 2, center: true);
             if (caption != null)
                 canvas.Text.Label("songs_song", caption, 42, canvas.Height - 75);
-        });
+        }, current);
     }
 
     /// <summary>Releases the decoder without cancelling a pending preview for the next song.</summary>

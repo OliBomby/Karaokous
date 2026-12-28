@@ -189,6 +189,46 @@ public sealed class AudioTests
     }
 
     [AvaloniaFact]
+    public async Task VocalSelectionAndPauseKeepTheirStageUntilPlaybackChanges()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        profile.CreateSong(withAudio: true);
+        File.WriteAllText(profile.Main, """
+            #ARTIST:Demo
+            #TITLE:Parts
+            #AUDIO:back.ogg
+            #BPM:120
+            P 1
+            : 0 16 3 One
+            P 2
+            : 0 16 4 Two
+            E
+            """);
+
+        using var host = DesktopHost.Create(new Settings { Normalize = false, Port = 0 });
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        await desktop.OpenAsync(openBrowser: false, play: profile.Main);
+
+        Assert.True(desktop.Current is VocalSelectionViewModel);
+        var ready = Assert.IsType<StageScene>(desktop.CreateScene());
+        desktop.KeyDown(Key.Down, KeyModifiers.None, 768);
+        Assert.Same(ready, desktop.CreateScene());
+        desktop.Scroll(-1, 768);
+        Assert.Same(ready, desktop.CreateScene());
+
+        desktop.KeyDown(Key.Enter, KeyModifiers.None, 768);
+        Assert.True(desktop.Current is SingingViewModel);
+        var live = Assert.IsType<StageScene>(desktop.CreateScene());
+        Assert.NotSame(ready, live);
+        foreach (var key in new[] { Key.Pause, Key.Down, Key.Up, Key.Enter })
+        {
+            desktop.KeyDown(key, KeyModifiers.None, 768);
+            Assert.Same(live, desktop.CreateScene());
+        }
+    }
+
+    [AvaloniaFact]
     public async Task LiveShortcutsKeepQueuedFramesPainting()
     {
         using var profile = new TestProfile();

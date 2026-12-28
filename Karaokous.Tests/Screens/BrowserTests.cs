@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -233,7 +234,7 @@ public sealed class BrowserTests
     }
 
     [AvaloniaFact]
-    public async Task SortingKeepsThePlayingVideoAndClosingCancelsASwitch()
+    public async Task BrowserNavigationKeepsThePlayingVideoAndClosingCancelsASwitch()
     {
         using var profile = new TestProfile();
         string movie = Path.Combine(profile.Songs, "movie.mp4");
@@ -260,15 +261,12 @@ public sealed class BrowserTests
 
         try
         {
-            var catalog = new Catalog();
-            catalog.Scan([profile.Songs]);
-            var settings = new Settings { Normalize = false };
-            var browser = new SongBrowser(catalog, settings);
-            await browser.RefreshAsync();
-
-            using var display = new Display(settings);
-            using var messages = new Notifications();
-            using var preview = new BrowserPlayback(browser, settings, display, messages);
+            using var host = DesktopHost.Create(new Settings { Normalize = false, Port = 0 });
+            host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+            var desktop = host.Services.GetRequiredService<Desktop>();
+            var browser = host.Services.GetRequiredService<SongBrowser>();
+            var messages = host.Services.GetRequiredService<Notifications>();
+            var preview = host.Services.GetRequiredService<BrowserPlayback>();
             var active = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             int changes = 0;
 
@@ -276,11 +274,11 @@ public sealed class BrowserTests
             {
                 changes++;
 
-                if (preview.ShowVideo)
+                if (preview.PreviewTime != null)
                     active.TrySetResult();
             };
 
-            preview.OpenBrowser();
+            await desktop.OpenAsync(openBrowser: true, play: null);
             await active.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
             var song = browser.Selected;
@@ -298,8 +296,19 @@ public sealed class BrowserTests
             var scene = preview.CreateScene();
             Assert.NotNull(scene);
             await CheckPausedVideoResize(scene);
+            preview.TogglePause();
+            CheckQueuedBrowserFrames(desktop);
 
+            active = new(TaskCreationOptions.RunContinuationsAsynchronously);
             preview.StartJukebox();
+            await active.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            var jukebox = Assert.IsType<StageScene>(desktop.CreateScene());
+            Assert.NotSame(scene, jukebox);
+            preview.ShowTitle();
+            Assert.Same(jukebox, desktop.CreateScene());
+            desktop.KeyDown(Key.Pause, KeyModifiers.None, 768);
+            Assert.Same(jukebox, desktop.CreateScene());
+
             preview.Select(0);
             preview.Stop();
             Dispatcher.UIThread.RunJobs();
@@ -312,6 +321,37 @@ public sealed class BrowserTests
         {
             SDL_Quit();
         }
+    }
+
+    static void CheckQueuedBrowserFrames(Desktop desktop)
+    {
+        var browser = Assert.IsType<BrowserViewModel>(desktop.Current.Value);
+        using var bitmap = new SKBitmap(320, 180);
+        using var target = new SKCanvas(bitmap);
+        var queued = Assert.IsType<StageScene>(desktop.CreateScene());
+
+        void Press(Key key)
+        {
+            desktop.KeyDown(key, KeyModifiers.None, 768);
+            var next = Assert.IsType<StageScene>(desktop.CreateScene());
+
+            // The compositor may paint the queued scene before receiving the new one.
+            target.Clear(SKColors.Black);
+            queued.Paint(target, 320, 180);
+            Assert.True(bitmap.GetPixel(160, 90).Red > 240, $"Missing preview after {key}");
+            queued = next;
+        }
+
+        Press(Key.Up);
+        Press(Key.Down);
+        Press(Key.Insert);
+        Press(Key.Down);
+        Press(Key.Enter);
+        Assert.NotNull(browser.Popup);
+        Press(Key.Down);
+        Press(Key.Up);
+        Press(Key.Escape);
+        Assert.Null(browser.Popup);
     }
 
     /// <summary>A resize must create the blurred bars even when no new frame arrives.</summary>
