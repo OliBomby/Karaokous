@@ -47,6 +47,12 @@ internal static class Charts
 
         string? Find(string key, string pattern = "") => Resolve(folder, files, Tag(key), pattern);
 
+        // UltraStar always stores END in milliseconds. Version 2 moved the other
+        // time offsets from seconds to milliseconds as well.
+        bool ultraStar = file.EndsWith(".txt", StringComparison.OrdinalIgnoreCase);
+        bool milliseconds = ultraStar && Tag("VERSION").StartsWith("2.", StringComparison.Ordinal);
+        double Offset(string key) => Number(Tag(key)) / (milliseconds ? 1000 : 1);
+
         // Do not accidentally pick a vocal stem or an exported mix as the main track.
         const string mainTrack = @"^(?!.*(off-vocal|vocals|instrumental)).*\.(ogg|oga|mp3|wav|flac|m4a|opus|aac|mp4|webm)$";
         bool songIni = file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase);
@@ -73,10 +79,10 @@ internal static class Charts
             Instrumental = Find("INSTRUMENTAL", @"^instrumental\.(ogg|mp3|wav|flac)$"),
             Vocals = offVocal ? null : Find("VOCALS", @"^vocals\.(ogg|mp3|wav|flac)$"),
             Bpm = Number(Tag("BPM")),
-            VideoGap = Number(Tag("VIDEOGAP")),
-            Preview = Number(Tag("PREVIEWSTART")),
-            Start = Number(Tag("START")),
-            End = Number(Tag("END"))
+            VideoGap = Offset("VIDEOGAP"),
+            Preview = Offset("PREVIEWSTART"),
+            Start = Offset("START"),
+            End = Number(Tag("END")) / (ultraStar ? 1000 : 1)
         };
     }
 

@@ -7,6 +7,20 @@ namespace Karaokous.Tests;
 public sealed class NavigationTests
 {
     [Fact]
+    public void RemovedProfileThemeFallsBackButAnExplicitTypoIsReported()
+    {
+        using var profile = new TestProfile();
+        new Settings { Theme = "removed" }.Save();
+        var program = new Karaokous.Program([]);
+        Assert.True(program.ReadArguments());
+        Assert.Equal("default", program.ConfigureLibrary().Theme);
+
+        var explicitTheme = new Karaokous.Program(["--theme", "removed"]);
+        Assert.True(explicitTheme.ReadArguments());
+        Assert.Throws<ArgumentException>(() => explicitTheme.ConfigureLibrary());
+    }
+
+    [Fact]
     public void HomeMenuRespondsToKeys()
     {
         using var profile = new TestProfile();

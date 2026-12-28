@@ -49,6 +49,10 @@ public sealed class GuestTests
         var q = new Playlist(settings);
         await using var app = Remote.Start(settings, library, q);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var address = GuestAddress.For(settings, client.BaseAddress.Port);
+        Assert.NotEqual(0, client.BaseAddress.Port);
+        Assert.Equal(client.BaseAddress, new Uri(address.Url));
+        Assert.Equal(0, settings.Port);
 
         async Task<JsonElement> Get(string path) => JsonSerializer.Deserialize<JsonElement>(await client.GetStringAsync(path));
 
@@ -77,6 +81,7 @@ public sealed class GuestTests
         var playlist = await Get("/api/getCurrentPlaylist.json");
 
         Assert.True(playlist[0].GetProperty("RequestedBy").GetString() == "A", "request identity");
+        Assert.InRange(playlist[0].GetProperty("Duration").GetDouble(), 2.98, 3.02);
 
         var id = playlist[0].GetProperty("EntryId").GetInt64();
 

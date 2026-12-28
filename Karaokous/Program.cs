@@ -54,6 +54,7 @@ internal sealed class Program(string[] args)
     readonly Settings settings = Storage.Load<Settings>("settings.json");
     readonly List<string> folders = [];
     string? play;
+    string? theme;
     string? separate;
     bool browser;
     bool serverOnly;
@@ -92,15 +93,15 @@ internal sealed class Program(string[] args)
         var catalog = new Catalog();
         var queue = new Playlist(settings);
 
-        catalog.Scan(settings.Folders);
+        catalog.Scan(settings.ScanFolders);
         queue.Restore(catalog.Songs);
 
         var server = Remote.Start(settings, catalog, queue);
 
-        Console.WriteLine($"Requests: {GuestAddress.For(settings).Url}");
-
         try
         {
+            var port = new Uri(server.Urls.Single()).Port;
+            Console.WriteLine($"Requests: {GuestAddress.For(settings, port).Url}");
             server.WaitForShutdownAsync().GetAwaiter().GetResult();
         }
         finally
@@ -139,29 +140,38 @@ internal sealed class Program(string[] args)
         }
     }
 
-    /// <summary>Applies song directory overrides to the active profile.</summary>
-    void ConfigureLibrary()
+    /// <summary>Resolves the library and theme before opening a desktop or standalone server.</summary>
+    internal Settings ConfigureLibrary()
     {
-        if (play != null && folders.Count == 0)
-            folders.Add(Path.GetDirectoryName(play)!);
-        if (folders.Count > 0)
+        // A direct launch must still scan the saved library to restore its guest requests.
+        if (play != null)
+            settings.PlaybackFolders = folders.Count == 0 ? [Path.GetDirectoryName(play)!] : folders.ToArray();
+        else if (folders.Count > 0)
             settings.Folders = folders.Distinct().ToArray();
 
         if (settings.Port is < 0 or > 65535)
             throw new ArgumentException("Invalid web port");
-        if (!Assets.Themes().Contains(settings.Theme))
-            throw new ArgumentException($"Unknown theme {settings.Theme}");
+
+        var themes = Assets.Themes();
+        if (theme != null && !themes.Contains(theme))
+            throw new ArgumentException($"Unknown theme {theme}");
+
+        settings.Theme = theme ?? (themes.Contains(settings.Theme) ? settings.Theme : "default");
+        if (!themes.Contains(settings.Theme))
+            throw new InvalidOperationException("The default Karaokous theme is missing.");
+
+        return settings;
     }
 
     /// <summary>Parses startup options and collects positional song paths.</summary>
-    bool ReadArguments()
+    internal bool ReadArguments()
     {
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--theme":
-                    settings.Theme = args[++i];
+                    theme = args[++i];
                     break;
 
                 case "--lan":

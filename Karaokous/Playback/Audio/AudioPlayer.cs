@@ -27,7 +27,10 @@ internal sealed class AudioPlayer : IDisposable
     public volatile bool Guide;
     public volatile string? Error;
 
-    /// <summary>Chart end or recording length in seconds. Menu music skips the duration probe.</summary>
+    /// <summary>Full recording length used for guest scheduling. Menu music skips the probe.</summary>
+    public double RecordingDuration { get; }
+
+    /// <summary>Playback limit used by seeks and the stage progress bar.</summary>
     public double Duration { get; }
     public bool Paused { get; private set; }
 
@@ -61,7 +64,8 @@ internal sealed class AudioPlayer : IDisposable
 
         if (mode != AudioMode.Menu)
         {
-            Duration = MediaInfo.DurationOf(song);
+            RecordingDuration = MediaInfo.DurationOf(song);
+            Duration = song.PlaybackLimit(RecordingDuration);
             GapMs = settings.Gaps.GetValueOrDefault(song.File);
         }
 

@@ -8,10 +8,13 @@ namespace Karaokous;
 /// </summary>
 internal sealed class Catalog
 {
+    // Older entries stored raw UltraStar time fields instead of seconds.
+    const int CacheVersion = 2;
+
     /// <summary>
     /// Stored chart metadata and the file revision used to decide whether it can be reused.
     /// </summary>
-    record Cached(long Modified, long FolderStamp, Song Song);
+    record Cached(long Modified, long FolderStamp, Song Song, int Version);
 
     volatile Song[] songs = [];
 
@@ -47,8 +50,9 @@ internal sealed class Catalog
                 var stamp = File.GetLastWriteTimeUtc(path).Ticks;
                 var dir = Directory.GetLastWriteTimeUtc(Path.GetDirectoryName(path)!).Ticks;
 
-                if (!cache.TryGetValue(path, out var item) || item.Modified != stamp || item.FolderStamp != dir)
-                    item = new(stamp, dir, Charts.Read(path).Song);
+                if (!cache.TryGetValue(path, out var item) || item.Version != CacheVersion ||
+                    item.Modified != stamp || item.FolderStamp != dir)
+                    item = new(stamp, dir, Charts.Read(path).Song, CacheVersion);
 
                 fresh[path] = item;
             }

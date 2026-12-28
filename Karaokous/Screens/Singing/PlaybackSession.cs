@@ -61,7 +61,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
 
         // A guest may cancel during part selection. Claim the request only
         // after audio opens, and count only a successful first start.
-        if (!queue.Start(selection.Request, stage.Audio.Duration))
+        if (!queue.Start(selection.Request, stage.Audio.RecordingDuration))
         {
             CloseStage();
             return false;
@@ -80,7 +80,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     {
         var next = new Stage(display.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start, prepared);
         prepared = null; // The live stage now owns the background and video decoder.
-        lastProgress = Math.Max(0, next.Position);
+        lastProgress = Math.Max(0, next.Audio.Position);
         next.Audio.Progressed += ReportPlaybackTime;
         next.Audio.Ended += OnEnded;
 
@@ -102,7 +102,16 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         double start = keepPosition ? Live.Position : -1;
 
         CloseStage();
-        stage = Open(selection, start);
+        try
+        {
+            stage = Open(selection, start);
+        }
+        catch (Exception error)
+        {
+            // The previous device is already closed. Let navigation finish this
+            // turn and leave the singing screen just as it would on decoder failure.
+            Ended?.Invoke(error.Message);
+        }
     }
 
     /// <summary>Forwards completion or decoder failure to navigation on the UI thread.</summary>
@@ -151,7 +160,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         // for the skipped section. The clock normally advances every 250 ms.
         double sung = elapsed is > 0 and < 1 ? elapsed : 0;
 
-        queue.Progress(Math.Max(0, audio.Duration - position), sung);
+        queue.Progress(Math.Max(0, audio.RecordingDuration - position), sung);
         lastProgress = position;
     }
 }

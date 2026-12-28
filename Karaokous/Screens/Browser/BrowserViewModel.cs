@@ -364,7 +364,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
             popup = PlaylistPopup.Browser();
         else if (Selected is { } song)
         {
-            queue.Add(song, MediaInfo.DurationOf(song));
+            queue.Add(song);
             browser.FocusSongs();
         }
     }
@@ -396,7 +396,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// <summary>Measures the recording before adding it and showing the confirmation.</summary>
     void Enqueue(Song song)
     {
-        queue.Add(song, MediaInfo.DurationOf(song));
+        queue.Add(song);
         notifications.Flash($"Queued {song.Title}");
     }
 

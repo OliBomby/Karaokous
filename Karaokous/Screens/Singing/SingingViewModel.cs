@@ -141,9 +141,9 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
                 break;
 
             case PauseMenu.Action.Restart:
-                playback.Restart();
                 pause = null;
                 notifications.Clear();
+                playback.Restart();
                 break;
 
             case PauseMenu.Action.Skip:
@@ -234,8 +234,8 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
                 break;
 
             case Key.R:
-                playback.Restart(reload: true, keepPosition: shift);
                 notifications.Clear();
+                playback.Restart(reload: true, keepPosition: shift);
                 break;
         }
     }

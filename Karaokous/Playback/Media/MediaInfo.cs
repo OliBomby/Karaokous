@@ -4,18 +4,16 @@ using System.Text.Json;
 
 namespace Karaokous;
 
-/// <summary>Playback metadata for the first video stream, excluding embedded covers and tags.</summary>
-/// <param name="Duration">Container duration in seconds, falling back to the video stream.</param>
+/// <summary>Playback metadata for the recording and first video stream, excluding embedded covers and tags.</summary>
+/// <param name="Duration">Audio length in seconds, falling back to the container or video stream.</param>
 /// <param name="Width">Source width in pixels, or zero for audio only.</param>
 /// <param name="Height">Source height in pixels, or zero for audio only.</param>
 internal sealed record MediaInfo(double Duration, int Width, int Height)
 {
     static readonly ConcurrentDictionary<(string, long), MediaInfo> Cache = new();
 
-
-    /// <summary>Uses the chart end in seconds when it overrides the recording length.</summary>
-    public static double DurationOf(Song song) =>
-        song.End > 0 ? song.End : Probe(song.Audio).Duration;
+    /// <summary>Scheduling uses the entire recording, independent of chart start and end markers.</summary>
+    public static double DurationOf(Song song) => Probe(song.Audio).Duration;
 
     /// <summary>Reads dimensions and timing once per file revision.</summary>
     /// <param name="file">Path to the recording or video. Its last write time identifies the cached revision.</param>
@@ -29,8 +27,9 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
     {
         // Metadata can contain repeated keys (e.g. DATE). Only ask for
         // playback fields, skipping tags and embedded album covers entirely.
-        using var probe = MediaTools.Start("ffprobe", ["-v", "error", "-select_streams", "V:0",
-            "-show_entries", "format=duration:stream=width,height,duration", "-of", "json", file]);
+        using var probe = MediaTools.Start("ffprobe", ["-v", "error", "-show_entries",
+            "format=duration:stream=codec_type,width,height,duration:stream_disposition=attached_pic,timed_thumbnails,still_image",
+            "-of", "json", file]);
         var output = probe.StandardOutput.ReadToEnd();
 
         probe.WaitForExit();
@@ -40,18 +39,33 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
 
         using var json = JsonDocument.Parse(output);
         var root = json.RootElement;
-        var streams = root.GetProperty("streams");
-        double duration = ReadDuration(root.GetProperty("format"));
+        double duration = 0, videoDuration = 0;
+        int width = 0, height = 0;
 
-        if (streams.GetArrayLength() == 0)
-            return new(duration, 0, 0);
+        foreach (var stream in root.GetProperty("streams").EnumerateArray())
+        {
+            if (!stream.TryGetProperty("codec_type", out var codec))
+                continue;
 
-        var video = streams[0];
+            string? type = codec.GetString();
+            if (type == "audio" && duration == 0)
+                duration = ReadDuration(stream);
+            if (type != "video" || width > 0)
+                continue;
+
+            if (stream.TryGetProperty("disposition", out var flags) &&
+                flags.EnumerateObject().Any(flag => flag.Value.GetInt32() != 0))
+                continue;
+
+            width = stream.GetProperty("width").GetInt32();
+            height = stream.GetProperty("height").GetInt32();
+            videoDuration = ReadDuration(stream);
+        }
 
         if (duration == 0)
-            duration = ReadDuration(video);
+            duration = ReadDuration(root.GetProperty("format"));
 
-        return new(duration, video.GetProperty("width").GetInt32(), video.GetProperty("height").GetInt32());
+        return new(duration > 0 ? duration : videoDuration, width, height);
     }
 
     /// <summary>
@@ -59,5 +73,6 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
     /// </summary>
     static double ReadDuration(JsonElement metadata) =>
         metadata.TryGetProperty("duration", out var value) &&
-        double.TryParse(value.GetString(), CultureInfo.InvariantCulture, out var seconds) ? seconds : 0;
+        double.TryParse(value.GetString(), CultureInfo.InvariantCulture, out var seconds) &&
+        double.IsFinite(seconds) && seconds > 0 ? seconds : 0;
 }

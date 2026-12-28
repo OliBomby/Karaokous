@@ -3,6 +3,22 @@ namespace Karaokous.Tests;
 /// <summary>Checks chart parsing, recording lookup and catalog refreshes across all supported formats.</summary>
 public sealed class ChartTests
 {
+    [Theory]
+    [InlineData("", "1.25", "2.5")]
+    [InlineData("#VERSION:1.0.0", "1.25", "2.5")]
+    [InlineData("#VERSION:2.0.0", "1250", "2500")]
+    public void UltraStarTimeHeadersUseSecondsInternally(string version, string start, string preview)
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        var headers = $"{version}\n#START:{start}\n#PREVIEWSTART:{preview}\n#END:180000\n";
+        File.WriteAllText(profile.Main, headers + File.ReadAllText(profile.Main));
+        var song = Charts.Read(profile.Main).Song;
+        Assert.Equal(1.25, song.Start);
+        Assert.Equal(2.5, song.Preview);
+        Assert.Equal(180, song.End);
+    }
+
     [Fact]
     public void OnlyUltraStarFreestyleNotesAreMarked()
     {

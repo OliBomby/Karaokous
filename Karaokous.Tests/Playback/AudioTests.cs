@@ -91,6 +91,88 @@ public sealed class AudioTests
     }
 
     [Fact]
+    public void SchedulingUsesAudioWhenTheVideoRunsLonger()
+    {
+        using var profile = new TestProfile();
+        string file = Path.Combine(profile.Songs, "clip.mp4");
+        using var encode = MediaTools.Ffmpeg("-f", "lavfi", "-i", "color=size=64x48:d=5",
+            "-f", "lavfi", "-i", "anullsrc=d=2", "-c:v", "mpeg4", "-c:a", "aac", file);
+        encode.WaitForExit();
+        Assert.Equal(0, encode.ExitCode);
+
+        var info = MediaInfo.Probe(file);
+        Assert.Equal((64, 48), (info.Width, info.Height));
+        Assert.InRange(info.Duration, 1.95, 2.05);
+    }
+
+    [AvaloniaFact]
+    public async Task DirectLaunchKeepsSavedFoldersAndPendingRequests()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        var original = profile.CreateSong(withAudio: true).Song;
+        var settings = new Settings { Folders = [profile.Songs], Normalize = false, Port = 0, Timeout = 0 };
+        settings.Save();
+        new Playlist(settings).Add(original, "Guest");
+
+        var extra = profile.Temp.CreateSubdirectory("extra").FullName;
+        var file = Path.Combine(extra, "single.txt");
+        File.WriteAllText(file, "#END:1500\n" + File.ReadAllText(profile.Main));
+        File.Copy(profile.Audio, Path.Combine(extra, "back.ogg"));
+
+        var program = new Karaokous.Program(["--play", file]);
+        Assert.True(program.ReadArguments());
+        using (var host = DesktopHost.Create(program.ConfigureLibrary()))
+        {
+            await host.StartAsync(TestContext.Current.CancellationToken);
+            var desktop = host.Services.GetRequiredService<Desktop>();
+            await desktop.OpenAsync(openBrowser: false, play: file);
+            var player = host.Services.GetRequiredService<PlaybackSession>().Live.Audio;
+            var queue = host.Services.GetRequiredService<Playlist>();
+            Assert.Equal(2, host.Services.GetRequiredService<Catalog>().Songs.Length);
+            Assert.Equal(1.5, player.Duration);
+            Assert.InRange(Assert.Single(queue.Snapshot()).StartsIn, 2.95, 3.05);
+            await host.StopAsync(TestContext.Current.CancellationToken);
+        }
+
+        var saved = Storage.Load<Settings>("settings.json");
+        Assert.Equal([profile.Songs], saved.ScanFolders);
+        var restored = new Playlist(saved);
+        restored.Restore([original]);
+        Assert.Equal("Guest", Assert.Single(restored.Snapshot()).Entry.Name);
+    }
+
+    [AvaloniaFact]
+    public async Task FailedReloadFinishesTheTurnAndReturnsToBrowsing()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        var song = profile.CreateSong(withAudio: true).Song;
+        var settings = new Settings { Normalize = false, Preview = false, Port = 0 };
+        using var host = DesktopHost.Create(settings);
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        await desktop.OpenAsync(openBrowser: true, play: null);
+        var queue = host.Services.GetRequiredService<Playlist>();
+        queue.Add(song, "First");
+        queue.Add(song, "Next");
+        host.Services.GetRequiredService<Navigation>().Choose(profile.Main, queue.Snapshot()[0].Entry);
+        Assert.NotNull(desktop.CreateScene());
+
+        File.WriteAllBytes(Path.Combine(profile.Songs, "broken.ogg"), []);
+        File.WriteAllText(profile.Main, File.ReadAllText(profile.Main).Replace("BACK.ogg", "broken.ogg"));
+        desktop.KeyDown(Key.R, KeyModifiers.Control, 768);
+
+        Assert.True(desktop.Current is BrowserViewModel);
+        Assert.NotNull(host.Services.GetRequiredService<Notifications>().Message);
+        var waiting = Assert.Single(queue.Snapshot());
+        Assert.Equal("Next", waiting.Entry.Name);
+        Assert.Equal(0, waiting.StartsIn);
+        Assert.Equal(1, settings.Plays[profile.Main]);
+        desktop.Back();
+        Assert.True(desktop.Current is HomeViewModel);
+    }
+
+    [Fact]
     public async Task ReusesAnAlternateWithoutReplacingUserCharts()
     {
         using var profile = new TestProfile();

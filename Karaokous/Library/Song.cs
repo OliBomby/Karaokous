@@ -54,6 +54,9 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     /// <summary>Optional cutoff in seconds. Zero lets the recording play to its natural end.</summary>
     public double End { get; init; }
 
+    /// <summary>A chart may stop playback early, but cannot extend the recording.</summary>
+    public double PlaybackLimit(double duration) => End > 0 && (duration <= 0 || End < duration) ? End : duration;
+
     /// <summary>Preferred recording position in seconds for browser previews.</summary>
     public double Preview { get; init; }
     public int Voices { get; init; }

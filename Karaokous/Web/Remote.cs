@@ -157,7 +157,7 @@ internal static class Remote
 
         var song = matches[0];
 
-        queue.Add(song, MediaInfo.DurationOf(song), name);
+        queue.Add(song, name);
 
         return Results.Text("success");
     }

@@ -67,6 +67,8 @@ internal sealed class Stage : IDisposable
         catch
         {
             lyrics?.Dispose();
+            if (prepared == null)
+                view.Dispose();
             throw;
         }
 

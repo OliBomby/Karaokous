@@ -55,7 +55,19 @@ internal sealed class Playlist(Settings settings)
                 if (!index.TryGetValue(row.File, out var song))
                     continue;
 
-                requests.Add(new(row.Id, song, row.Name, row.Duration));
+                // Older queues may contain a raw chart cutoff. Recheck the recording
+                // on startup, preserving the request if the audio is temporarily unreadable.
+                double duration;
+                try
+                {
+                    duration = MediaInfo.DurationOf(song);
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    duration = row.Duration;
+                }
+
+                requests.Add(new(row.Id, song, row.Name, Estimate(duration)));
 
                 if (row.Confirmed)
                     confirmedCount++;
@@ -99,6 +111,11 @@ internal sealed class Playlist(Settings settings)
         }
     }
 
+    static double Estimate(double duration) => duration > 0 && double.IsFinite(duration) ? duration : 180;
+
+    /// <summary>Measures the recording before taking the queue lock for a host or phone request.</summary>
+    public void Add(Song song, string? name = null) => Add(song, MediaInfo.DurationOf(song), name);
+
     /// <summary>Creates a distinct request, schedules it and saves the new order.</summary>
     /// <param name="song">Catalog entry chosen by the guest or host.</param>
     /// <param name="duration">Estimated playback length in seconds. Unknown lengths use three minutes.</param>
@@ -107,9 +124,7 @@ internal sealed class Playlist(Settings settings)
     {
         lock (gate)
         {
-            const double fallbackDuration = 180;
-            double seconds = duration >= 1 ? duration : fallbackDuration;
-            var entry = new Request(++nextId, song, name?.Trim(), seconds);
+            var entry = new Request(++nextId, song, name?.Trim(), Estimate(duration));
 
             if (name == null)
             {

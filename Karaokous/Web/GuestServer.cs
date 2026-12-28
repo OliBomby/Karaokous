@@ -23,10 +23,10 @@ internal sealed class GuestAddress
     public bool CanScan { get; }
 
     /// <summary>Chooses a guest address from the configured access mode and optional public URL.</summary>
-    public static GuestAddress For(Settings settings)
+    public static GuestAddress For(Settings settings, int? boundPort = null)
     {
         var host = settings.Lan ? NetworkAddress() : IPAddress.Loopback;
-        return new GuestAddress($"{host}:{settings.Port}", settings.Url);
+        return new GuestAddress($"{host}:{boundPort ?? settings.Port}", settings.Url);
     }
 
     /// <summary>

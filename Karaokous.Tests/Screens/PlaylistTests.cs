@@ -6,6 +6,36 @@ namespace Karaokous.Tests;
 public sealed class PlaylistTests
 {
     [Fact]
+    public void AudioLengthDeterminesGuestPriorityAndWaitsEvenWithChartCutoffs()
+    {
+        using var profile = new TestProfile();
+        var shortSong = profile.CreateSong(withAudio: true).Song with { End = 180 };
+        var longerFile = Path.Combine(profile.Songs, "long.wav");
+        using var silence = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=6", longerFile);
+        silence.WaitForExit();
+        Assert.Equal(0, silence.ExitCode);
+        var longSong = shortSong with { File = "long.txt", Audio = longerFile, End = 1 };
+        var settings = new Settings { Horizon = 0, Timeout = 10 };
+        var queue = new Playlist(settings);
+        queue.Add(longSong, "Alex");
+        queue.Add(shortSong, "Bea");
+        queue.Add(shortSong, "Bea");
+
+        var rows = queue.Snapshot();
+        Assert.Equal("Bea", rows[0].Entry.Name);
+        Assert.Equal("Alex", rows[1].Entry.Name);
+        Assert.InRange(rows[1].StartsIn, 12.98, 13.02);
+        Assert.InRange(rows[2].StartsIn, 28.98, 29.02);
+
+        // A queue saved by a previous version may still contain a millisecond cutoff.
+        queue.Clear();
+        queue.Add(shortSong, 180000, "Guest");
+        var restored = new Playlist(settings);
+        restored.Restore([shortSong]);
+        Assert.InRange(Assert.Single(restored.Snapshot()).Entry.Duration, 2.98, 3.02);
+    }
+
+    [Fact]
     public void SchedulesGuestRequests()
     {
         using var profile = new TestProfile();

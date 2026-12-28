@@ -126,7 +126,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             if (!jukebox)
                 start = song.Preview > 0
                     ? song.Preview
-                    : Math.Min(30, MediaInfo.DurationOf(song) / 3);
+                    : Math.Min(30, song.PlaybackLimit(MediaInfo.DurationOf(song)) / 3);
 
             // Probing the duration can outlast the selection.
             token.ThrowIfCancellationRequested();

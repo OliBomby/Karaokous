@@ -21,6 +21,11 @@ internal sealed class Settings : IJsonOnDeserialized
     public string[] Folders { get; set; } = [Path.Combine(Storage.UserProfile, "Songs")];
     public bool ShowHiddenFolders { get; set; }
 
+    /// <summary>Extra roots for a one-off --play launch. Only the user's configured paths are saved.</summary>
+    [JsonIgnore] public string[] PlaybackFolders { get; set; } = [];
+    [JsonIgnore] public string[] ScanFolders => PlaybackFolders.Length == 0
+        ? Folders : Folders.Union(PlaybackFolders).ToArray();
+
     public string Output { get; set; } = "";
 
     /// <summary>Clamps the performance volume to a percentage from 0 to 100.</summary>

@@ -27,7 +27,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
         // Show the menu while the catalog and saved guest queue load.
         InitialLoad = Task.Run(() =>
         {
-            catalog.Scan(settings.Folders);
+            catalog.Scan(settings.ScanFolders);
             queue.Restore(catalog.Songs);
         });
 
@@ -102,7 +102,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
         {
             try
             {
-                catalog.Scan(settings.Folders, true);
+                catalog.Scan(settings.ScanFolders, true);
                 Post(() =>
                 {
                     Analyze();
