@@ -18,18 +18,9 @@ The first build needs internet access for NuGet and the pinned FFmpeg and ffprob
 
 For offline builds, restore NuGet packages in advance and keep the media cache. You can also set `KARAOKOUS_TOOL_CACHE` to a directory with the original release files for your platform, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`.
 
-### Try a silent chart
-
-With Bash and FFmpeg on your PATH, create an 18-second chart in a new directory. The temporary profile keeps the demo separate from your library.
-
-```sh
-integration/fixture.sh /tmp/karaokous-demo
-KARAOKOUS_HOME=$(mktemp -d) dotnet run -c Release --project Karaokous -- --play /tmp/karaokous-demo/song.txt
-```
-
 ## Where to make a change
 
-Open [Karaokous.slnx](Karaokous.slnx) for the application and its xUnit tests. The [library benchmark](benchmarks/Library) has its own entry point. The [integration scripts](integration) exercise an installed player, the phone client or the native inference worker.
+Open [Karaokous.slnx](Karaokous.slnx) for the application and its xUnit tests.
 
 Start in [Karaokous/Screens](Karaokous/Screens). Each folder contains one screen and its helpers. For example, open [Browser](Karaokous/Screens/Browser) to work on song selection.
 
@@ -49,32 +40,33 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | I want to change… | Start here | Check the result |
 | --- | --- | --- |
 | Desktop startup and service lifetimes | [DesktopHost](Karaokous/Desktop/DesktopHost.cs) and [Program](Karaokous/Program.cs) | Start with `--browser`, `--play` and `--server-only` |
-| Window, fullscreen or keyboard events | [MainWindow](Karaokous/Desktop/MainWindow.axaml.cs) | [Desktop test](integration/desktop.py) |
+| Window, fullscreen or keyboard events | [MainWindow](Karaokous/Desktop/MainWindow.axaml.cs) | Toggle fullscreen with F11 and Alt+Enter |
 | The view for each screen | [MainWindow.axaml](Karaokous/Desktop/MainWindow.axaml) and [screen folders](Karaokous/Screens) | [Headless captures](Karaokous.Tests/Visual/MenuFrames.cs) |
-| Which screen opens next | [Navigation](Karaokous/Desktop/Navigation.cs) | [Desktop test](integration/desktop.py) |
-| Settings layout and navigation | [SettingsView](Karaokous/Screens/Settings/SettingsView.axaml), [SettingsViewModel](Karaokous/Screens/Settings/SettingsViewModel.cs) and [ConfigurationMenu](Karaokous/Screens/Settings/ConfigurationMenu.cs) | [Menu frames](Karaokous.Tests/Visual/MenuFrames.cs) and [desktop test](integration/desktop.py) |
-| The audio device list or folder picker | [AudioDevices](Karaokous/Screens/Settings/AudioDevices) and [FolderPicker](Karaokous/Screens/Settings/FolderPicker) | `NavigationTests` and the desktop test |
+| Which screen opens next | [Navigation](Karaokous/Desktop/Navigation.cs) | [Menu frames](Karaokous.Tests/Visual/MenuFrames.cs) |
+| Settings layout and navigation | [SettingsView](Karaokous/Screens/Settings/SettingsView.axaml), [SettingsViewModel](Karaokous/Screens/Settings/SettingsViewModel.cs) and [ConfigurationMenu](Karaokous/Screens/Settings/ConfigurationMenu.cs) | [Menu frames](Karaokous.Tests/Visual/MenuFrames.cs) |
+| The audio device list or folder picker | [AudioDevices](Karaokous/Screens/Settings/AudioDevices) and [FolderPicker](Karaokous/Screens/Settings/FolderPicker) | `NavigationTests` and the menu screenshots |
 | A setting or its default | [SettingsOptions](Karaokous/Screens/Settings/SettingsOptions.cs) and [Settings](Karaokous/App/Settings.cs) | Change it, save, reopen the player |
-| Playlist rows and actions | [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs) and [PlaylistPopup](Karaokous/Screens/Playlist/PlaylistPopup.cs) | `PlaylistTests` and the desktop test |
+| Playlist rows and actions | [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs) and [PlaylistPopup](Karaokous/Screens/Playlist/PlaylistPopup.cs) | `PlaylistTests` and the menu screenshots |
 | Guest address and QR code | [NoticeView](Karaokous/Screens/Home/NoticeView.axaml) and [NoticeViewModel](Karaokous/Screens/Home/NoticeViewModel.cs) | `GuestTests` and the menu screenshots |
 | Home and Configure music | [MenuMusic](Karaokous/Desktop/MenuMusic.cs) | `AudioTests` |
 | Part selection and group layout | [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) and [VoiceGrid](Karaokous/Graphics/VoiceGrid.cs) | `NavigationTests` and the menu screenshots |
 | Popup spacing and cover perspective | [PopupViewModel](Karaokous/Controls/PopupViewModel.cs) and [Cover](Karaokous/Controls/Cover.cs) | Menu screenshots |
-| Start, restart or finish a guest turn | [PlaybackSession](Karaokous/Screens/Performance/PlaybackSession.cs) | Play counts and guest cancellation in the desktop test |
+| Start, restart or finish a guest turn | [PlaybackSession](Karaokous/Screens/Performance/PlaybackSession.cs) | Restart a guest song and verify it counts as one play |
 | Effects, vocals or guide tone | [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) | `AudioTests` |
-| A playback shortcut | [PerformanceViewModel](Karaokous/Screens/Performance/PerformanceViewModel.cs) | [Desktop test](integration/desktop.py) |
+| A playback shortcut | [PerformanceViewModel](Karaokous/Screens/Performance/PerformanceViewModel.cs) | Try the shortcut during playback and while paused |
 | Guest priority and the confirmation window | [GuestScheduler](Karaokous/Library/GuestScheduler.cs) | `PlaylistTests` |
 | Phone edits and queue persistence | [Playlist](Karaokous/Library/Playlist.cs) | `PlaylistTests` and `GuestTests` |
 | Web server access and restarts | [GuestServer](Karaokous/Web/GuestServer.cs) | Change access in Game while a phone is connected |
-| Scan, loudness and export jobs | [BackgroundJobs](Karaokous/App/BackgroundJobs.cs) | Rescan with Ctrl+R and run the [inference checks](#inference-checks) |
-| The phone API | [Remote](Karaokous/Web/Remote.cs) | `GuestTests` and [phone test](integration/phone.mjs) |
+| Scan, loudness and export jobs | [BackgroundJobs](Karaokous/App/BackgroundJobs.cs) | Rescan with Ctrl+R and [export an off-vocal mix](#off-vocal-mixes) |
+| The phone API | [Remote](Karaokous/Web/Remote.cs) | `GuestTests` |
+| Phone search suggestions | [search.js](data/themes/default/www/js/search.js) | [Phone search tests](#phone-search) |
 | Cyrillic lookalikes in Latin words | [LyricText](Karaokous/Graphics/LyricText.cs) | `LyricTextTests` and `RenderingTests` |
 | UltraStar tempo changes | [TempoMap](Karaokous/Library/TempoMap.cs) and [UltraStar](Karaokous/Library/UltraStar.cs) | `TempoTests` |
 | How a line breaks | [LyricLayout](Karaokous/Graphics/LyricLayout.cs) and [Wrap](Karaokous/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
 | How a syllable lights up | [Lyrics](Karaokous/Graphics/Lyrics.cs) | `asian`, `western` and `onset` captures |
 | Glyph outlines and spacing | [TextPainter](Karaokous/Graphics/TextPainter.cs) and [Style](Karaokous/Graphics/Style.cs) | `RenderingTests`, CJK and RTL captures |
 
-The named checks live in [Karaokous.Tests](Karaokous.Tests). The [verification commands](#run-the-tests) run them against a temporary profile.
+The automated checks live in [Karaokous.Tests](Karaokous.Tests). See [Run the tests](#run-the-tests) for commands.
 
 ## What lives for one desktop run
 
@@ -140,56 +132,13 @@ dotnet test -c Release
 dotnet format whitespace Karaokous.slnx --verify-no-changes
 ```
 
-### Optional integration tests
+### Phone search
 
-The search test needs Node.js. The Linux desktop test needs Python with Pillow, Xvfb, xauth, setxkbmap, xdotool and a system FFmpeg with test sources on your PATH.
-
-```sh
-node --test integration/search.test.js
-python3 integration/desktop.py Karaokous/bin/Release/net11.0/Karaokous
-```
-
-The desktop test creates silent media, drives keyboard and mouse controls under Xvfb and checks state on disk and over HTTP. It covers search input, an exact comparison of the paused image with Print Screen, notification expiry, and unattended playback from the first request through the next duet.
-
-### Phone requests
-
-Install Playwright locally. Start a server with the [silent chart](#try-a-silent-chart) and a temporary profile, then run the phone test in a second terminal.
+Run the [search tests](Karaokous.Tests/Web/search.test.js) separately with Node.js. They exercise the phone client’s [search suggestions](data/themes/default/www/js/search.js) without starting a browser or the player.
 
 ```sh
-KARAOKOUS_HOME=$(mktemp -d) dotnet run --project Karaokous -c Release --no-build -- --server-only /tmp/karaokous-demo
+node --test Karaokous.Tests/Web/search.test.js
 ```
-
-```sh
-node integration/phone.mjs http://127.0.0.1:8000
-```
-
-Set `CHROMIUM` to use an existing Chromium executable.
-
-### Desktop benchmark
-
-[desktop_benchmark.py](benchmarks/desktop_benchmark.py) compares two Linux builds on the same display. Give each executable its own build directory. Use identical build flags, menu artwork and native tools. Install `python-xlib` alongside the desktop test dependencies. The script starts a local server on port 33821 and creates a fresh CSV file.
-
-```sh
-LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1366x768x24 -noreset" \
-  python3 benchmarks/desktop_benchmark.py /path/to/before/Karaokous /path/to/after/Karaokous desktop.csv
-```
-
-The script generates silent audio and a 30 fps test video. It runs one warmup per build, then five pairs in alternating order. Each launch uses a new profile and records the time to the first visible menu. The five rows for that launch repeat the same startup time. Compare medians within each scene. Avoid running other tests while measuring.
-
-The window counter records full-width X11 damage events. Software rendering can update the window in strips. The sampler waits four milliseconds after the top strip before reading both regions. A separate marker in the video changes once per source frame. Two solid bands in the video isolate the progress bar and the lyric area. The benchmark counts changes in each region and reports the 95th percentile of the gaps between them. The lyric area includes the shadow and can stay still between notes. These are observed pixel changes on the virtual display. They cannot measure the refresh rate of a physical monitor.
-
-### Library benchmark
-
-After running `dotnet test -c Release`, use a temporary directory on a volume that supports hard links. The generator creates 100,000 folders with a chart and a link to silent audio in each. It refuses to overwrite an existing directory. Allow space for 200,000 files plus the scan cache. Use `--count 10000` for a smaller run.
-
-```sh
-work=$(mktemp -d)
-python3 benchmarks/library_fixture.py "$work/songs"
-dotnet run -c Release --project benchmarks/Library -- "$work/songs/set00" > "$work/10k.csv"
-dotnet run -c Release --project benchmarks/Library -- "$work/songs" > "$work/100k.csv"
-```
-
-The checks use an isolated profile, time full and cached scans, and compare the number of matches in the browser and the local web API. The CSV records each measured run in milliseconds. Delete the temporary directory when you finish.
 
 ### Visual regression checks
 
@@ -216,13 +165,6 @@ cargo build --release --locked --manifest-path worker/Cargo.toml
 The desktop uses `karaokous-separate.exe` on Windows and `karaokous-separate` elsewhere. Run `dotnet test` after replacing the executable to check that the player can launch it.
 
 ### Inference checks
-
-The optional end-to-end inference check downloads the models into the selected profile and uses a fresh noise fixture per model. The first run includes downloads. Repeat with a warm cache for timings. A hardware run should also be checked with the target machine's GPU tools.
-
-```sh
-python3 integration/separation.py ./Karaokous
-python3 integration/separation.py ./Karaokous --require-gpu --seconds 60
-```
 
 For the lower-level tensor checks, set `KARAOKOUS_TEST_MODELS` to the profile's `models` directory. For CUDA set `ORT_DYLIB_PATH` to its `cuda/libonnxruntime.so`. Use the following from the source root. The second command needs accelerator hardware and runs the provider directly.
 

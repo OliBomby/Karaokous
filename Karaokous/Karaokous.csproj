@@ -31,7 +31,6 @@
     <AvaloniaResource Include="Desktop/Karaokous.ico" />
     <Content Include="../data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Karaokous.Tests" />
-    <InternalsVisibleTo Include="LibraryBenchmarks" />
   </ItemGroup>
 
   <Import Project="NativeTools.targets" />

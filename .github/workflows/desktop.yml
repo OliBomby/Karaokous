@@ -46,6 +46,6 @@ jobs:
           compression-level: 0
 
       # The web client and separator source have their own tests.
-      - run: node --test integration/search.test.js
+      - run: node --test Karaokous.Tests/Web/search.test.js
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --release --locked --manifest-path worker/Cargo.toml

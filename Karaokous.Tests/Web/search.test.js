@@ -1,5 +1,4 @@
-// Run with node --test integration/search.test.js. Capture the typeahead callbacks
-// without requiring a browser or a running game.
+// Capture the phone client’s typeahead callbacks without a browser or a running player.
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
@@ -17,7 +16,7 @@ function searchTab() {
         on() {}
     });
     $.get = (_, callback) => requests.push(callback);
-    const script = join(__dirname, "../data/themes/default/www/js/search.js");
+    const script = join(__dirname, "../../data/themes/default/www/js/search.js");
     vm.runInNewContext(readFileSync(script, "utf8"), { $ });
     return {
         open() {
