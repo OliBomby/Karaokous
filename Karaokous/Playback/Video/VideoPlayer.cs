@@ -3,6 +3,9 @@ namespace Karaokous;
 /// <summary>Chooses the video frame due at the audio clock and prepares the blurred bars, if needed.</summary>
 internal sealed class VideoPlayer : IDisposable
 {
+    const double FadeSeconds = 2d / 3;
+    const double HoldSeconds = .4;
+
     readonly VideoDecoder decoder;
     double next;
     VideoBlur? blur;
@@ -11,6 +14,8 @@ internal sealed class VideoPlayer : IDisposable
     public int Height => decoder.Height;
     public StageImage? Frame { get; private set; }
     public StageImage? Backdrop => blur?.Image;
+    public double Opacity { get; private set; }
+    public bool Finished { get; private set; }
 
     /// <summary>
     /// Opens the video at a position in seconds, holding the first frame for negative offsets.
@@ -27,6 +32,9 @@ internal sealed class VideoPlayer : IDisposable
     /// <param name="blurredBars">Whether to fill unused space with a blurred copy of the picture.</param>
     public void Update(Canvas canvas, double time, bool blurredBars)
     {
+        if (Finished)
+            return;
+
         bool advanced = false;
 
         while (next <= time && decoder.TryRead(out var frame))
@@ -46,23 +54,43 @@ internal sealed class VideoPlayer : IDisposable
             advanced = true;
         }
 
+        // Use the video clock so pauses freeze a fade and seeks into a clip
+        // show the picture at its current opacity.
+        Opacity = Frame == null ? 0 : Math.Clamp(time / FadeSeconds, 0, 1);
+
+        if (next <= time && decoder.HasMore)
+        {
+            // Even a paused preview needs its first frame after a seek.
+            canvas.RequestAnimationFrame();
+        }
+        else if (next <= time)
+        {
+            // At EOF, next marks the end of the last decoded frame, even
+            // when the container's audio continues for much longer.
+            double remaining = next + HoldSeconds + FadeSeconds - time;
+            Opacity = Math.Clamp(remaining / FadeSeconds, 0, Opacity);
+
+            if (Opacity == 0)
+            {
+                Finished = true;
+                Frame?.Dispose();
+                Frame = null;
+            }
+        }
+
         // A paused frame can acquire bars when the window is resized.
         bool hasBars = Width * canvas.PixelHeight != Height * canvas.PixelWidth;
 
-        if (!blurredBars || !hasBars)
+        if (Frame == null || !blurredBars || !hasBars)
         {
             blur?.Dispose();
             blur = null;
         }
-        else if (Frame != null && (advanced || blur == null))
+        else if (advanced || blur == null)
         {
             blur ??= new VideoBlur();
             blur.Update(Frame.Pixels, Width, Height);
         }
-
-        // Even a still preview needs its first decoded frame after a seek.
-        if (next <= time && decoder.HasMore)
-            canvas.RequestAnimationFrame();
     }
 
     public void Dispose()

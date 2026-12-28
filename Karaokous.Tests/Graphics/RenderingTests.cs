@@ -96,6 +96,73 @@ public sealed class RenderingTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ShortVideoFadesOverTheSongBackground(bool preview)
+    {
+        using var profile = new TestProfile();
+        string background = Path.Combine(profile.Songs, "background.png");
+        string movie = Path.Combine(profile.Songs, "clip.mp4");
+
+        using (var source = new SkiaSharp.SKBitmap(64, 64))
+        {
+            source.Erase(SkiaSharp.SKColors.Blue);
+            using var file = File.Create(background);
+            source.Encode(file, SkiaSharp.SKEncodedImageFormat.Png, 100);
+        }
+
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=1", "-c:v", "mpeg4", movie);
+        await encoder.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, encoder.ExitCode);
+
+        var settings = new Settings();
+        var song = new Song("", "", "", "") { Background = background, Video = movie, VideoGap = -90 };
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        using var stage = new StageView(canvas, settings, song, preview);
+        surface.Resize(64, 64);
+        stage.OpenVideo(30);
+        Assert.True(stage.HasVideo);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        async Task<SkiaSharp.SKColor> Render(double time)
+        {
+            // Hold the song clock still until the decoder catches up.
+            while (true)
+            {
+                surface.Begin();
+                stage.DrawBackground(time);
+                canvas.End();
+
+                if (!canvas.NeedsAnotherFrame)
+                    return surface.Bitmap.GetPixel(32, 32);
+
+                await Task.Delay(5, timeout.Token);
+            }
+        }
+
+        Assert.Equal(SkiaSharp.SKColors.Blue, await Render(30));
+        Assert.True(await Render(90.33) is { Red: > 100 and < 150, Blue: > 100 and < 150 });
+        Assert.True(await Render(90.95) is { Red: > 240, Blue: < 10 });
+        Assert.True(await Render(91.8) is { Red: > 50 and < 200, Blue: > 50 and < 200 });
+        Assert.True(surface.Bitmap.GetPixel(32, 2).Blue > 50, "the blurred bars fade with the video");
+        Assert.Equal(SkiaSharp.SKColors.Blue, await Render(93));
+
+        surface.Begin();
+        stage.DrawBackground(94, playing: true);
+        canvas.End();
+        Assert.Equal(!preview, canvas.NeedsAnotherFrame);
+
+        stage.OpenVideo(120);
+        Assert.Equal(SkiaSharp.SKColors.Blue, await Render(120));
+
+        stage.OpenVideo(90.8);
+        Assert.True(await Render(90.8) is { Red: > 240, Blue: < 10 });
+    }
+
     [Fact]
     public void FitsBlurredVideoToTheWindow()
     {

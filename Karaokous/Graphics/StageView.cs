@@ -25,7 +25,9 @@ internal sealed class StageView : IDisposable
         this.settings = settings;
         this.song = song;
         this.preview = preview;
-        background = song.Background ?? (preview ? "songs_bg_default.svg" : Assets.RandomBackground(settings.Theme));
+        background = song.Background ?? (preview
+            ? song.Cover ?? "songs_bg_default.svg"
+            : Assets.RandomBackground(settings.Theme));
 
         if (!preview && Assets.Find(settings.Theme, "sing_progressfg.svg") is string file)
         {
@@ -69,35 +71,35 @@ internal sealed class StageView : IDisposable
     /// <param name="playing">Whether playback is advancing and may need another animation frame.</param>
     public void DrawBackground(double time, bool playing = false)
     {
-        if (playing && (!preview || video != null))
-            canvas.RequestAnimationFrame();
-
         var mode = (VideoBars)settings.Bars;
         video?.Update(canvas, time + song.VideoGap, mode == VideoBars.Blurred);
 
-        if (video?.Frame is { } frame)
-        {
-            if (mode is VideoBars.Background or VideoBars.Darkened &&
-                frame.Width * canvas.PixelHeight != frame.Height * canvas.PixelWidth)
-            {
-                canvas.Background(canvas.Image(background));
+        if (playing && (!preview || video is { Finished: false }))
+            canvas.RequestAnimationFrame();
 
-                if (mode == VideoBars.Darkened)
-                    canvas.Dim(135);
-            }
+        if (video == null || video.Opacity < 1)
+            DrawStill(mode);
 
-            canvas.Video(frame, video.Backdrop);
+        if (video?.Frame is not { } frame || video.Opacity == 0)
             return;
+
+        using var layer = canvas.VideoLayer(video.Opacity);
+
+        if (mode is VideoBars.Background or VideoBars.Darkened &&
+            frame.Width * canvas.PixelHeight != frame.Height * canvas.PixelWidth)
+        {
+            canvas.Background(canvas.Image(background));
+
+            if (mode == VideoBars.Darkened)
+                canvas.Dim(135);
         }
 
-        // Avoid decoding a song's photo on the render thread just to cover
-        // the few frames while its preview movie is starting.
-        if (preview && video != null)
-        {
-            canvas.Background(canvas.Image("songs_bg_default.svg"));
-            return;
-        }
+        canvas.Video(frame, video.Backdrop);
+    }
 
+    /// <summary>Draws the song artwork both outside the clip and beneath its fades.</summary>
+    void DrawStill(VideoBars mode)
+    {
         var still = canvas.Image(background);
 
         if (preview || still == null || still.Aspect * canvas.Height <= Canvas.Width)

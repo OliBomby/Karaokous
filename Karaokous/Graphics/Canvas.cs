@@ -193,6 +193,20 @@ internal sealed class Canvas : IDisposable
         target.DrawImage(image, bounds, sampling, paint);
     }
 
+    /// <summary>Fades the movie and its bars together over the still until the scope ends.</summary>
+    public SKAutoCanvasRestore? VideoLayer(double opacity)
+    {
+        if (opacity >= 1)
+            return null;
+
+        var restore = new SKAutoCanvasRestore(target, false);
+        paint.Color = SKColors.White.WithAlpha((byte)(255 * opacity));
+        paint.BlendMode = SKBlendMode.SrcOver;
+        target.SaveLayer(paint);
+        target.DrawColor(SKColors.Black);
+        return restore;
+    }
+
     /// <summary>Fits a live frame and fills any bars with its optional blurred thumbnail.</summary>
     /// <param name="frame">Current decoded picture at its original resolution.</param>
     /// <param name="blur">Optional thumbnail stretched to the frame's aspect ratio behind the video.</param>
