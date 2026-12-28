@@ -18,17 +18,8 @@ internal sealed class PredictionModel(string weights, bool roformer, bool requir
         {
             try
             {
-                if (model == null)
-                {
-                    model = roformer ? new RoFormerModel(weights, backend) : new MdxModel(weights, backend);
-
-                    if (roformer && backend.Accelerated)
-                        MaskProbe.Validate(model);
-
-                    Console.WriteLine($"Backend: {backend.Label}");
-                }
-
-                model.Predict(spectrum);
+                var active = model ?? Load();
+                active.Predict(spectrum);
                 return;
             }
             catch (Exception error)
@@ -48,6 +39,28 @@ internal sealed class PredictionModel(string weights, bool roformer, bool requir
                 backend = next;
             }
         }
+    }
+
+    IPredictionModel Load()
+    {
+        if (roformer)
+        {
+            model = new RoFormerModel(weights, backend);
+
+            // The one-time graph rewrite leaves about 670 MiB of temporary buffers.
+            // Return those pages before inference. Only the isolated worker pauses.
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+            if (backend.Accelerated)
+                MaskProbe.Validate(model);
+        }
+        else
+        {
+            model = new MdxModel(weights, backend);
+        }
+
+        Console.WriteLine($"Backend: {backend.Label}");
+        return model;
     }
 
     public void Dispose() => model?.Dispose();

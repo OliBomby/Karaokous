@@ -158,7 +158,7 @@ Changed pixels appear in magenta in the corresponding `differences/` folder. For
 
 The offline [separation tests](Karaokous.Tests/Separation/SeparationTests.cs) cover timing, stereo channels, overlaps, partial batches and fallback rules. To exercise the real models, export a mix with each model first. Set `KARAOKOUS_TEST_MODELS` to the profile’s `models` directory. For CUDA, set `ORT_DYLIB_PATH` to the full path of its `cuda/libonnxruntime.so`.
 
-The first command compares the parallel CPU paths with the reference models and runs the tiled and wide graphs on CPU. The second requires an accelerator. Both open the selected backend directly so a fallback cannot hide an error.
+The first command compares the parallel CPU paths with the reference models and runs the mixed-precision, tiled and wide graphs on CPU. The second requires an accelerator. Both open the selected backend directly so a fallback cannot hide an error.
 
 ```sh
 dotnet test -c Release -- --explicit only --filter-trait Provider=CPU

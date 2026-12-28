@@ -25,17 +25,28 @@ public sealed class InferenceTests
     static string RoFormer => Path.Combine(Models.Value, "bs_roformer_ep317.onnx");
     static string Mdx => Path.Combine(Models.Value, "UVR-MDX-NET-Inst_HQ_3.onnx");
 
-    [Theory(Explicit = true)]
+    [Fact(Explicit = true)]
     [Trait("Provider", "CPU")]
-    [InlineData(nameof(Layout.Cpu))]
-    [InlineData(nameof(Layout.Tiled))]
-    [InlineData(nameof(Layout.Wide))]
-    public void GraphMatchesOriginalReferenceMask(string layout)
+    public void SmallBatchesMatchOriginalMask() => CheckGraph(Layout.Cpu);
+
+    [Fact(Explicit = true)]
+    [Trait("Provider", "CPU")]
+    public void WideBatchesMatchOriginalMask() => CheckGraph(Layout.Wide);
+
+    [Fact(Explicit = true)]
+    [Trait("Provider", "CPU")]
+    public void TiledGraphMatchesOriginalMask() => CheckGraph(Layout.Tiled);
+
+    [Fact(Explicit = true)]
+    [Trait("Provider", "CPU")]
+    public void MixedPrecisionGraphMatchesOriginalMask() => CheckGraph(Layout.Fused, tolerance: .01f);
+
+    static void CheckGraph(Layout layout, float tolerance = .001f)
     {
-        using var model = new RoFormerModel(RoFormer, Enum.Parse<Layout>(layout), adapter: null);
+        using var model = new RoFormerModel(RoFormer, layout, adapter: null);
         var mask = MaskProbe.Run(model, RoFormerSeparator.InputShape);
 
-        Assert.InRange(MaskProbe.RelativeError(mask), 0, .001f);
+        Assert.InRange(MaskProbe.RelativeError(mask), 0, tolerance);
     }
 
     [Fact(Explicit = true)]
