@@ -4,6 +4,9 @@ using System.Windows.Input;
 
 namespace Karaokous;
 
+/// <summary>
+/// Enumerates available SDL output devices and applies the selected playback destination.
+/// </summary>
 internal sealed class AudioDevicesViewModel : ScreenViewModel
 {
     string[] outputs = [];
@@ -14,27 +17,40 @@ internal sealed class AudioDevicesViewModel : ScreenViewModel
     int Default => outputs.Length - 1;
     public string Output => outputs[selected];
 
+    /// <summary>Refreshes the list and restores the current output selection.</summary>
     public void Open(string current)
     {
         int count = Math.Max(0, SDL_GetNumAudioDevices(0));
         outputs = [.. Enumerable.Range(0, count).Select(i => SDL_GetAudioDeviceName(i, 0)), ""];
         selected = Array.IndexOf(outputs, current);
-        if (selected < 0) selected = Default;
+
+        if (selected < 0)
+            selected = Default;
     }
 
     public void Move(int direction) => selected = (selected + direction + outputs.Length) % outputs.Length;
 
+    /// <summary>Moves through available outputs or accepts the highlighted one.</summary>
     public void HandleKey(Key key, bool ctrl)
     {
         switch (key)
         {
-            case Key.Left or Key.Up: Move(-1); break;
-            case Key.Right or Key.Down: Move(1); break;
-            case Key.R when ctrl: selected = Default; break;
+            case Key.Left or Key.Up:
+                Move(-1);
+                break;
+
+            case Key.Right or Key.Down:
+                Move(1);
+                break;
+
+            case Key.R when ctrl:
+                selected = Default;
+                break;
         }
     }
 
     public int Selected => selected;
+
     public void Select(int index) => selected = index;
 
     public Bitmap? Selector { get; private set => SetProperty(ref field, value); }
@@ -45,12 +61,14 @@ internal sealed class AudioDevicesViewModel : ScreenViewModel
     public DeviceRow[] Rows { get; private set => SetProperty(ref field, value); } = [];
     public ICommand? UseDefault { get; private set => SetProperty(ref field, value); }
 
+    /// <summary>Places the device labels, speaker and selection bar for the current viewport.</summary>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action<int> useDevice)
     {
         Background = theme.Picture("audiodevices_bg.svg");
         Selector = theme.Picture("device_selector.svg");
         Speaker = theme.Picture("icon_pdev.svg");
         Bar = theme.Picture("mainmenu_comment_bg.svg");
+
         var strip = theme.Picture("audiodevices_dev_bg.svg");
 
         // The last output is always the system default, in its own row.
@@ -67,8 +85,10 @@ internal sealed class AudioDevicesViewModel : ScreenViewModel
         Rows = Enumerable.Range(first, count).Select(i => new DeviceRow(outputs[i], strip,
             step, actions.Run(() => useDevice(i)))).ToArray();
         UseDefault = actions.Run(() => useDevice(last));
+
         return this;
     }
 }
 
+/// <summary>A selectable audio output with its display position and command.</summary>
 internal sealed record DeviceRow(string Name, Bitmap? Strip, double Height, ICommand Command);

@@ -6,11 +6,15 @@ using static Karaokous.Canvas;
 
 namespace Karaokous;
 
+/// <summary>Formats the guest server notice and creates the code guests can scan.</summary>
 internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, double LineHeight, string Link, DrawingImage? Code)
 {
     public const string Heading = "Webserver active!";
     public const string Prompt = " connect to this computer";
 
+    /// <summary>
+    /// Builds a notice for the active endpoint, omitting a QR code when a phone cannot use it.
+    /// </summary>
     public static NoticeViewModel Create(MenuTheme theme, double height, GuestAddress address)
     {
         var code = address.CanScan ? Encode(address.Url) : null;
@@ -32,32 +36,48 @@ internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, doubl
         double x = Math.Clamp(Width / 2 + origin.X * Width, margin + half, right - half);
         double y = Math.Min(height / 2 + origin.Y * Width,
             height - .055 * Width - (code == null ? textHeight : .1 * Width) / 2);
+
         return new NoticeViewModel(new Thickness(x - half, y - .05 * Width, 0, 0),
             2 * half, heading.Height * scale, link, code);
     }
 
+    /// <summary>
+    /// Encodes a guest URL with integer-sized modules, falling back to text for an oversized URL.
+    /// </summary>
     static DrawingImage? Encode(string url)
     {
         try
         {
             using var code = QRCodeGenerator.GenerateQrCode(url, QRCodeGenerator.ECCLevel.M);
+
             // Keep one of QRCoder's four white modules as the quiet border.
             const int trim = 3;
             var modules = code.ModuleMatrix;
             int size = modules.Count - 2 * trim;
+
             // Bitmap filtering can be inherited from the scaled menu. Draw
             // solid runs of modules with aliased edges at the final resolution.
             var ink = new StreamGeometry();
+
             using (var path = ink.Open())
             {
                 for (int y = 0; y < size; y++)
                 {
                     var row = modules[y + trim];
+
                     for (int x = 0; x < size;)
                     {
-                        if (!row[x + trim]) { x++; continue; }
+                        if (!row[x + trim])
+                        {
+                            x++;
+                            continue;
+                        }
+
                         int left = x;
-                        while (x < size && row[x + trim]) x++;
+
+                        while (x < size && row[x + trim])
+                            x++;
+
                         path.BeginFigure(new Point(left, y), true);
                         path.LineTo(new Point(x, y));
                         path.LineTo(new Point(x, y + 1));
@@ -68,13 +88,18 @@ internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, doubl
             }
 
             var drawing = new DrawingGroup();
+
             using (var context = drawing.Open())
             {
                 context.FillRectangle(Brushes.White, new Rect(0, 0, size, size));
                 context.DrawGeometry(Brushes.Black, null, ink);
             }
+
             return new DrawingImage(drawing);
         }
-        catch (DataTooLongException) { return null; }
+        catch (DataTooLongException)
+        {
+            return null;
+        }
     }
 }

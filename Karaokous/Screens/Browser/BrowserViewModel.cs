@@ -5,17 +5,22 @@ using System.Windows.Input;
 
 namespace Karaokous;
 
-// Route browser input to the picker, playlist popup or jukebox. Navigation
-// handles requests to leave this screen or start a performance.
+/// <summary>
+/// Coordinates browser selection, search, preview playback and requests to change screen.
+/// </summary>
 internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback playback, Settings settings,
     Playlist queue, BackgroundJobs jobs, Notifications notifications) : ScreenViewModel
 {
+    /// <summary>Navigation requested after the browser finishes handling input.</summary>
     public enum Result { Stay, Home, Queue, PlayQueue, Perform }
 
     readonly Stopwatch idle = Stopwatch.StartNew();
     PlaylistPopup? popup;
 
+    /// <summary>Seconds since the latest browser interaction, used by the local animation clock.</summary>
     public double IdleSeconds => idle.Elapsed.TotalSeconds;
+
+    /// <summary>Restarts the inactivity clock when the user interacts with the browser.</summary>
     public void ResetIdleTime()
     {
         idle.Restart();
@@ -27,6 +32,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public bool ShowVideo => playback.ShowVideo;
     public bool Jukebox => playback.Jukebox;
     public Song? Selected => browser.Selected;
+
     public Song? PickForAutoplay() => browser.PickForAutoplay();
 
     public ImageBrush? Artwork { get; private set => SetProperty(ref field, value); }
@@ -40,6 +46,9 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public Cover[] Requests { get; private set => SetProperty(ref field, value); } = [];
     public ICommand? CaptionCommand { get; private set => SetProperty(ref field, value); }
 
+    /// <summary>
+    /// Builds bindable artwork, titles, covers and queue controls for the current selection.
+    /// </summary>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action chooseSong)
     {
         var song = Selected;
@@ -60,9 +69,11 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
             ? actions.Run(chooseSong)
             : actions.Run(() => Select(i)));
         Requests = Cover.Requests(theme, height, queue.Snapshot(9), stacked: true, _ => playlist);
+
         return this;
     }
 
+    /// <summary>Refreshes the list and enables previews when the browser becomes active.</summary>
     public void Open()
     {
         popup = null;
@@ -73,153 +84,254 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public void ClosePreview() => playback.Stop();
     public void TogglePause() => playback.TogglePause();
 
+    /// <summary>Applies committed text to the search and refreshes the matching songs.</summary>
     public void Type(string? text)
     {
-        if (Jukebox || popup != null) return;
+        if (Jukebox || popup != null)
+            return;
+
         browser.Type(text);
         RefreshSongs();
     }
 
+    /// <summary>Reconciles the selected recording and pending preview with the filtered list.</summary>
     public void RefreshSongs()
     {
         browser.Refresh();
         playback.SchedulePreview();
     }
 
+    /// <summary>Routes cover selection to the preview player.</summary>
     void Select(int index)
     {
         browser.FocusSongs();
         playback.Select(index);
     }
 
+    /// <summary>Handles the current popup, jukebox or focused browser row in priority order.</summary>
     public Result HandleKey(Key key, bool ctrl, bool shift)
     {
         if (popup != null)
         {
-            if (key == Key.Enter) return ChooseAction(popup.Index);
+            if (key == Key.Enter)
+                return ChooseAction(popup.Index);
+
             popup.Move(key);
+
             return Result.Stay;
         }
 
         var song = browser.Selected;
-        if (ctrl && key == Key.R) jobs.Scan();
-        else if (ctrl && shift && key == Key.B && song != null) jobs.Separate(song);
-        else if (ctrl && key == Key.B && song != null) ToggleBroken(song);
-        else if (ctrl && key == Key.F && song != null) ToggleFavorite(song);
-        else if (key == Key.F4 && song != null) ToggleJukebox();
-        else if (Jukebox) JukeboxKey(key);
-        else return PickerKey(key, song);
+
+        if (ctrl && key == Key.R)
+            jobs.Scan();
+        else if (ctrl && shift && key == Key.B && song != null)
+            jobs.Separate(song);
+        else if (ctrl && key == Key.B && song != null)
+            ToggleBroken(song);
+        else if (ctrl && key == Key.F && song != null)
+            ToggleFavorite(song);
+        else if (key == Key.F4 && song != null)
+            ToggleJukebox();
+        else if (Jukebox)
+            JukeboxKey(key);
+        else
+            return PickerKey(key, song);
+
         return Result.Stay;
     }
 
+    /// <summary>Dismisses the innermost browser mode before allowing navigation away.</summary>
     public Result Back()
     {
-        if (popup != null) ClosePopup();
-        else if (Jukebox) Open();
-        else if (browser.ClearSearchOrFilter()) RefreshSongs();
+        if (popup != null)
+            ClosePopup();
+        else if (Jukebox)
+            Open();
+        else if (browser.ClearSearchOrFilter())
+            RefreshSongs();
         else
         {
             ClosePreview();
             return Result.Home;
         }
+
         return Result.Stay;
     }
 
+    /// <summary>Moves the active control in response to a wheel step.</summary>
     public void Scroll(int direction)
     {
-        if (popup != null) popup.Move(direction);
-        else if (Jukebox) playback.Jump(-direction);
-        else MoveAcross(direction);
+        if (popup != null)
+            popup.Move(direction);
+        else if (Jukebox)
+            playback.Jump(-direction);
+        else
+            MoveAcross(direction);
     }
 
+    /// <summary>Dismisses queue actions and restores the browser focus.</summary>
     void ClosePopup()
     {
         popup = null;
         browser.FocusSongs();
     }
 
+    /// <summary>Applies a playlist popup action to the selected recording or queue.</summary>
     public Result ChooseAction(int row)
     {
-        if (popup is not { } menu) return Result.Stay;
+        if (popup is not { } menu)
+            return Result.Stay;
+
         menu.Select(row);
         ClosePopup();
 
         switch (menu.Selected)
         {
-            case PlaylistPopup.Action.Next: return Result.PlayQueue;
+            case PlaylistPopup.Action.Next:
+                return Result.PlayQueue;
+
             case PlaylistPopup.Action.View:
                 ClosePreview();
                 return Result.Queue;
-            case PlaylistPopup.Action.Shuffle: queue.Shuffle(); break;
-            case PlaylistPopup.Action.Clear: queue.Clear(); break;
+
+            case PlaylistPopup.Action.Shuffle:
+                queue.Shuffle();
+                break;
+
+            case PlaylistPopup.Action.Clear:
+                queue.Clear();
+                break;
         }
+
         return Result.Stay;
     }
 
+    /// <summary>Marks or unmarks the selection for exclusion from autoplay.</summary>
     void ToggleBroken(Song song)
     {
         settings.MarkBroken(song, !settings.Broken.Contains(song.File));
     }
 
+    /// <summary>Updates the favorite set and refreshes the visible selection.</summary>
     void ToggleFavorite(Song song)
     {
         bool added = settings.Favorites.Add(song.File);
-        if (!added) settings.Favorites.Remove(song.File);
+
+        if (!added)
+            settings.Favorites.Remove(song.File);
+
         settings.Save();
 
         notifications.Flash(added ? "Added to favorites" : "Removed from favorites");
         RefreshSongs();
     }
 
+    /// <summary>Switches between browsing and full-track playback.</summary>
     void ToggleJukebox()
     {
-        if (Jukebox) Open();
-        else playback.StartJukebox();
+        if (Jukebox)
+            Open();
+        else
+            playback.StartJukebox();
     }
 
+    /// <summary>Handles playback and song changes while the jukebox is active.</summary>
     void JukeboxKey(Key key)
     {
         switch (key)
         {
-            case Key.Left: playback.Select(browser.Index - 1); break;
-            case Key.Right: playback.Select(browser.Index + 1); break;
-            case Key.Up: playback.Jump(1); break;
-            case Key.Down: playback.Jump(-1); break;
+            case Key.Left:
+                playback.Select(browser.Index - 1);
+                break;
+
+            case Key.Right:
+                playback.Select(browser.Index + 1);
+                break;
+
+            case Key.Up:
+                playback.Jump(1);
+                break;
+
+            case Key.Down:
+                playback.Jump(-1);
+                break;
         }
     }
 
+    /// <summary>Applies keyboard input to the playlist action picker.</summary>
     Result PickerKey(Key key, Song? song)
     {
         switch (key)
         {
             case Key.Back:
-                if (browser.Backspace()) RefreshSongs();
+                if (browser.Backspace())
+                    RefreshSongs();
                 break;
-            case Key.Tab: ChangeOrder(1); break;
-            case Key.F5: ChangeFilter(1); break;
-            case Key.Home: playback.Select(0); break;
-            case Key.End: playback.Select(browser.Count - 1); break;
-            case Key.PageUp: playback.Select(browser.Index - 10); break;
-            case Key.PageDown: playback.Select(browser.Index + 10); break;
-            case Key.Up: browser.MoveFocus(1); break;
-            case Key.Down: browser.MoveFocus(-1); break;
-            case Key.Left: MoveAcross(-1); break;
-            case Key.Right: MoveAcross(1); break;
+
+            case Key.Tab:
+                ChangeOrder(1);
+                break;
+
+            case Key.F5:
+                ChangeFilter(1);
+                break;
+
+            case Key.Home:
+                playback.Select(0);
+                break;
+
+            case Key.End:
+                playback.Select(browser.Count - 1);
+                break;
+
+            case Key.PageUp:
+                playback.Select(browser.Index - 10);
+                break;
+
+            case Key.PageDown:
+                playback.Select(browser.Index + 10);
+                break;
+
+            case Key.Up:
+                browser.MoveFocus(1);
+                break;
+
+            case Key.Down:
+                browser.MoveFocus(-1);
+                break;
+
+            case Key.Left:
+                MoveAcross(-1);
+                break;
+
+            case Key.Right:
+                MoveAcross(1);
+                break;
 
             case Key.Enter when browser.Focus == SongBrowser.Row.Playlist:
                 OpenPlaylist();
                 break;
-            case Key.Enter: return ChooseSong();
-            case Key.Insert when song != null: Enqueue(song); break;
+
+            case Key.Enter:
+                return ChooseSong();
+
+            case Key.Insert when song != null:
+                Enqueue(song);
+                break;
         }
+
         return Result.Stay;
     }
 
+    /// <summary>Shows the available actions for the current queue.</summary>
     void OpenPlaylist()
     {
         browser.FocusPlaylist();
         notifications.Clear();
-        if (queue.Count > 0) popup = PlaylistPopup.Browser();
+
+        if (queue.Count > 0)
+            popup = PlaylistPopup.Browser();
         else if (Selected is { } song)
         {
             queue.Add(song, MediaInfo.DurationOf(song));
@@ -227,42 +339,64 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         }
     }
 
+    /// <summary>Advances the focused information row from a pointer command.</summary>
     void AdvanceCaption()
     {
-        if (browser.Focus is SongBrowser.Row.Sort or SongBrowser.Row.Filter) MoveAcross(1);
-        else browser.MoveFocus(1);
+        if (browser.Focus is SongBrowser.Row.Sort or SongBrowser.Row.Filter)
+            MoveAcross(1);
+        else
+            browser.MoveFocus(1);
     }
 
+    /// <summary>
+    /// Starts an immediate performance when the queue is empty, otherwise adds a host request.
+    /// </summary>
     public Result ChooseSong()
     {
-        if (Selected is not { } song) return Result.Stay;
-        if (queue.Count == 0) return Result.Perform;
+        if (Selected is not { } song)
+            return Result.Stay;
+        if (queue.Count == 0)
+            return Result.Perform;
+
         Enqueue(song);
+
         return Result.Stay;
     }
 
+    /// <summary>Measures the recording before adding it and showing the confirmation.</summary>
     void Enqueue(Song song)
     {
         queue.Add(song, MediaInfo.DurationOf(song));
         notifications.Flash($"Queued {song.Title}");
     }
 
+    /// <summary>Changes the sort, filter or selected song according to the focused row.</summary>
     void MoveAcross(int direction)
     {
         switch (browser.Focus)
         {
-            case SongBrowser.Row.Sort: ChangeOrder(direction); break;
-            case SongBrowser.Row.Filter: ChangeFilter(direction); break;
-            default: playback.Select(browser.Index + direction); break;
+            case SongBrowser.Row.Sort:
+                ChangeOrder(direction);
+                break;
+
+            case SongBrowser.Row.Filter:
+                ChangeFilter(direction);
+                break;
+
+            default:
+                playback.Select(browser.Index + direction);
+                break;
         }
     }
 
+    /// <summary>Changes sort order while trying to retain the selected chart.</summary>
     void ChangeOrder(int direction)
     {
         browser.ChangeSort(direction);
         RefreshSongs();
     }
 
+    /// <summary>Applies the next filter and updates the selection and preview.</summary>
     void ChangeFilter(int direction)
     {
         browser.ChangeFilter(direction);

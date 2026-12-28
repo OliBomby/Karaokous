@@ -1,7 +1,6 @@
 namespace Karaokous;
 
-// Both lyric lines share one black texture. Only its alpha channel changes.
-// The small texture is stretched to the actual panel size when drawing.
+/// <summary>Builds the soft contrast mask behind a singer's pair of lyric lines.</summary>
 internal sealed class Shadow(Canvas canvas) : IDisposable
 {
     const int Width = 400;
@@ -20,12 +19,14 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
     readonly byte[] pixels = new byte[Width * Height * 4];
     (double Current, double Next, int FadeStep) last;
 
+    /// <summary>Positions the mask and adjusts its strength for the visible lines.</summary>
     public void Draw(double x, double y, double scale, double current, double next, double alpha, double fade)
     {
         double halfWidth = Math.Max(current, next) + .06 * Canvas.Width;
 
         // Quantize only the cache key. The mask uses the actual preview opacity.
         var key = (current, next, (int)(fade * 32));
+
         if (last != key)
         {
             last = key;
@@ -34,9 +35,11 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
 
         double left = x - halfWidth * scale;
         double top = y - TopInset * Canvas.Width * scale;
+
         canvas.Draw(texture, left, top, 2 * halfWidth * scale, Span * Canvas.Width * scale, alpha);
     }
 
+    /// <summary>Rebuilds the mask for the current text widths and transition between rows.</summary>
     void UpdateMask(double halfWidth, double current, double next, double fade)
     {
         for (int row = 0; row < Height; row++)
@@ -65,13 +68,16 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
         texture.Update(pixels);
     }
 
+    /// <summary>Computes the horizontal fade beyond the text edge.</summary>
     static double HorizontalMask(double textHalfWidth, double distance)
     {
         const double padding = 24.59;
         const double feather = 57.37;
+
         return Smooth((textHalfWidth - distance + padding) / feather);
     }
 
+    /// <summary>Eases a mask transition between transparent and fully shaded.</summary>
     static double Smooth(double value)
     {
         double t = Math.Clamp((value + 1) / 2, 0, 1);

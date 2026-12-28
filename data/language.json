@@ -20,7 +20,7 @@
   "refresh_database": "Refresh database",
   "upcoming_songs": "Upcoming songs",
   "refresh_playlist": "Refresh playlist",
-  "credits": "Web interface by Niek Nooijens and Arjan Speiard, for full credits regarding Performous see /docs/Authors.txt",
+  "credits": "Web interface by Niek Nooijens and Arjan Speiard. See NOTICE.md in the Karaokous folder for the full Performous credits.",
   "search": "Search",
   "available_songs": "Available songs",
   "search_for_songs": "Search for songs",

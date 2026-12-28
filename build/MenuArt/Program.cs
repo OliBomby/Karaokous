@@ -19,15 +19,23 @@ Directory.CreateDirectory(destination);
 foreach (var theme in Assets.Themes())
 {
     using var fonts = new ThemeFonts(theme);
+
     foreach (var name in MenuArt.Names)
     {
         string svg = Path.Combine(data, "themes", theme, name);
-        if (!File.Exists(svg)) continue;
+
+        if (!File.Exists(svg))
+            continue;
+
         string png = MenuArt.CachedPath(destination, svg);
-        if (File.Exists(png)) continue;
+
+        if (File.Exists(png))
+            continue;
 
         using var image = SvgArt.Render(svg, fonts) ?? throw new InvalidDataException(svg);
         using var output = File.Create(png);
-        if (!image.Encode(output, SKEncodedImageFormat.Png, 100)) throw new IOException(png);
+
+        if (!image.Encode(output, SKEncodedImageFormat.Png, 100))
+            throw new IOException(png);
     }
 }

@@ -7,6 +7,10 @@ using Avalonia.Threading;
 
 namespace Karaokous;
 
+/// <summary>
+/// Bridges native window events, keyboard input, file drops and screenshot requests to the
+/// desktop.
+/// </summary>
 internal sealed partial class MainWindow : Window
 {
     readonly Desktop desktop;
@@ -15,6 +19,7 @@ internal sealed partial class MainWindow : Window
     readonly Notifications notifications;
     int monitor = -1;
 
+    /// <summary>Connects the host services to the window and its input and display events.</summary>
     public MainWindow(Desktop desktop, Display display, Notifications notifications, MenuPresenter menus)
     {
         InitializeComponent();
@@ -37,13 +42,17 @@ internal sealed partial class MainWindow : Window
 
     void ScreensChanged(object? sender, EventArgs e) => ApplyDisplay();
 
+    /// <summary>Places the window on the requested monitor and applies the fullscreen setting.</summary>
     void ApplyDisplay()
     {
         display.MonitorCount = Math.Max(1, Screens.ScreenCount);
+
         int index = Math.Clamp(display.Monitor, 0, display.MonitorCount - 1);
+
         if (monitor != index && Screens.All.Count > 0)
         {
             WindowState = WindowState.Normal;
+
             var screen = Screens.All[index];
             var size = PixelSize.FromSize(new Size(Width, Height), screen.Scaling);
             Position = screen.WorkingArea.CenterRect(new PixelRect(default, size)).Position;
@@ -63,10 +72,13 @@ internal sealed partial class MainWindow : Window
     void OnSizeChanged(object? sender, SizeChangedEventArgs e) => ResizeScene();
     void OnScalingChanged(object? sender, EventArgs e) => ResizeScene();
 
+    /// <summary>Updates the menu and stage dimensions after a size or scale change.</summary>
     void ResizeScene()
     {
         var size = PixelSize.FromSize(ClientSize, RenderScaling);
-        if (!IsVisible || size.Width <= 0 || size.Height <= 0) return;
+
+        if (!IsVisible || size.Width <= 0 || size.Height <= 0)
+            return;
 
         menus.Resize(Canvas.Width * (double)size.Height / size.Width);
     }
@@ -74,31 +86,41 @@ internal sealed partial class MainWindow : Window
     // Let pending bindings reach the visual tree before capturing it.
     void RequestScreenshot() => Dispatcher.UIThread.Post(SaveScreenshot, DispatcherPriority.Loaded);
 
+    /// <summary>Renders the window and stage together at the current display scale.</summary>
     internal void Capture(RenderTargetBitmap image)
     {
         Scene.UpdateLayout();
         Stage.Capture(image, Scene);
     }
 
+    /// <summary>Writes the captured image to the profile and reports its location.</summary>
     void SaveScreenshot()
     {
-        if (!IsVisible) return;
+        if (!IsVisible)
+            return;
+
         var size = PixelSize.FromSize(ClientSize, RenderScaling);
+
         try
         {
             string path = Path.Combine(Storage.Home, $"karaokous-{DateTime.Now:yyyyMMdd-HHmmssfff}.png");
             double dpi = 96 * RenderScaling;
             using var image = new RenderTargetBitmap(size, new Vector(dpi, dpi));
+
             Capture(image);
             image.Save(path, PngBitmapEncoderOptions.Default);
             notifications.Flash(path);
         }
-        catch (Exception error) { notifications.Report(error); }
+        catch (Exception error)
+        {
+            notifications.Report(error);
+        }
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+
         if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && desktop.Current is not HomeViewModel)
         {
             desktop.Back();
@@ -109,7 +131,10 @@ internal sealed partial class MainWindow : Window
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (e.Delta.Y == 0 || desktop.Current is PerformanceViewModel { Pause: null }) return;
+
+        if (e.Delta.Y == 0 || desktop.Current is PerformanceViewModel { Pause: null })
+            return;
+
         desktop.Scroll(e.Delta.Y > 0 ? -1 : 1, menus.Height);
         e.Handled = true;
     }
@@ -117,8 +142,12 @@ internal sealed partial class MainWindow : Window
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled) return;
+
+        if (e.Handled)
+            return;
+
         double height = Canvas.Width * ClientSize.Height / Math.Max(1, ClientSize.Width);
+
         desktop.KeyDown(e.Key, e.KeyModifiers, height);
 
         // Avalonia generates TextInput only for unhandled keys. Consume
@@ -130,25 +159,36 @@ internal sealed partial class MainWindow : Window
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
-        if (e.Handled || string.IsNullOrEmpty(e.Text) || e.Text.Any(char.IsControl)) return;
+
+        if (e.Handled || string.IsNullOrEmpty(e.Text) || e.Text.Any(char.IsControl))
+            return;
+
         desktop.Type(e.Text);
         e.Handled = true;
     }
 
+    /// <summary>Advertises whether the window can accept the dragged files.</summary>
     static void DragOver(object? sender, DragEventArgs e)
     {
         e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
+    /// <summary>Sends local paths from a drop to the song library.</summary>
     void DropFiles(object? sender, DragEventArgs e)
     {
         try
         {
             var files = e.DataTransfer.TryGetFiles();
-            if (files != null) desktop.AddFolders(files.Select(file => file.TryGetLocalPath()).OfType<string>());
+
+            if (files != null)
+                desktop.AddFolders(files.Select(file => file.TryGetLocalPath()).OfType<string>());
         }
-        catch (Exception error) { notifications.Report(error); }
+        catch (Exception error)
+        {
+            notifications.Report(error);
+        }
+
         e.Handled = true;
     }
 

@@ -12,6 +12,7 @@ internal sealed class VideoFrame(int width, int height, ChannelWriter<VideoFrame
 {
     public byte[] Pixels { get; } = GC.AllocateArray<byte>(width * height * 4, pinned: true);
 
+    /// <summary>Returns the buffer to the decoder once its final consumer is finished.</summary>
     public void Recycle() => pool.TryWrite(this);
 
     /// <summary>Wraps the pinned buffer without copying it. The caller must dispose the returned image.</summary>

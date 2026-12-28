@@ -4,6 +4,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Karaokous;
 
+/// <summary>
+/// Projects the current screen into bindable menu state only when that state changes.
+/// </summary>
 internal sealed class MenuPresenter : ObservableObject, IDisposable
 {
     readonly Desktop desktop;
@@ -16,13 +19,20 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     bool disposed;
 
     public Notifications Notifications { get; }
+
+    /// <summary>Palette used by the animated menu background when the current screen needs it.</summary>
     public MenuTheme? BackgroundTheme { get; private set => SetProperty(ref field, value); }
     public MenuTheme Theme { get; private set => SetProperty(ref field, value); }
     public ScreenViewModel? Page { get; private set => SetProperty(ref field, value); }
     public PopupViewModel? PlaylistActions { get; private set => SetProperty(ref field, value); }
     public Bitmap? Logo { get; private set => SetProperty(ref field, value); }
+
+    /// <summary>
+    /// Available logical height used by menus after the width has been scaled to the window.
+    /// </summary>
     public double Height { get; private set => SetProperty(ref field, value); }
 
+    /// <summary>Subscribes to screen, theme and queue changes for the lifetime of the window.</summary>
     public MenuPresenter(Desktop desktop, Navigation screens, Display display, Playlist queue,
         GuestServer guests, Notifications notifications)
     {
@@ -38,40 +48,56 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
         queue.Changed += OnQueueChanged;
     }
 
+    /// <summary>Marshals guest edits back to the UI thread before refreshing the visible queue.</summary>
     void OnQueueChanged()
     {
         // A phone can update the queue on a server thread while holding its lock.
         Dispatcher.UIThread.Post(() =>
         {
-            if (screens.Current is PlaylistViewModel or BrowserViewModel) Invalidate();
+            if (screens.Current is PlaylistViewModel or BrowserViewModel)
+                Invalidate();
         });
     }
 
+    /// <summary>Recomputes the menu layout when its available height changes.</summary>
     public void Resize(double height)
     {
-        if (Height == height) return;
+        if (Height == height)
+            return;
+
         Height = height;
         Invalidate();
     }
 
+    /// <summary>Combines pending UI changes into a single refresh on the dispatcher.</summary>
     void Invalidate()
     {
         // Retire buttons immediately. Coalesce all changes during one input
         // event into a single binding update before Avalonia lays out the view.
         actions?.Retire();
-        if (scheduled || disposed || Height <= 0) return;
+
+        if (scheduled || disposed || Height <= 0)
+            return;
+
         scheduled = true;
         Dispatcher.UIThread.Post(Refresh, DispatcherPriority.Render);
     }
 
+    /// <summary>
+    /// Retires old commands and updates the current view model against the active theme.
+    /// </summary>
     void Refresh()
     {
         scheduled = false;
-        if (disposed) return;
+
+        if (disposed)
+            return;
+
         actions = new MenuActions(desktop);
         Show(screens.Current, actions);
     }
 
+    /// <summary>Binds the active screen and any playlist popup to the window's data templates.</summary>
     void Show(Screen screen, MenuActions buttons)
     {
         if (Theme.Name != display.Theme)

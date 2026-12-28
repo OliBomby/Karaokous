@@ -21,7 +21,11 @@ internal sealed class VideoDecoder : IDisposable
 
     public int Width { get; }
     public int Height { get; }
+
+    /// <summary>Whether a complete buffer is ready for the compositor right now.</summary>
     public bool HasFrame => ready.Reader.TryPeek(out _);
+
+    /// <summary>Whether another frame is pending or the worker could still produce one.</summary>
     public bool HasMore => !decoder.IsCompleted || HasFrame;
 
     /// <summary>Starts decoding at the requested time, capping output at 3840 × 2160.</summary>
@@ -30,6 +34,7 @@ internal sealed class VideoDecoder : IDisposable
     public VideoDecoder(string path, double start)
     {
         var info = MediaInfo.Probe(path);
+
         if (info.Width < 1 || info.Height < 1)
             throw new InvalidDataException("No video stream");
 
@@ -51,6 +56,9 @@ internal sealed class VideoDecoder : IDisposable
     /// <summary>Takes a completed frame without ever blocking the render thread.</summary>
     public bool TryRead([NotNullWhen(true)] out VideoFrame? frame) => ready.Reader.TryRead(out frame);
 
+    /// <summary>
+    /// Fills pooled buffers in order, discarding an incomplete frame at the end of the stream.
+    /// </summary>
     async Task Decode()
     {
         var stream = process.StandardOutput.BaseStream;

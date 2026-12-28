@@ -6,8 +6,12 @@ using Microsoft.Extensions.Hosting;
 
 namespace Karaokous;
 
+/// <summary>Owns Avalonia startup and coordinates the window's lifetime with the .NET host.</summary>
 internal sealed class KaraokeApplication(IServiceProvider services, bool browser, string? play) : Application
 {
+    /// <summary>
+    /// Attaches the desktop window and starts services once Avalonia can process UI work.
+    /// </summary>
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)

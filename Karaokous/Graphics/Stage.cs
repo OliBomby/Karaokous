@@ -2,8 +2,10 @@ using System.Diagnostics;
 
 namespace Karaokous;
 
-// A performance and a browser preview share the same playback clock. Only
-// a performance needs the lyric layout, the timer and the grade-free ending.
+/// <summary>
+/// Synchronizes a performance or browser preview with its audio clock and manages seeks
+/// across render frames.
+/// </summary>
 internal sealed class Stage : IDisposable
 {
     readonly Canvas canvas;
@@ -16,11 +18,28 @@ internal sealed class Stage : IDisposable
     public Song Song { get; }
     public AudioPlayer Audio { get; }
     public bool HasVideo => view.HasVideo;
+
+    /// <summary>
+    /// Per-chart lyric offset in milliseconds. This does not change the recording or the chart.
+    /// </summary>
     public int Gap => settings.Gaps.GetValueOrDefault(Song.File);
-    // The global video delay shifts the entire stage. The per-song gap
-    // then adjusts only lyrics relative to that stage clock.
+
+    /// <summary>
+    /// Stage time in seconds after the global video delay and before the individual lyric offset.
+    /// </summary>
     public double Position => Audio.Position - settings.VideoDelayMs * .001;
 
+    /// <summary>
+    /// Opens the audio clock and prepares the selected parts, reusing an existing stage when
+    /// available.
+    /// </summary>
+    /// <param name="canvas">Theme canvas shared with the compositor.</param>
+    /// <param name="settings">Live timing, volume and visual preferences.</param>
+    /// <param name="song">Library entry supplying the audio, video and artwork.</param>
+    /// <param name="chart">Parsed chart for a performance, or null for browser playback.</param>
+    /// <param name="parts">Vocal parts to display in the chosen singer order.</param>
+    /// <param name="start">Initial audio time in seconds, including any lead-in.</param>
+    /// <param name="prepared">Optional background and decoder transferred from the part picker.</param>
     public Stage(Canvas canvas, Settings settings, Song song, Chart? chart, Part[] parts, double start,
         StageView? prepared = null)
     {
@@ -31,7 +50,9 @@ internal sealed class Stage : IDisposable
         this.parts = parts;
         Song = song;
         view = prepared ?? new StageView(canvas, settings, song, preview: chart == null);
-        if (chart != null) lyrics = new Lyrics(canvas, parts, settings);
+
+        if (chart != null)
+            lyrics = new Lyrics(canvas, parts, settings);
 
         try
         {
@@ -43,9 +64,15 @@ internal sealed class Stage : IDisposable
             lyrics?.Dispose();
             throw;
         }
-        if (prepared == null) view.OpenVideo(Position);
+
+        if (prepared == null)
+            view.OpenVideo(Position);
     }
 
+    /// <summary>
+    /// Changes and saves the per-song timing offset and keeps the audible guide in sync.
+    /// </summary>
+    /// <param name="change">Signed delta in milliseconds, or null to reset the offset.</param>
     public void AdjustGap(int? change)
     {
         settings.Gaps[Song.File] = change == null ? 0 : Math.Clamp(Gap + change.Value, -60000, 60000);
@@ -53,14 +80,23 @@ internal sealed class Stage : IDisposable
         settings.Save();
     }
 
-    public void Seek(double t)
+    /// <summary>
+    /// Retires the old scene before repositioning audio and opening video at the adjusted time.
+    /// </summary>
+    /// <param name="time">Absolute playback position in seconds.</param>
+    public void Seek(double time)
     {
         canvas.StopDrawing();
-        Audio.Seek(Math.Max(0, t));
+        Audio.Seek(Math.Max(0, time));
         lastFrame = 0;
         view.OpenVideo(Position);
     }
 
+    /// <summary>
+    /// Seeks to the adjacent section marker or moves five seconds when there is no suitable
+    /// marker.
+    /// </summary>
+    /// <param name="direction">Positive to go forward, otherwise backward.</param>
     public void Jump(int direction)
     {
         // Avoid jumping back to the marker we just crossed. Without a
@@ -74,56 +110,85 @@ internal sealed class Stage : IDisposable
         Seek(target);
     }
 
-    // A line already in progress counts. Take the earliest cue across all singers.
+    /// <summary>Returns the earliest current or upcoming line start across all selected singers.</summary>
     double NextLine(double time)
     {
         double next = double.PositiveInfinity;
+
         foreach (var part in parts)
             foreach (var line in part.Lines)
             {
-                if (line.End < time) continue;
+                if (line.End < time)
+                    continue;
+
                 next = Math.Min(next, line.Start);
                 break;
             }
+
         return next;
     }
 
+    /// <summary>Moves past a long instrumental break while retaining a lead-in to the next line.</summary>
     public bool SkipBreak()
     {
         var next = NextLine(Position - Gap * .001);
-        if (!double.IsFinite(next)) return false;
-        if (next + Gap * .001 > Position + 4) Seek(next + Gap * .001 - 3);
+
+        if (!double.IsFinite(next))
+            return false;
+        if (next + Gap * .001 > Position + 4)
+            Seek(next + Gap * .001 - 3);
+
         return true;
     }
 
     long lastFrame;
     double displayedTime;
 
-    // SDL takes audio in blocks of about 21 ms. Interpolate within the
-    // current block so a fast display can draw each step of the animation.
-    // Never run ahead of audio, even if the decoder stalls.
+    /// <summary>
+    /// Interpolates within one SDL block without allowing visuals to run ahead of audible
+    /// playback.
+    /// </summary>
+    /// <param name="time">Current audio position in seconds after the global video delay.</param>
+    /// <returns>Display time in seconds, at most one audio block behind the clock.</returns>
+    /// <remarks>
+    /// SDL takes audio in blocks of about 21 ms. Interpolate within the
+    /// current block so a fast display can draw each step of the animation.
+    /// Never run ahead of audio, even if the decoder stalls.
+    /// </remarks>
     double DisplayPosition(double time)
     {
         long now = Stopwatch.GetTimestamp();
-        if (lastFrame == 0 || Audio.Paused) displayedTime = time;
+
+        if (lastFrame == 0 || Audio.Paused)
+            displayedTime = time;
         else
         {
             double elapsed = Stopwatch.GetElapsedTime(lastFrame, now).TotalSeconds;
             displayedTime = Math.Clamp(displayedTime + elapsed, time - AudioDevice.BlockSeconds, time);
         }
+
         lastFrame = now;
+
         return displayedTime;
     }
 
+    /// <summary>Samples the playback clock once for the background, progress bar and lyrics.</summary>
     public void Draw(bool showLyrics = true)
     {
         double time = Position;
+
         view.DrawBackground(time, playing: !Audio.Paused);
-        if (chart == null) return;
+
+        if (chart == null)
+            return;
 
         time = DisplayPosition(time);
+
         double lyricTime = time - Audio.GapMs * .001;
-        if (showLyrics) lyrics!.Draw(lyricTime);
+
+        if (showLyrics)
+            lyrics!.Draw(lyricTime);
+
         view.DrawClock(time, Audio.Duration, NextLine(lyricTime) - lyricTime);
     }
 

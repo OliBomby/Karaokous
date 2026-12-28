@@ -3,18 +3,25 @@ using System.Windows.Input;
 
 namespace Karaokous;
 
-// A pointer can go down before a timeout and come up on a different menu.
-// Each refresh retires the previous commands, even on the same screen.
+/// <summary>
+/// Binds commands to one presentation of a menu so stale pointer releases cannot act on its
+/// successor.
+/// </summary>
 internal sealed class MenuActions(Desktop desktop)
 {
     bool active = true;
 
+    /// <summary>Disables all commands handed out during this presentation.</summary>
     public void Retire() => active = false;
 
+    /// <summary>Wraps a menu action in the same interaction handling used by the keyboard.</summary>
     public ICommand Run(Action action) => new RelayCommand(() =>
     {
-        if (active) desktop.Interact(action);
+        if (active)
+            desktop.Interact(action);
     });
 
+    /// <summary>Creates commands that carry a row index from the current menu.</summary>
+    /// <param name="choose">Handler for the selected row of the current menu.</param>
     public Func<int, ICommand> Choose(Action<int> choose) => index => Run(() => choose(index));
 }

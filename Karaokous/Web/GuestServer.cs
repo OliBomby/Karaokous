@@ -6,22 +6,32 @@ using System.Net.Sockets;
 
 namespace Karaokous;
 
+/// <summary>Scope of the phone listener, from disabled to local or network access.</summary>
 internal enum GuestAccess { Off, Local, Network }
 
-// A reverse proxy can advertise an event URL even for a loopback listener.
-// A phone scanning its own localhost address would never reach the host.
+/// <summary>
+/// Separates the listener endpoint from the address advertised to a phone or reverse proxy.
+/// </summary>
+/// <remarks>
+/// A reverse proxy can advertise an event URL even for a loopback listener.
+/// A phone scanning its own localhost address would never reach the host.
+/// </remarks>
 internal sealed class GuestAddress
 {
     public string Text { get; }
     public string Url { get; }
     public bool CanScan { get; }
 
+    /// <summary>Chooses a guest address from the configured access mode and optional public URL.</summary>
     public static GuestAddress For(Settings settings)
     {
         var host = settings.Lan ? NetworkAddress() : IPAddress.Loopback;
         return new GuestAddress($"{host}:{settings.Port}", settings.Url);
     }
 
+    /// <summary>
+    /// Prefers the default route's local address, then an active LAN adapter when offline.
+    /// </summary>
     static IPAddress NetworkAddress()
     {
         // Like Performous, ask the OS which local address it would use
@@ -30,6 +40,7 @@ internal sealed class GuestAddress
         {
             using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
             route.Connect(new IPAddress([1, 1, 1, 1]), 80);
+
             if (route.LocalEndPoint is IPEndPoint endpoint && IsLanAddress(endpoint.Address))
                 return endpoint.Address;
         }
@@ -46,12 +57,18 @@ internal sealed class GuestAddress
             ?? IPAddress.Loopback;
     }
 
-    // A disconnected Windows adapter can retain a self-assigned 169.254
-    // address. Phones on the Wi-Fi network cannot use that address.
+    /// <summary>
+    /// Rejects loopback and self-assigned addresses that a phone on the venue network cannot use.
+    /// </summary>
+    /// <remarks>
+    /// A disconnected Windows adapter can retain a self-assigned 169.254
+    /// address. Phones on the Wi-Fi network cannot use that address.
+    /// </remarks>
     internal static bool IsLanAddress(IPAddress ip) =>
         ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip)
         && !ip.Equals(IPAddress.Any) && ip.GetAddressBytes() is not [169, 254, ..];
 
+    /// <summary>Combines the listening endpoint with any public URL chosen by the host.</summary>
     public GuestAddress(string endpoint, string configuredUrl)
     {
         string custom = configuredUrl.Trim();
@@ -62,32 +79,46 @@ internal sealed class GuestAddress
     }
 }
 
-// The desktop can change access mode without restarting the player.
-// The standalone server uses Remote directly and keeps its requested port.
+/// <summary>Manages the desktop guest listener independently of the standalone server mode.</summary>
+/// <remarks>
+/// The desktop can change access mode without restarting the player.
+/// The standalone server uses Remote directly and keeps its requested port.
+/// </remarks>
 internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist queue,
     Notifications notifications, IHostApplicationLifetime lifetime) : IDisposable
 {
     WebApplication? remote;
 
     CancellationTokenRegistration stopping;
+
     public GuestAddress? Address { get; private set; }
 
+    /// <summary>Access mode implied by the configured port and LAN preference.</summary>
     public GuestAccess Access => settings.Port == 0 ? GuestAccess.Off
         : settings.Lan ? GuestAccess.Network : GuestAccess.Local;
 
+    /// <summary>
+    /// Applies the selected scope and restarts the listener without restarting the desktop.
+    /// </summary>
     public void SetAccess(GuestAccess access)
     {
         settings.Lan = access == GuestAccess.Network;
-        if (access == GuestAccess.Off) settings.Port = 0;
-        else if (settings.Port == 0) settings.Port = Settings.DefaultPort;
+
+        if (access == GuestAccess.Off)
+            settings.Port = 0;
+        else if (settings.Port == 0)
+            settings.Port = Settings.DefaultPort;
 
         Restart();
     }
 
+    /// <summary>Replaces the listener and refreshes the advertised guest address.</summary>
     public void Restart()
     {
         Stop();
-        if (Access == GuestAccess.Off) return;
+
+        if (Access == GuestAccess.Off)
+            return;
 
         try
         {
@@ -96,12 +127,21 @@ internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist q
             Address = GuestAddress.For(settings);
             Console.WriteLine($"Requests: {Address.Url}");
         }
-        catch (Exception error) { notifications.Report(error); }
+        catch (Exception error)
+        {
+            notifications.Report(error);
+        }
     }
 
+    /// <summary>
+    /// Starts the desktop server, retrying on a different port when the default is busy.
+    /// </summary>
     WebApplication Listen()
     {
-        try { return Remote.Start(settings, catalog, queue); }
+        try
+        {
+            return Remote.Start(settings, catalog, queue);
+        }
         catch (IOException) when (settings.Port == Settings.DefaultPort)
         {
             settings.Port++;
@@ -109,6 +149,7 @@ internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist q
         }
     }
 
+    /// <summary>Shuts down the active listener before its services are released.</summary>
     void Stop()
     {
         // Changing access restarts just the web server.

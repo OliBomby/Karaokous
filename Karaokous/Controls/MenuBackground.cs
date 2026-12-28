@@ -10,8 +10,9 @@ using SkiaSharp;
 
 namespace Karaokous;
 
-// Home and Configure share this backdrop. Skia prepares one shade ahead
-// while Avalonia crossfades the two images on its own animation clock.
+/// <summary>
+/// Animates the theme's background hue independently of the foreground text and artwork.
+/// </summary>
 internal sealed class MenuBackground : Panel
 {
     const int Period = 20_000;
@@ -20,6 +21,7 @@ internal sealed class MenuBackground : Panel
     public static readonly StyledProperty<MenuTheme?> PaletteProperty =
         AvaloniaProperty.Register<MenuBackground, MenuTheme?>(nameof(Palette));
 
+    /// <summary>Theme whose artwork supplies the background layers.</summary>
     public MenuTheme? Palette
     {
         get => GetValue(PaletteProperty);
@@ -30,6 +32,7 @@ internal sealed class MenuBackground : Panel
     readonly Image next = new() { Stretch = Stretch.UniformToFill, Opacity = 0 };
     CancellationTokenSource? active;
 
+    /// <summary>Stacks the two tint layers behind the interactive controls for crossfading.</summary>
     public MenuBackground()
     {
         Children.Add(current);
@@ -40,7 +43,9 @@ internal sealed class MenuBackground : Panel
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == PaletteProperty && IsLoaded) Start();
+
+        if (change.Property == PaletteProperty && IsLoaded)
+            Start();
     }
 
     protected override void OnLoaded(RoutedEventArgs e)
@@ -55,6 +60,7 @@ internal sealed class MenuBackground : Panel
         base.OnUnloaded(e);
     }
 
+    /// <summary>Stops animation and releases the current image layers.</summary>
     void Stop()
     {
         active?.Cancel();
@@ -63,6 +69,7 @@ internal sealed class MenuBackground : Panel
         Clear(next);
     }
 
+    /// <summary>Releases the bitmap held by an inactive background layer.</summary>
     static void Clear(Image layer)
     {
         var bitmap = layer.Source as Bitmap;
@@ -70,11 +77,15 @@ internal sealed class MenuBackground : Panel
         bitmap?.Dispose();
     }
 
+    /// <summary>Loads the current palette and starts the tint cycle for the attached control.</summary>
     async void Start()
     {
         Stop();
+
         using var source = Palette?.Load("intro_bg.svg");
-        if (source == null) return;
+
+        if (source == null)
+            return;
 
         using var run = active = new CancellationTokenSource();
         var clock = Stopwatch.StartNew();
@@ -90,22 +101,28 @@ internal sealed class MenuBackground : Panel
         };
 
         current.Source = MenuTheme.Copy(source);
+
         Task fading = Task.CompletedTask;
         long target = Step;
+
         try
         {
             while (!run.IsCancellationRequested)
             {
                 // Filter the following shade during the current transition.
                 using var shade = await Task.Run(() => Shade(source, target));
+
                 await fading;
-                if (run.IsCancellationRequested) return;
+
+                if (run.IsCancellationRequested)
+                    return;
 
                 if (next.Source != null)
                 {
                     Clear(current);
                     current.Source = next.Source;
                 }
+
                 next.Opacity = 0;
                 next.Source = MenuTheme.Copy(shade);
 
@@ -119,11 +136,16 @@ internal sealed class MenuBackground : Panel
         catch (OperationCanceledException) when (run.IsCancellationRequested) { }
     }
 
-    // Rotate around the neutral RGB axis in linear light, just like the
-    // original menu shader. The background always sits above a black clear.
+    /// <summary>
+    /// Rotates the hue over a twenty-second cycle while keeping neutral grays unchanged.
+    /// </summary>
+    /// <param name="source">Untinted theme artwork, which remains unchanged.</param>
+    /// <param name="time">Elapsed animation time in milliseconds.</param>
+    /// <returns>A new bitmap owned by the caller.</returns>
     internal static SKBitmap Shade(SKBitmap source, long time)
     {
         var (sin, cos) = MathF.SinCos(MathF.Tau * (time % Period) / Period);
+
         float baseValue = (1 - cos) / 3;
         float offset = sin / MathF.Sqrt(3);
         float a = baseValue + cos, b = baseValue + offset, c = baseValue - offset;
@@ -133,6 +155,7 @@ internal sealed class MenuBackground : Panel
             b, c, a, 0, 0,
             0, 0, 0, 1, 0
         });
+
         using var linear = SKColorFilter.CreateSrgbToLinearGamma();
         using var srgb = SKColorFilter.CreateLinearToSrgbGamma();
         using var hue = SKColorFilter.CreateCompose(rotate, linear);
@@ -140,8 +163,10 @@ internal sealed class MenuBackground : Panel
         using var paint = new SKPaint { ColorFilter = filter };
         var image = new SKBitmap(source.Width, source.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
         using var dc = new SKCanvas(image);
+
         dc.Clear(SKColors.Black);
         dc.DrawBitmap(source, 0, 0, SKSamplingOptions.Default, paint);
+
         return image;
     }
 }

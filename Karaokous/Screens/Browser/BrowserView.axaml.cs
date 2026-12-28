@@ -6,12 +6,16 @@ using Avalonia.Interactivity;
 
 namespace Karaokous;
 
+/// <summary>
+/// Runs the browser's local animations and forwards committed search text to its view model.
+/// </summary>
 internal sealed partial class BrowserView : UserControl
 {
     readonly BrowserAnimation animation = new();
     BrowserViewModel? browser;
     bool pending;
 
+    /// <summary>Connects the text input client so the system can compose search characters near the caption.</summary>
     public BrowserView()
     {
         InitializeComponent();
@@ -31,33 +35,41 @@ internal sealed partial class BrowserView : UserControl
 
     protected override void OnUnloaded(RoutedEventArgs e)
     {
-        if (browser != null) browser.PropertyChanged -= OnBrowserChanged;
+        if (browser != null)
+            browser.PropertyChanged -= OnBrowserChanged;
+
         browser = null;
         base.OnUnloaded(e);
     }
 
+    /// <summary>Resets animation state when the bound browser changes.</summary>
     void OnBrowserChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(BrowserViewModel.Songs) or nameof(BrowserViewModel.Requests)
-            or nameof(BrowserViewModel.Artwork)) RequestFrame();
+            or nameof(BrowserViewModel.Artwork))
+            RequestFrame();
     }
 
+    /// <summary>Schedules a single Avalonia animation callback for the visible browser.</summary>
     void RequestFrame()
     {
-        if (pending || TopLevel.GetTopLevel(this) is not { } window) return;
+        if (pending || TopLevel.GetTopLevel(this) is not { } window)
+            return;
+
         pending = true;
         window.RequestAnimationFrame(Animate);
     }
 
+    /// <summary>Advances the carousel and background while the screen remains attached.</summary>
     void Animate(TimeSpan timestamp)
     {
         pending = false;
+
         if (browser != null && animation.Tick(browser, Bounds.Height, timestamp.TotalSeconds, browser.IdleSeconds))
             RequestFrame();
     }
 
-    // The browser accepts committed characters at the end of its search.
-    // Let the system handle composition near the caption, including CJK input.
+    /// <summary>Receives text input for song search without requiring a visible editor.</summary>
     sealed class SearchInput(BrowserView view) : TextInputMethodClient
     {
         public override Visual TextViewVisual => view;

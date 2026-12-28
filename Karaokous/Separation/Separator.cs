@@ -3,11 +3,25 @@ using System.Text.RegularExpressions;
 
 namespace Karaokous;
 
+/// <summary>
+/// Coordinates off-vocal export, from alternate track discovery through publication of a
+/// companion chart.
+/// </summary>
 internal static class Separator
 {
     internal static string WorkerPath => Path.Combine(AppContext.BaseDirectory,
         OperatingSystem.IsWindows() ? "karaokous-separate.exe" : "karaokous-separate");
 
+    /// <summary>
+    /// Reuses a compatible recording or runs separation and exports a new instrumental beside the
+    /// song.
+    /// </summary>
+    /// <param name="song">Chart and recording from the library.</param>
+    /// <param name="roformer">Selects BS-RoFormer when true and MDX-Net otherwise.</param>
+    /// <param name="progress">Receives worker status and backend messages.</param>
+    /// <param name="token">Stops active downloads, conversion and inference.</param>
+    /// <param name="requireGpu">Rejects an inference backend that would fall back to the CPU.</param>
+    /// <returns>Path to the reused or newly exported instrumental.</returns>
     public static async Task<string> Generate(Song song, bool roformer, Action<string> progress,
         CancellationToken token, bool requireGpu = false)
     {
@@ -16,20 +30,25 @@ internal static class Separator
             progress("Already off-vocal. No inference needed.");
             return song.Audio;
         }
+
         string destination = Path.ChangeExtension(song.Audio, "off-vocal.ogg");
         var existing = AudioTracks.Mixes(song).FirstOrDefault(m => m != song.Audio && File.Exists(m)
             && AudioTracks.HasMatchingDuration(song.Audio, m));
+
         if (existing != null)
         {
             progress("Reusing existing mix. No inference needed.");
             PublishChart(song, existing);
+
             return existing;
         }
 
         progress("Checking model and runtime…");
         var (runtime, weights) = await ModelFiles.Prepare(roformer, requireGpu, token);
+
         var temp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         var encoded = destination + $".{Guid.NewGuid():N}.ogg";
+
         try
         {
             await Transcode(["-i", song.Audio, "-vn", "-ar", "44100", "-ac", "2", "-f", "f32le", temp], token);
@@ -37,10 +56,12 @@ internal static class Separator
             await RunWorker(runtime, weights, roformer, temp, progress, token, requireGpu);
 
             var level = Loudness.Measure(song.Audio, token);
+
             Vorbis.Encode(temp + ".out", encoded, level, token);
             token.ThrowIfCancellationRequested();
             File.Move(encoded, destination);
             PublishChart(song, destination);
+
             return destination;
         }
         finally
@@ -51,15 +72,21 @@ internal static class Separator
         }
     }
 
+    /// <summary>Runs the media conversion required by the worker and stops it on cancellation.</summary>
     static async Task Transcode(string[] args, CancellationToken token)
     {
         using var process = MediaTools.Ffmpeg(args);
         using var stop = token.Register(() => MediaTools.Stop(process));
         await process.WaitForExitAsync(token);
-        if (process.ExitCode != 0) throw new IOException("FFmpeg could not convert the mix");
+
+        if (process.ExitCode != 0)
+            throw new IOException("FFmpeg could not convert the mix");
     }
 
-    // Keep stdin open for the worker's lifetime. EOF tells it the host has exited.
+    /// <summary>
+    /// Streams status from the native worker and keeps its input open for the lifetime of the
+    /// host.
+    /// </summary>
     static async Task RunWorker(string runtime, string weights, bool roformer, string input,
         Action<string> progress, CancellationToken token, bool requireGpu)
     {
@@ -72,7 +99,9 @@ internal static class Separator
             RedirectStandardError = true,
             CreateNoWindow = true
         };
-        if (requireGpu) info.ArgumentList.Add("--require-gpu");
+
+        if (requireGpu)
+            info.ArgumentList.Add("--require-gpu");
         if (OperatingSystem.IsWindows())
             info.Environment["PATH"] = Path.GetDirectoryName(runtime) + Path.PathSeparator + info.Environment["PATH"];
 
@@ -80,29 +109,50 @@ internal static class Separator
         using var stop = token.Register(() => MediaTools.Stop(worker));
         var errors = worker.StandardError.ReadToEndAsync();
         string status = "Separating vocals";
+
         while (await worker.StandardOutput.ReadLineAsync(token) is { } line)
         {
-            if (line.StartsWith("Backend: ")) status = line;
+            if (line.StartsWith("Backend: "))
+                status = line;
+
             progress(line.EndsWith('%') ? $"{status}  {line}" : line);
         }
 
         await worker.WaitForExitAsync(token);
+
         var message = (await errors).Trim();
+
         if (worker.ExitCode != 0)
             throw new InvalidDataException(message.Length > 0 ? message : $"Separator exited with code {worker.ExitCode}");
     }
 
+    /// <summary>
+    /// Creates an UltraStar companion pointing at the instrumental without replacing an existing
+    /// chart.
+    /// </summary>
     static void PublishChart(Song song, string audio)
     {
-        if (!song.File.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) return;
+        if (!song.File.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            return;
+
         var target = Path.ChangeExtension(song.File, "off-vocal.txt");
-        if (File.Exists(target)) return;
+
+        if (File.Exists(target))
+            return;
+
         foreach (var path in Directory.EnumerateFiles(Path.GetDirectoryName(song.File)!, "*.txt"))
         {
-            if (path == song.File) continue;
-            try { if (Charts.Read(path).Song.Audio == audio) return; }
+            if (path == song.File)
+                continue;
+
+            try
+            {
+                if (Charts.Read(path).Song.Audio == audio)
+                    return;
+            }
             catch (Exception) { /* Unrelated text files can share this directory. */ }
         }
+
         string text = Charts.ReadText(song.File);
         string relative = Path.GetRelativePath(Path.GetDirectoryName(song.File)!, audio);
         var copy = Regex.Replace(text, @"(?im)^#(TITLE|AUDIO|MP3|ENCODING):[^\r\n]*", m =>
@@ -112,8 +162,12 @@ internal static class Separator
                 "ENCODING" => "#ENCODING:UTF-8",
                 _ => $"#{m.Groups[1].Value}:{relative}"
             });
-        if (!Regex.IsMatch(copy, @"(?im)^#(AUDIO|MP3):")) copy = $"#AUDIO:{relative}\n" + copy;
+
+        if (!Regex.IsMatch(copy, @"(?im)^#(AUDIO|MP3):"))
+            copy = $"#AUDIO:{relative}\n" + copy;
+
         using var output = new StreamWriter(new FileStream(target, FileMode.CreateNew));
+
         output.Write(copy);
     }
 }

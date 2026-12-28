@@ -2,9 +2,16 @@ using System.Text.Json.Serialization;
 
 namespace Karaokous;
 
-// These numbers are part of settings.json. Keep existing values stable.
+/// <summary>
+/// Selects how unused space around a video is filled. Numeric values are stored in
+/// settings.json.
+/// </summary>
 internal enum VideoBars { Black = 0, Background = 1, Darkened = 2, Blurred = 3 }
 
+/// <summary>
+/// Holds the active profile's preferences and per-chart adjustments shared by the desktop and
+/// player.
+/// </summary>
 internal sealed class Settings : IJsonOnDeserialized
 {
     public string Theme { get; set; } = "default";
@@ -12,8 +19,13 @@ internal sealed class Settings : IJsonOnDeserialized
     public bool ShowHiddenFolders { get; set; }
 
     public string Output { get; set; } = "";
+
+    /// <summary>Clamps the performance volume to a percentage from 0 to 100.</summary>
     public int Volume { get; set => field = Math.Clamp(value, 0, 100); } = 80;
+
     int? menuVolume;
+
+    /// <summary>Volume percentage shared by the menu, song previews and jukebox.</summary>
     public int MenuVolume
     {
         get => menuVolume ?? 32;
@@ -24,6 +36,8 @@ internal sealed class Settings : IJsonOnDeserialized
     public bool Normalize { get; set; } = true;
     public bool WriteTags { get; set; }
     public bool MutedVocals { get; set; }
+
+    /// <summary>Applies center cancellation to the backing audio during playback.</summary>
     public bool Suppress { get; set; }
 
     public bool Centered { get; set; }
@@ -34,44 +48,76 @@ internal sealed class Settings : IJsonOnDeserialized
     public bool Autoplay { get; set; }
     public bool Fullscreen { get; set; }
     public int Monitor { get; set; }
+
+    /// <summary>Delay in milliseconds applied to the entire stage relative to the output device.</summary>
     public int VideoDelayMs { get; set; }
     public bool Video { get; set; } = true;
+
+    /// <summary>Saved numeric value of the video fill mode, retained across theme changes.</summary>
     public int Bars { get; set; } = (int)VideoBars.Blurred;
 
     public bool Roformer { get; set; }
+
+    /// <summary>
+    /// Per-run requirement for an accelerated separation backend. Excluded from the profile.
+    /// </summary>
     [JsonIgnore] public bool RequireGpu { get; set; }
 
     // Only the desktop retries on the next port when the default is busy.
     public const int DefaultPort = 8000;
+
     public int Port { get; set; } = DefaultPort;
+
+    /// <summary>Whether the guest service listens beyond the local machine.</summary>
     public bool Lan { get; set; }
+
+    /// <summary>Optional public URL advertised to guests when using a reverse proxy.</summary>
     public string Url { get; set; } = "";
 
-    // The idle timeout is in seconds. The confirmation horizon is in minutes.
+    /// <summary>Seconds of inactivity before an eligible playlist or vocal selection starts.</summary>
     public int Timeout { get; set; } = 15;
+
+    /// <summary>Minutes of upcoming requests whose order the scheduler promises to keep.</summary>
     public int Horizon { get; set; } = 8;
 
+    /// <summary>Per-chart lyric timing adjustments in milliseconds, keyed by chart path.</summary>
     public Dictionary<string, int> Gaps { get; set; } = [];
     public Dictionary<string, int> Plays { get; set; } = [];
     public HashSet<string> Broken { get; set; } = [];
     public HashSet<string> Favorites { get; set; } = [];
 
-    // Profiles created before the two volume controls played previews
-    // at 40% of music volume. Preserve that level once, including mute.
+    /// <summary>
+    /// Migrates profiles with a single volume control, preserving the old preview level even when
+    /// muted.
+    /// </summary>
+    /// <remarks>
+    /// Profiles created before the two volume controls played previews
+    /// at 40% of music volume. Preserve that level once, including mute.
+    /// </remarks>
     void IJsonOnDeserialized.OnDeserialized() =>
         menuVolume ??= (int)Math.Round(Volume * .4);
 
+    /// <summary>Adjusts one volume control and returns the resulting level for the notification.</summary>
+    /// <param name="music">True for singing volume, false for the menu, previews and jukebox.</param>
+    /// <param name="steps">Signed number of volume increments.</param>
     public int ChangeVolume(bool music, int steps)
     {
-        if (music) Volume += 5 * steps;
-        else MenuVolume += 5 * steps;
+        if (music)
+            Volume += 5 * steps;
+        else
+            MenuVolume += 5 * steps;
+
         return music ? Volume : MenuVolume;
     }
 
+    /// <summary>Updates autoplay eligibility without removing the song from manual searches.</summary>
     public void MarkBroken(Song song, bool broken)
     {
-        if (broken) Broken.Add(song.File);
-        else Broken.Remove(song.File);
+        if (broken)
+            Broken.Add(song.File);
+        else
+            Broken.Remove(song.File);
+
         Save();
     }
 

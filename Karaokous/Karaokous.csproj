@@ -5,6 +5,7 @@
     <ApplicationIcon>Desktop/Karaokous.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- SDL copies queued audio and Skia borrows pinned video frames. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>

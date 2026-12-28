@@ -2,10 +2,13 @@ using System.Windows.Input;
 
 namespace Karaokous;
 
-// Freeze the choices when pausing. A guest changing the queue should never
-// move the operator's selection to a different action.
+/// <summary>
+/// Freezes the choices when pausing. A phone edit must never move the host's
+/// selection to a different action while the pause menu is open.
+/// </summary>
 internal sealed class PauseMenu(bool canSkip)
 {
+    /// <summary>Operation requested from a paused performance.</summary>
     internal enum Action { Resume, Restart, Skip, Abort, Quit }
 
     readonly Action[] items = canSkip
@@ -13,14 +16,17 @@ internal sealed class PauseMenu(bool canSkip)
         : [Action.Resume, Action.Restart, Action.Abort, Action.Quit];
 
     int index;
+
     public Action Selected => items[index];
 
     public void Move(int direction) => index = (index + direction + items.Length) % items.Length;
 
     public string[] Labels => items.Select(item => item.ToString()).ToArray();
     public int Index => index;
+
     public void Select(int row) => index = row;
 
+    /// <summary>Describes the consequence of activating the highlighted action.</summary>
     public string Hint => Selected switch
     {
         Action.Resume => "Back to performing!",

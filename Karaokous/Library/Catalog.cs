@@ -2,14 +2,28 @@ using System.Collections.Concurrent;
 
 namespace Karaokous;
 
+/// <summary>
+/// Publishes a searchable snapshot of the song library and caches unchanged charts between
+/// scans.
+/// </summary>
 internal sealed class Catalog
 {
+    /// <summary>
+    /// Stored chart metadata and the file revision used to decide whether it can be reused.
+    /// </summary>
     record Cached(long Modified, long FolderStamp, Song Song);
+
     volatile Song[] songs = [];
+
+    /// <summary>Latest complete library snapshot, shared by the desktop and phone requests.</summary>
     public Song[] Songs => songs;
 
-    // Build a snapshot off the render thread. A remote search always sees
-    // either the complete old index or the complete new one.
+    /// <summary>
+    /// Discovers charts under the configured roots and replaces the snapshot after the scan
+    /// completes.
+    /// </summary>
+    /// <param name="folders">Library roots to search recursively. Overlapping roots share one catalog entry per chart.</param>
+    /// <param name="force">When true, reread every chart even if its file and directory timestamps match the cache.</param>
     public void Scan(string[] folders, bool force = false)
     {
         var cache = force ? [] : Storage.Load<Dictionary<string, Cached>>("catalog.json");
@@ -25,14 +39,17 @@ internal sealed class Catalog
             .Where(p => Path.GetExtension(p).ToLowerInvariant() is ".txt" or ".xml" ||
                         Path.GetFileName(p).Equals("song.ini", StringComparison.OrdinalIgnoreCase))
             .Select(Path.GetFullPath).Distinct();
+
         Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = 4 }, path =>
         {
             try
             {
                 var stamp = File.GetLastWriteTimeUtc(path).Ticks;
                 var dir = Directory.GetLastWriteTimeUtc(Path.GetDirectoryName(path)!).Ticks;
+
                 if (!cache.TryGetValue(path, out var item) || item.Modified != stamp || item.FolderStamp != dir)
                     item = new(stamp, dir, Charts.Read(path).Song);
+
                 fresh[path] = item;
             }
             catch (Exception e)

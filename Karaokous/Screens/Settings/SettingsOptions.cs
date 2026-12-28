@@ -2,14 +2,14 @@ using static Karaokous.ConfigurationMenu;
 
 namespace Karaokous;
 
-// The order here is the order shown in Configure. The view model handles
-// navigation and saving. Each option knows how to read, change and reset itself.
+/// <summary>Defines the categories, labels, defaults and effects of each configurable value.</summary>
 internal sealed class SettingsOptions(Settings settings, Display display, GuestServer guests)
 {
     static readonly Settings Defaults = new();
     static readonly string[] BarLabels = ["Black", "Background", "Darkened background", "Blurred video"];
     static readonly string[] PhoneModes = ["Off", "This computer", "Local network"];
 
+    /// <summary>Connects the settings categories to the current profile and dedicated submenus.</summary>
     public ConfigurationMenu CreateMenu(Action openDevices, Action openFolders) => new(
     [
         new("Game", "Gameplay related options.", GameOptions()),
@@ -19,12 +19,13 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
         new("Paths", "Choose where Karaokous looks for songs.", [], openFolders)
     ]);
 
-    // Read the current value on demand. Shortcuts can change it outside the menu.
+    /// <summary>Builds an on/off option with the corresponding display text and reset action.</summary>
     Option Toggle(string title, string hint, Func<Settings, bool> read, Action<bool> write,
         string on = "On", string off = "Off") =>
         new(title, hint, () => read(settings) ? on : off,
             _ => write(!read(settings)), () => write(read(Defaults)));
 
+    /// <summary>Defines lyric, playlist and gameplay preferences.</summary>
     Option[] GameOptions() =>
     [
         Toggle("Karaoke mode", "Choose normal or centered lyrics.",
@@ -59,6 +60,7 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
             () => PhoneModes[(int)guests.Access], CycleAccess, () => guests.SetAccess(GuestAccess.Local))
     ];
 
+    /// <summary>Defines theme, display and video preferences.</summary>
     Option[] GraphicOptions() =>
     [
         Toggle("Fullscreen mode", "Switch between fullscreen and windowed mode.",
@@ -76,6 +78,7 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
             () => settings.Bars = Defaults.Bars)
     ];
 
+    /// <summary>Defines output volumes, preview, gain and off-vocal preferences.</summary>
     Option[] AudioOptions() =>
     [
         Toggle("Audio preview", "Play a preview of the selected song while browsing.",
@@ -101,12 +104,14 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
             s => s.WriteTags, value => settings.WriteTags = value)
     ];
 
+    /// <summary>Selects the next display mode and applies it to the window.</summary>
     void CycleDisplay(int direction)
     {
         int count = Math.Max(1, display.MonitorCount);
         display.SetMonitor((settings.Monitor + count + direction) % count);
     }
 
+    /// <summary>Switches guest access and restarts the listener with the chosen scope.</summary>
     void CycleAccess(int direction)
     {
         int count = PhoneModes.Length;
@@ -114,6 +119,7 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
         guests.SetAccess((GuestAccess)next);
     }
 
+    /// <summary>Cycles through available palettes and applies the selected theme.</summary>
     void CycleTheme(int direction)
     {
         var themes = Assets.Themes();

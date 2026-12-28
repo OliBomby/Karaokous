@@ -22,7 +22,7 @@ internal sealed class AudioPlayer : IDisposable
     Task? reader;
     CancellationTokenSource? cancel;
 
-    /// <summary>Delay applied to the guide tone in milliseconds, editable during playback.</summary>
+    /// <summary>Per-song lyric and guide offset in milliseconds, editable during playback.</summary>
     public volatile int GapMs;
     public volatile bool Guide;
     public volatile string? Error;
@@ -30,7 +30,11 @@ internal sealed class AudioPlayer : IDisposable
     /// <summary>Chart end or recording length in seconds. Menu music skips the duration probe.</summary>
     public double Duration { get; }
     public bool Paused { get; private set; }
+
+    /// <summary>Filename or path of the recording currently requested by the user.</summary>
     public string Mix => tracks.Selected;
+
+    /// <summary>Current audible position in seconds, including any silent lead-in.</summary>
     public double Position => device.Position;
 
     /// <summary>Raised on the UI thread after the queue drains or the decoder fails.</summary>
@@ -39,6 +43,7 @@ internal sealed class AudioPlayer : IDisposable
     /// <summary>Coarse UI updates every quarter second of decoded audio. Rendering uses Position.</summary>
     public event Action? Progressed;
 
+    /// <summary>Starts the theme track without probing the file or looking for alternate mixes.</summary>
     public static AudioPlayer PlayMenuMusic(Settings settings, string path) =>
         new(settings, new Song(path, "", "", path), null, 0, AudioMode.Menu);
 
@@ -66,8 +71,10 @@ internal sealed class AudioPlayer : IDisposable
         Seek(start);
     }
 
+    /// <summary>Requests a synchronized track change and returns the message to display.</summary>
     public string CycleMix() => tracks.Cycle();
 
+    /// <summary>Pauses or resumes the device without flushing its buffered samples.</summary>
     public void Pause(bool pause)
     {
         Paused = pause;
@@ -81,15 +88,20 @@ internal sealed class AudioPlayer : IDisposable
         StopReader();
 
         double origin = Math.Clamp(position, -1, Duration > 0 ? Duration : double.MaxValue);
+
         device.Reset(origin);
         Error = null;
 
         cancel = new CancellationTokenSource();
+
         var token = cancel.Token;
         reader = Task.Run(() => Pump(origin, token));
         device.Pause(Paused);
     }
 
+    /// <summary>
+    /// Cancels the current decoder and joins it before any replacement can use the device.
+    /// </summary>
     void StopReader()
     {
         cancel?.Cancel();
@@ -140,16 +152,11 @@ internal sealed class AudioPlayer : IDisposable
             using var vocals = song.Vocals != null && song.Vocals != song.Audio ? Open(song.Vocals) : null;
             QueueLeadIn(origin, token);
 
-            while (!token.IsCancellationRequested)
+            while (device.WaitForSpace(token))
             {
-                if (device.IsFull)
-                {
-                    Thread.Sleep(4);
-                    continue;
-                }
-
                 // Keep playing the old mix until the new decoder can catch up to this frame.
                 string backing = tracks.Backing(settings.MutedVocals);
+
                 if (pending == null && backing != playing.Path)
                     pending = Open(backing);
 
@@ -161,10 +168,12 @@ internal sealed class AudioPlayer : IDisposable
                 }
 
                 int count = MixBlock(playing, vocals, frame);
+
                 if (count == 0)
                     break;
 
                 frame += count;
+
                 if (frame >= nextProgress && Progressed != null)
                 {
                     nextProgress = frame + Rate / 4;
@@ -188,14 +197,8 @@ internal sealed class AudioPlayer : IDisposable
         var silence = new float[FramesPerBlock * 2];
         int remaining = (int)(-origin * Rate);
 
-        while (remaining > 0 && !token.IsCancellationRequested)
+        while (remaining > 0 && device.WaitForSpace(token))
         {
-            if (device.IsFull)
-            {
-                Thread.Sleep(4);
-                continue;
-            }
-
             int count = Math.Min(FramesPerBlock, remaining);
             device.Queue(silence, count);
             remaining -= count;
@@ -207,11 +210,13 @@ internal sealed class AudioPlayer : IDisposable
     int MixBlock(AudioStream playing, AudioStream? vocals, long frame)
     {
         int count = playing.ReadAt(frame);
+
         if (count == 0)
             return 0;
 
         // Advance the vocal decoder even when an alternate mix masks its samples.
         int vocalFrames = vocals?.ReadAt(frame) ?? 0;
+
         if (tracks.Selected != song.Audio)
             vocalFrames = 0;
 
@@ -221,6 +226,7 @@ internal sealed class AudioPlayer : IDisposable
 
         mixer.Mix(backing, voice, playing.Gain, start, Guide);
         device.Queue(playing.Samples, count);
+
         return count;
     }
 

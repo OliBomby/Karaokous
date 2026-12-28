@@ -5,13 +5,21 @@ using System.Text.RegularExpressions;
 
 namespace Karaokous;
 
+/// <summary>
+/// Reads supported chart formats and resolves the recording, artwork and optional companion
+/// files.
+/// </summary>
 internal static class Charts
 {
     static readonly UTF8Encoding Utf8 = new(false, true);
 
+    /// <summary>Loads a chart and its catalog entry from one song file.</summary>
+    /// <param name="file">Path to an UltraStar text file, SingStar XML file or MIDI song.ini.</param>
+    /// <returns>The catalog entry and the complete chart, including vocal parts and section markers.</returns>
     public static (Song Song, Chart Chart) Read(string file)
     {
         file = Path.GetFullPath(file);
+
         var folder = Path.GetDirectoryName(file)!;
         var files = Directory.GetFiles(folder).Order().ToArray();
         var tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -24,30 +32,20 @@ internal static class Charts
             _ => UltraStar.Read(text, tags)
         };
 
-        if (chart.Parts.Length == 0) throw new InvalidDataException("No vocal lines");
+        if (chart.Parts.Length == 0)
+            throw new InvalidDataException("No vocal lines");
 
+        var song = ReadSong(file, folder, files, tags, chart.Parts.Length);
+
+        return (song, chart);
+    }
+
+    /// <summary>Combines the chart header with files discovered beside the chart.</summary>
+    static Song ReadSong(string file, string folder, string[] files, Dictionary<string, string> tags, int voices)
+    {
         string Tag(string name) => tags.GetValueOrDefault(name, "");
 
-        string? Find(string key, string pattern = "")
-        {
-            // Prefer a file named in the chart. Some libraries were created on
-            // case-insensitive systems and need a second pass over the folder.
-            string name = Tag(key).Replace('\\', '/');
-            if (name != "" && !Path.IsPathRooted(name))
-            {
-                string path = Path.GetFullPath(name, folder);
-                string root = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
-                if (path.StartsWith(root, StringComparison.Ordinal) && File.Exists(path)) return path;
-
-                var match = files.FirstOrDefault(candidate =>
-                    Path.GetFileName(candidate).Equals(name, StringComparison.OrdinalIgnoreCase));
-                if (match != null) return match;
-            }
-
-            if (pattern.Length == 0) return null;
-            return files.FirstOrDefault(candidate =>
-                Regex.IsMatch(Path.GetFileName(candidate), pattern, RegexOptions.IgnoreCase));
-        }
+        string? Find(string key, string pattern = "") => Resolve(folder, files, Tag(key), pattern);
 
         // Do not accidentally pick a vocal stem or an exported mix as the main track.
         const string mainTrack = @"^(?!.*(off-vocal|vocals|instrumental)).*\.(ogg|oga|mp3|wav|flac|m4a|opus|aac|mp4|webm)$";
@@ -58,10 +56,10 @@ internal static class Charts
             ?? Find("INSTRUMENTAL", @"\.(ogg|mp3|wav|flac|m4a|opus|mp4)$")
             ?? throw new InvalidDataException("Missing audio");
 
-        var song = new Song(file, tags["ARTIST"], tags["TITLE"], audio)
+        return new Song(file, tags["ARTIST"], tags["TITLE"], audio)
         {
             Id = ChartId(file),
-            Voices = chart.Parts.Length,
+            Voices = voices,
             Edition = Tag("EDITION"),
             Genre = Tag("GENRE"),
             Language = Tag("LANGUAGE"),
@@ -80,9 +78,40 @@ internal static class Charts
             Start = Number(Tag("START")),
             End = Number(Tag("END"))
         };
-        return (song, chart);
     }
 
+    /// <summary>Checks an explicit chart path before trying a case-insensitive or conventional filename.</summary>
+    static string? Resolve(string folder, string[] files, string requested, string pattern)
+    {
+        // Prefer a file named in the chart. Some libraries were created on
+        // case-insensitive systems and need a second pass over the folder.
+        string name = requested.Replace('\\', '/');
+
+        if (name != "" && !Path.IsPathRooted(name))
+        {
+            string path = Path.GetFullPath(name, folder);
+            string root = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
+
+            if (path.StartsWith(root, StringComparison.Ordinal) && File.Exists(path))
+                return path;
+
+            var match = files.FirstOrDefault(candidate =>
+                Path.GetFileName(candidate).Equals(name, StringComparison.OrdinalIgnoreCase));
+
+            if (match != null)
+                return match;
+        }
+
+        if (pattern.Length == 0)
+            return null;
+
+        return files.FirstOrDefault(candidate =>
+            Regex.IsMatch(Path.GetFileName(candidate), pattern, RegexOptions.IgnoreCase));
+    }
+
+    /// <summary>
+    /// Builds a stable identifier small enough for a JavaScript client to represent exactly.
+    /// </summary>
     static long ChartId(string file)
     {
         // Translations and alternate mixes can share metadata. Use the complete
@@ -91,10 +120,16 @@ internal static class Charts
         return BitConverter.ToInt64(hash) & ((1L << 53) - 1);
     }
 
+    /// <summary>Decodes chart text with a fallback for older song files.</summary>
     internal static string ReadText(string file)
     {
-        if (new FileInfo(file).Length > 16_000_000) throw new InvalidDataException("Chart too large");
-        try { return File.ReadAllText(file, Utf8); }
+        if (new FileInfo(file).Length > 16_000_000)
+            throw new InvalidDataException("Chart too large");
+
+        try
+        {
+            return File.ReadAllText(file, Utf8);
+        }
         catch (DecoderFallbackException)
         {
             var encoding = File.ReadLines(file).Take(40)
@@ -103,10 +138,14 @@ internal static class Charts
         }
     }
 
+    /// <summary>Parses numeric chart fields, accepting decimal commas as well as decimal points.</summary>
     internal static double Number(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return 0;
+        if (string.IsNullOrWhiteSpace(text))
+            return 0;
+
         var n = double.Parse(text.Replace(',', '.'), CultureInfo.InvariantCulture);
+
         return double.IsFinite(n) ? n : throw new InvalidDataException("Invalid time");
     }
 }

@@ -1,7 +1,8 @@
 namespace Karaokous;
 
-// Keep the chart, chosen voices and original guest request together. The
-// request stays in the queue until audio opens successfully.
+/// <summary>
+/// Holds the chart, guest request and chosen parts while the singer decides how to perform.
+/// </summary>
 internal sealed class SongSelection
 {
     public Song Song { get; private set; }
@@ -9,17 +10,23 @@ internal sealed class SongSelection
     public Request? Request { get; }
 
     public int? PartIndex { get; set; }
+
+    /// <summary>Parts selected for simultaneous display in the performance.</summary>
     public Part[] Voices => PartIndex is int index ? [Chart.Parts[index]] : Chart.Parts;
 
+    /// <summary>Reads the chosen chart and associates it with an optional waiting request.</summary>
     public SongSelection(string file, Request? request)
     {
         (Song, Chart) = Charts.Read(file);
         Request = request;
     }
 
+    /// <summary>Rereads an edited chart and reconciles the previously selected voices.</summary>
     public void Reload()
     {
         (Song, Chart) = Charts.Read(Song.File);
-        if (PartIndex >= Chart.Parts.Length) PartIndex = null;
+
+        if (PartIndex >= Chart.Parts.Length)
+            PartIndex = null;
     }
 }

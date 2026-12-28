@@ -3,8 +3,10 @@ using HarfBuzzSharp;
 
 namespace Karaokous;
 
-// A Cyrillic lookalike can switch fonts halfway through a Latin word.
-// These are visual equivalents from Performous, not a transliteration.
+/// <summary>
+/// Resolves visually identical Cyrillic letters in otherwise Latin words without changing the
+/// saved chart.
+/// </summary>
 internal static class LyricText
 {
     static readonly Dictionary<char, char> Lookalikes = new()
@@ -43,6 +45,9 @@ internal static class LyricText
         ['у'] = 'y'
     };
 
+    /// <summary>
+    /// Examines whole words across note boundaries and preserves each syllable's timing.
+    /// </summary>
     public static Syllable[] ForDisplay(Syllable[] notes)
     {
         if (!notes.Any(note => note.Text.AsSpan().ContainsAnyInRange('\u0400', '\u04ff')))
@@ -54,6 +59,7 @@ internal static class LyricText
         var display = text.ToCharArray();
         int start = 0;
         int offset = 0;
+
         foreach (var rune in text.EnumerateRunes())
         {
             if (!Rune.IsLetter(rune))
@@ -61,30 +67,39 @@ internal static class LyricText
                 CorrectWord(display.AsSpan(start, offset - start));
                 start = offset + rune.Utf16SequenceLength;
             }
+
             offset += rune.Utf16SequenceLength;
         }
+
         CorrectWord(display.AsSpan(start));
 
         // Every replacement is one UTF-16 unit. Keep the chart and its
         // timing untouched, including empty notes inside a word.
-        if (text.AsSpan().SequenceEqual(display)) return notes;
+        if (text.AsSpan().SequenceEqual(display))
+            return notes;
 
         var result = (Syllable[])notes.Clone();
         offset = 0;
+
         for (int i = 0; i < notes.Length; i++)
         {
             var note = notes[i];
             var part = display.AsSpan(offset, note.Text.Length);
+
             if (!part.SequenceEqual(note.Text))
                 result[i] = note with { Text = new string(part) };
+
             offset += part.Length;
         }
+
         return result;
     }
 
+    /// <summary>Applies the lookalike table only when the word contains Latin text.</summary>
     static void CorrectWord(Span<char> word)
     {
         bool hasLatin = false;
+
         foreach (var letter in word.EnumerateRunes())
         {
             if (letter.IsAscii || UnicodeFunctions.Default.GetScript(letter.Value).Equals(Script.Latin))
@@ -93,8 +108,11 @@ internal static class LyricText
                 return; // A different script or a real Cyrillic word.
         }
 
-        if (!hasLatin) return;
+        if (!hasLatin)
+            return;
+
         foreach (ref char letter in word)
-            if (Lookalikes.TryGetValue(letter, out char latin)) letter = latin;
+            if (Lookalikes.TryGetValue(letter, out char latin))
+                letter = latin;
     }
 }

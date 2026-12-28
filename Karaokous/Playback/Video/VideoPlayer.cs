@@ -12,6 +12,9 @@ internal sealed class VideoPlayer : IDisposable
     public StageImage? Frame { get; private set; }
     public StageImage? Backdrop => blur?.Image;
 
+    /// <summary>
+    /// Opens the video at a position in seconds, holding the first frame for negative offsets.
+    /// </summary>
     public VideoPlayer(string path, double position)
     {
         next = Math.Max(0, position);
@@ -39,6 +42,7 @@ internal sealed class VideoPlayer : IDisposable
             Frame = frame.BorrowImage();
 
             bool hasBars = Width * canvas.PixelHeight != Height * canvas.PixelWidth;
+
             if (blurredBars && hasBars)
             {
                 blur ??= new VideoBlur();

@@ -3,8 +3,10 @@ using Microsoft.Extensions.Hosting;
 
 namespace Karaokous;
 
-// Post results to Avalonia. Workers can finish even if the UI thread is
-// waiting for the host to shut down.
+/// <summary>
+/// Runs scans, loudness analysis and off-vocal exports outside the UI thread for the lifetime
+/// of the host.
+/// </summary>
 internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlist queue, Notifications notifications)
     : IHostedService
 {
@@ -15,8 +17,11 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
     string progress = "";
 
     public event Action? LibraryChanged;
+
+    /// <summary>Completes when the initial scan and saved queue restoration are both finished.</summary>
     public Task InitialLoad { get; private set; } = Task.CompletedTask;
 
+    /// <summary>Starts the initial scan without blocking display of the home menu.</summary>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         // Show the menu while the catalog and saved guest queue load.
@@ -25,22 +30,35 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
             catalog.Scan(settings.Folders);
             queue.Restore(catalog.Songs);
         });
+
         scanTask = InitialLoad;
+
         return Task.CompletedTask;
     }
 
+    /// <summary>Cancels outstanding jobs and waits for their resources to be released.</summary>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         closing.Cancel();
-        try { await Task.WhenAll(scanTask, analysis, separation).ConfigureAwait(false); }
-        finally { closing.Dispose(); }
+
+        try
+        {
+            await Task.WhenAll(scanTask, analysis, separation).ConfigureAwait(false);
+        }
+        finally
+        {
+            closing.Dispose();
+        }
     }
 
+    /// <summary>Delivers a result to the UI only while the host is still running.</summary>
     void Post(Action publish) => Dispatcher.UIThread.Post(() =>
     {
-        if (!closing.IsCancellationRequested) publish();
+        if (!closing.IsCancellationRequested)
+            publish();
     });
 
+    /// <summary>Measures levels for the current library and reports progress to the host.</summary>
     public void Analyze()
     {
         if (settings.Normalize && analysis.IsCompleted)
@@ -49,12 +67,18 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
 
     bool? pendingScan;
 
+    /// <summary>Waits for startup before applying another scan request.</summary>
     async Task ScanWhenReadyAsync()
     {
         await scanTask;
-        if (!closing.IsCancellationRequested && pendingScan is { } announce) Scan(announce);
+
+        if (!closing.IsCancellationRequested && pendingScan is { } announce)
+            Scan(announce);
     }
 
+    /// <summary>
+    /// Refreshes the catalog in the background and publishes the new selection on the dispatcher.
+    /// </summary>
     public void Scan(bool announce = true)
     {
         // Saving Paths during an earlier scan must still apply the latest folders.
@@ -62,11 +86,18 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
         {
             bool firstRequest = pendingScan == null;
             pendingScan = announce;
-            if (firstRequest) _ = ScanWhenReadyAsync();
+
+            if (firstRequest)
+                _ = ScanWhenReadyAsync();
+
             return;
         }
+
         pendingScan = null;
-        if (announce) notifications.Flash("Scanning songs…");
+
+        if (announce)
+            notifications.Flash("Scanning songs…");
+
         scanTask = Task.Run(() =>
         {
             try
@@ -76,7 +107,9 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
                 {
                     Analyze();
                     LibraryChanged?.Invoke();
-                    if (announce) notifications.Flash($"Loaded {catalog.Songs.Length} songs.");
+
+                    if (announce)
+                        notifications.Flash($"Loaded {catalog.Songs.Length} songs.");
                 });
             }
             catch (Exception error)
@@ -86,6 +119,10 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
         });
     }
 
+    /// <summary>
+    /// Exports an instrumental for one song and reports completion through the desktop
+    /// notifications.
+    /// </summary>
     public void Separate(Song song)
     {
         if (!separation.IsCompleted)

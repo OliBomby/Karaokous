@@ -1,30 +1,39 @@
 namespace Karaokous;
 
+/// <summary>
+/// Translates performance input into player operations, pause options and navigation
+/// decisions.
+/// </summary>
 internal sealed class PerformanceViewModel(PlaybackSession playback, Settings settings, Playlist queue,
     BackgroundJobs jobs, Notifications notifications) : ScreenViewModel
 {
+    /// <summary>Destination requested by the current performance or pause action.</summary>
     public enum Result { Stay, Next, Browse }
 
     PauseMenu? pause;
 
     public PopupViewModel? PauseOptions { get; private set => SetProperty(ref field, value); }
 
+    /// <summary>Builds the pause overlay only while the performance menu is open.</summary>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action<int> choose)
     {
         PauseOptions = pause?.CreateView(theme, height, actions.Choose(choose));
         return this;
     }
 
+    /// <summary>Opens the stage background before the user commits to a vocal part.</summary>
     public void Prepare(Song song)
     {
         notifications.Clear();
         playback.Prepare(song);
     }
 
+    /// <summary>Begins the selected performance and resets its transient controls.</summary>
     public bool Start(SongSelection choice)
     {
         pause = null;
         notifications.Clear();
+
         return playback.TryStart(choice);
     }
 
@@ -38,22 +47,32 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
 
     public void Finish() => playback.Finish();
 
+    /// <summary>
+    /// Opens or dismisses the pause menu, allowing an immediate exit just after starting.
+    /// </summary>
     public Result Back()
     {
-        if (pause == null && playback.Live.Position < 1) return Result.Browse;
+        if (pause == null && playback.Live.Position < 1)
+            return Result.Browse;
+
         TogglePause();
+
         return Result.Stay;
     }
 
+    /// <summary>Dispatches input according to whether the pause menu owns the keyboard.</summary>
     public Result HandleKey(Key key, bool ctrl, bool shift)
     {
-        if (pause != null) return PauseKey(key, pause);
+        if (pause != null)
+            return PauseKey(key, pause);
 
         var live = playback.Live;
+
         switch (key)
         {
             case Key.Enter:
-                if (!live.SkipBreak()) return Result.Next;
+                if (!live.SkipBreak())
+                    return Result.Next;
                 break;
 
             case Key.F5 or Key.F6 or Key.F7:
@@ -69,12 +88,15 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
                 break;
 
             default:
-                if (ctrl) StageShortcut(live, key, shift);
+                if (ctrl)
+                    StageShortcut(live, key, shift);
                 break;
         }
+
         return Result.Stay;
     }
 
+    /// <summary>Synchronizes the pause overlay with the audio device's state.</summary>
     public void TogglePause()
     {
         bool canSkip = playback.FromPlaylist && (queue.Count > 0 || settings.Autoplay);
@@ -82,57 +104,86 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
         playback.Live.Audio.Pause(pause != null);
     }
 
+    /// <summary>Moves or activates the current pause menu choice.</summary>
     Result PauseKey(Key key, PauseMenu menu)
     {
         switch (key)
         {
-            case Key.Up: menu.Move(-1); break;
-            case Key.Down: menu.Move(1); break;
-            case Key.Enter: return ChoosePauseAction(menu.Index);
+            case Key.Up:
+                menu.Move(-1);
+                break;
+
+            case Key.Down:
+                menu.Move(1);
+                break;
+            case Key.Enter:
+                return ChoosePauseAction(menu.Index);
         }
+
         return Result.Stay;
     }
 
+    /// <summary>Applies the selected action to this turn and returns any requested transition.</summary>
     public Result ChoosePauseAction(int index)
     {
-        if (pause == null) return Result.Stay;
+        if (pause == null)
+            return Result.Stay;
+
         pause.Select(index);
+
         switch (pause.Selected)
         {
             case PauseMenu.Action.Resume:
                 TogglePause();
                 break;
+
             case PauseMenu.Action.Restart:
                 playback.Restart();
                 pause = null;
                 notifications.Clear();
                 break;
-            case PauseMenu.Action.Skip: return Result.Next;
-            case PauseMenu.Action.Quit: return Result.Browse;
+
+            case PauseMenu.Action.Skip:
+                return Result.Next;
+
+            case PauseMenu.Action.Quit:
+                return Result.Browse;
+
             case PauseMenu.Action.Abort:
                 settings.MarkBroken(playback.Live.Song, true);
                 return Result.Browse;
         }
+
         return Result.Stay;
     }
 
     static string On(bool value) => value ? "On" : "Off";
 
+    /// <summary>Handles timing, seeking, effects and track changes during a live song.</summary>
     void StageShortcut(Stage live, Key key, bool shift)
     {
         var audio = live.Audio;
+
         switch (key)
         {
-            case Key.B when shift: jobs.Separate(live.Song); break;
-            case Key.B: notifications.Flash(audio.CycleMix()); break;
+            case Key.B when shift:
+                jobs.Separate(live.Song);
+                break;
+
+            case Key.B:
+                notifications.Flash(audio.CycleMix());
+                break;
+
             case Key.C:
                 settings.Suppress = !settings.Suppress;
                 notifications.Flash($"Center suppression {On(settings.Suppress)}");
                 break;
+
             case Key.V:
                 settings.MutedVocals = !settings.MutedVocals;
                 notifications.Flash($"Vocal track muted {On(settings.MutedVocals)}");
                 break;
+
             case Key.S:
                 audio.Guide = !audio.Guide;
                 notifications.Flash($"Guide {On(audio.Guide)}");
@@ -142,10 +193,12 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
                 settings.Progressive = !settings.Progressive;
                 notifications.Flash(settings.Progressive ? "Asian mode" : "Western mode");
                 break;
+
             case Key.L:
                 settings.Shadow = !settings.Shadow;
                 notifications.Flash($"Lyric shadow {On(settings.Shadow)}");
                 break;
+
             case Key.K:
                 settings.Centered = !settings.Centered;
                 notifications.Flash(settings.Centered ? "Centered lyrics" : "Normal lyrics");
@@ -155,9 +208,19 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
                 settings.VideoDelayMs += key == Key.OemComma ? -10 : 10;
                 notifications.Flash($"Video delay {settings.VideoDelayMs} ms");
                 break;
-            case Key.Left: live.Jump(-1); break;
-            case Key.Right: live.Jump(1); break;
-            case Key.Home: live.Seek(0); break;
+
+            case Key.Left:
+                live.Jump(-1);
+                break;
+
+            case Key.Right:
+                live.Jump(1);
+                break;
+
+            case Key.Home:
+                live.Seek(0);
+                break;
+
             case Key.R:
                 playback.Restart(reload: true, keepPosition: shift);
                 notifications.Clear();

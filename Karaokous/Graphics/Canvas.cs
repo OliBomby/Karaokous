@@ -2,8 +2,10 @@ using SkiaSharp;
 
 namespace Karaokous;
 
-// Screen coordinates are measured in units of 1/1366 of the window width.
-// Vertical margins follow the actual window aspect just like the SVG themes.
+/// <summary>
+/// Maps a 1366-unit theme canvas onto the current Skia surface and owns the stage image
+/// cache.
+/// </summary>
 internal sealed class Canvas : IDisposable
 {
     readonly Dictionary<string, StageImage?> images = [];
@@ -18,32 +20,50 @@ internal sealed class Canvas : IDisposable
     public int PixelHeight { get; private set; }
     public double Scale { get; private set; }
     public double Height { get; private set; }
+
     public const int Width = 1366;
+
     public string Theme { get; }
     public TextPainter Text { get; }
 
+    /// <summary>Creates the text and image caches for the selected theme.</summary>
     public Canvas(Settings settings)
     {
         Theme = settings.Theme;
         Text = new(this);
     }
 
+    /// <summary>
+    /// Retires the previous drawing callback before handing the new one to the compositor.
+    /// </summary>
     public StageScene CreateScene(Action draw)
     {
         StopDrawing();
         return scene = new StageScene(this, draw);
     }
 
+    /// <summary>Waits for any paint in progress before allowing its resources to be replaced.</summary>
     public void StopDrawing()
     {
         scene?.Close();
         scene = null;
     }
 
+    /// <summary>Whether the current draw asked Avalonia for a follow-up frame.</summary>
     public bool NeedsAnotherFrame { get; private set; }
+
+    /// <summary>
+    /// Requests a compositor callback after this paint, for instance while waiting for video.
+    /// </summary>
     public void RequestAnimationFrame() => NeedsAnotherFrame = true;
 
-    // Avalonia owns the target. It is valid only for this paint pass.
+    /// <summary>
+    /// Borrows the target for a single frame and derives the logical height from the viewport
+    /// aspect.
+    /// </summary>
+    /// <param name="surface">Borrowed canvas, valid until the matching End call.</param>
+    /// <param name="width">Physical viewport width in pixels.</param>
+    /// <param name="height">Physical viewport height in pixels.</param>
     public void Begin(SKCanvas surface, int width, int height)
     {
         target = surface;
@@ -56,18 +76,28 @@ internal sealed class Canvas : IDisposable
         target.DrawColor(SKColors.Black);
     }
 
+    /// <summary>
+    /// Releases the target and evicts old images only after all draws for this frame have
+    /// finished.
+    /// </summary>
     public void End()
     {
         target = null!;
+
         // Never retire a texture until every draw in this frame has finished.
         while (imageOrder.Count > 24)
-            if (images.Remove(imageOrder.Dequeue(), out var old)) old?.Dispose();
+            if (images.Remove(imageOrder.Dequeue(), out var old))
+                old?.Dispose();
     }
 
+    /// <summary>Releases cached pictures when changing themes or closing the canvas.</summary>
     public void ClearImages()
     {
         StopDrawing();
-        foreach (var image in images.Values) image?.Dispose();
+
+        foreach (var image in images.Values)
+            image?.Dispose();
+
         images.Clear();
         imageOrder.Clear();
     }
@@ -76,15 +106,28 @@ internal sealed class Canvas : IDisposable
     // indicator keep their subpixel positions all the way to Skia.
     int Pixel(double value) => (int)(float)(value * Scale);
 
+    /// <summary>Draws a translucent black overlay over the entire viewport.</summary>
     public void Dim(byte alpha)
     {
         target.DrawColor(SKColors.Black.WithAlpha(alpha));
     }
 
+    /// <summary>
+    /// Places a theme sprite at logical coordinates, cropping large panoramas to the viewport.
+    /// </summary>
+    /// <param name="image">Optional sprite. Missing artwork leaves the current frame unchanged.</param>
+    /// <param name="x">Left edge in theme coordinates.</param>
+    /// <param name="y">Top edge in theme coordinates.</param>
+    /// <param name="w">Target width in theme units.</param>
+    /// <param name="h">Target height in theme units.</param>
+    /// <param name="opacity">Fraction of the image to blend, from zero to one.</param>
     public void Draw(StageImage? image, double x, double y, double w, double h, double opacity = 1)
     {
         int width = Pixel(w), height = Pixel(h);
-        if (image == null || opacity <= 0 || width <= 0 || height <= 0) return;
+
+        if (image == null || opacity <= 0 || width <= 0 || height <= 0)
+            return;
+
         byte alpha = (byte)(255 * Math.Min(opacity, 1));
         var blend = alpha == 255 ? null : fadingShadow ??= ThemeBlend.FadingShadow();
 
@@ -95,21 +138,40 @@ internal sealed class Canvas : IDisposable
             var original = image.AtSize(image.Width, image.Height, alpha);
             var bounds = SKRect.Create(Pixel(x), Pixel(y), width, height);
             target.DrawImage(original, bounds, new SKSamplingOptions(SKFilterMode.Linear), blend);
+
             return;
         }
 
         var sprite = image.AtSize(width, height, alpha);
+
         target.DrawImage(sprite, Pixel(x), Pixel(y), SKSamplingOptions.Default, blend);
     }
 
+    /// <summary>
+    /// Blends a Skia image into fractional device-pixel bounds without rounding its position.
+    /// </summary>
+    /// <param name="image">Borrowed image for this draw.</param>
+    /// <param name="bounds">Destination rectangle in device pixels, including fractional offsets.</param>
+    /// <param name="alpha">Opacity from zero to one.</param>
+    /// <param name="blend">How source pixels combine with the existing scene.</param>
     public void Draw(SKImage image, SKRect bounds, double alpha, SKBlendMode blend = SKBlendMode.SrcOver)
     {
         paint.Color = SKColors.White.WithAlpha((byte)(255 * Math.Clamp(alpha, 0, 1)));
         paint.BlendMode = blend;
+
         var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
         target.DrawImage(image, bounds, sampling, paint);
     }
 
+    /// <summary>
+    /// Clips the fill at a fractional pixel so slow progress is visible between whole-pixel
+    /// boundaries.
+    /// </summary>
+    /// <param name="image">Progress fill from the active theme.</param>
+    /// <param name="bounds">Target rectangle in physical pixels.</param>
+    /// <param name="alpha">Fill opacity from zero to one.</param>
+    /// <param name="blend">Blend mode selected for the theme's contrast.</param>
+    /// <param name="clipLeft">Left edge of the visible fill in device pixels.</param>
     public void DrawProgress(SKImage image, SKRect bounds, double alpha, SKBlendMode blend, float clipLeft)
     {
         target.Save();
@@ -118,39 +180,62 @@ internal sealed class Canvas : IDisposable
         target.Restore();
     }
 
+    /// <summary>
+    /// Centers a backdrop, either cropping it to fill the window or fitting it inside the
+    /// viewport.
+    /// </summary>
+    /// <param name="image">Still or live frame to place behind the lyrics.</param>
+    /// <param name="crop">Whether to fill the viewport by clipping excess pixels.</param>
+    /// <param name="displayAspect">Original video aspect ratio when drawing a downsampled blur.</param>
     public void Background(StageImage? image, bool crop = true, double? displayAspect = null)
     {
-        if (image == null) return;
+        if (image == null)
+            return;
 
         // A blurred thumbnail fills the window using the original video's aspect.
         double aspect = displayAspect ?? image.Aspect;
         double width = crop ? Math.Max(Width, Height * aspect) : Math.Min(Width, Height * aspect);
         double height = width / aspect;
+
         Draw(image, (Width - width) / 2, (Height - height) / 2, width, height);
     }
 
+    /// <summary>
+    /// Locates and caches a picture by theme name or local path. Missing artwork yields null.
+    /// </summary>
     public StageImage? Image(string? name)
     {
-        if (name == null) return null;
-        if (images.TryGetValue(name, out var cached)) return cached;
+        if (name == null)
+            return null;
+        if (images.TryGetValue(name, out var cached))
+            return cached;
+
         string? path = Path.IsPathRooted(name) ? name : Assets.Find(Theme, name);
         StageImage? image = null;
+
         if (path != null)
             image = path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? Svg(path) : Bitmap(path);
 
         images[name] = image;
         imageOrder.Enqueue(name);
+
         return image;
     }
 
+    /// <summary>Renders a vector theme asset using the current font set or the packaged cache.</summary>
     StageImage? Svg(string path)
     {
         using var bitmap = MenuArt.Load(path, Text.Fonts);
-        if (bitmap == null) return null;
+
+        if (bitmap == null)
+            return null;
+
         bool overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg" or "instrumentmenu_bg.svg";
+
         return new StageImage(bitmap, overlay);
     }
 
+    /// <summary>Loads a local bitmap for drawing on the stage.</summary>
     StageImage? Bitmap(string path)
     {
         using var bitmap = CoverArt.Load(path);

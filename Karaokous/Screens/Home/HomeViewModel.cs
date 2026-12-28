@@ -2,8 +2,13 @@ using Avalonia;
 
 namespace Karaokous;
 
+/// <summary>
+/// Presents the four home actions and tracks which one keyboard or pointer input will
+/// activate.
+/// </summary>
 internal sealed class HomeViewModel(Action perform, Action playlist, Action configure, Action quit) : ChoiceListViewModel
 {
+    /// <summary>A home menu entry with its themed artwork, text and destination.</summary>
     sealed record Item(string Label, string Hint, string Artwork, Action Activate);
 
     readonly Item[] items =
@@ -16,6 +21,7 @@ internal sealed class HomeViewModel(Action perform, Action playlist, Action conf
 
     int selected;
 
+    /// <summary>Invokes the destination associated with the selected home menu entry.</summary>
     void Activate(int index)
     {
         selected = index;
@@ -24,14 +30,26 @@ internal sealed class HomeViewModel(Action perform, Action playlist, Action conf
 
     public void Move(int direction) => selected = (selected + direction + items.Length) % items.Length;
 
+    /// <summary>Wraps the selection around the menu and activates it on confirmation.</summary>
     public void HandleKey(Key key)
     {
         switch (key)
         {
-            case Key.Up: Move(-1); break;
-            case Key.Down: Move(1); break;
-            case Key.Enter: Activate(selected); break;
-            case Key.Escape: quit(); break;
+            case Key.Up:
+                Move(-1);
+                break;
+
+            case Key.Down:
+                Move(1);
+                break;
+
+            case Key.Enter:
+                Activate(selected);
+                break;
+
+            case Key.Escape:
+                quit();
+                break;
         }
     }
 
@@ -39,6 +57,7 @@ internal sealed class HomeViewModel(Action perform, Action playlist, Action conf
     public Footer? Hint { get; private set => SetProperty(ref field, value); }
     public Thickness Offset { get; private set => SetProperty(ref field, value); }
 
+    /// <summary>Binds the selection, hints and guest notice to the current menu theme.</summary>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height,
         bool loaded, GuestAddress? address)
     {
@@ -56,6 +75,7 @@ internal sealed class HomeViewModel(Action perform, Action playlist, Action conf
         Offset = new Thickness(164, 0, 0, .1 * Step);
         Rows = items.Select((entry, i) => new MenuRow(entry.Label, selected == i, Step,
             actions.Run(() => Activate(i)))).ToArray();
+
         return this;
     }
 }

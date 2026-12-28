@@ -3,8 +3,12 @@ using Microsoft.Extensions.Hosting;
 
 namespace Karaokous;
 
+/// <summary>
+/// Registers the shared services, playback sessions and screen models for one desktop host.
+/// </summary>
 internal static class DesktopHost
 {
+    /// <summary>Constructs the service registrations and lifetime for one desktop run.</summary>
     public static IHost Create(Settings settings)
     {
         // The player has already read its command line and profile. Ignore
@@ -15,6 +19,7 @@ internal static class DesktopHost
         });
 
         var services = builder.Services;
+
         services.AddSingleton(settings);
         services.AddSingleton<Catalog>();
         services.AddSingleton<Playlist>();

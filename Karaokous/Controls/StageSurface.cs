@@ -8,8 +8,10 @@ using Avalonia.Threading;
 
 namespace Karaokous;
 
-// The UI sends only changes of song, overlays or window geometry. The
-// compositor drives playback without a round trip through the dispatcher.
+/// <summary>
+/// Connects the UI's scene changes to a custom visual that renders independently of the
+/// dispatcher.
+/// </summary>
 internal sealed class StageSurface : Control
 {
     Desktop? desktop;
@@ -26,7 +28,9 @@ internal sealed class StageSurface : Control
         window.PropertyChanged += WindowChanged;
         window.ScalingChanged += ScalingChanged;
         desktop = DataContext as Desktop;
-        if (desktop != null) desktop.SceneChanged += Schedule;
+
+        if (desktop != null)
+            desktop.SceneChanged += Schedule;
 
         var compositor = ElementComposition.GetElementVisual(this)!.Compositor;
         visual = compositor.CreateCustomVisual(new StageRenderer(ReportError));
@@ -36,7 +40,9 @@ internal sealed class StageSurface : Control
 
     protected override void OnUnloaded(RoutedEventArgs e)
     {
-        if (desktop != null) desktop.SceneChanged -= Schedule;
+        if (desktop != null)
+            desktop.SceneChanged -= Schedule;
+
         if (window != null)
         {
             window.PropertyChanged -= WindowChanged;
@@ -51,32 +57,39 @@ internal sealed class StageSurface : Control
         base.OnUnloaded(e);
     }
 
+    /// <summary>Reports a compositor failure only if its scene is still current.</summary>
     void ReportError(StageFrame failed, Exception error) => Dispatcher.UIThread.Post(() =>
     {
-        if (frame == failed) desktop?.StageFailed(error);
+        if (frame == failed)
+            desktop?.StageFailed(error);
     });
 
     void ScalingChanged(object? sender, EventArgs e) => Schedule();
 
+    /// <summary>Refreshes the render snapshot when the relevant window state changes.</summary>
     void WindowChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
         if (e.Property == TopLevel.ClientSizeProperty || e.Property == Window.WindowStateProperty)
             Schedule();
     }
 
-    // Several events can describe one transition. Publish the final scene
-    // once the input handler has finished.
+    /// <summary>Coalesces changes from one input event into a single scene update.</summary>
     void Schedule()
     {
-        if (scheduled) return;
+        if (scheduled)
+            return;
+
         scheduled = true;
         Dispatcher.UIThread.Post(PresentStage, DispatcherPriority.Render);
     }
 
+    /// <summary>Publishes the latest scene and physical viewport to the compositor.</summary>
     void PresentStage()
     {
         scheduled = false;
-        if (window == null || visual == null) return;
+
+        if (window == null || visual == null)
+            return;
 
         var size = window.ClientSize;
         var pixels = PixelSize.FromSize(size, window.RenderScaling);
@@ -87,18 +100,32 @@ internal sealed class StageSurface : Control
         visual.SendHandlerMessage(frame);
     }
 
-    // RenderTargetBitmap walks controls, skipping composition children.
-    // Include the stage at its normal z-order only during that traversal.
+    /// <summary>Includes the composition visual at its usual position in a window screenshot.</summary>
+    /// <param name="image">Destination bitmap for the complete window.</param>
+    /// <param name="root">Root visual whose controls and overlays should appear in the capture.</param>
     public void Capture(RenderTargetBitmap image, Visual root)
     {
-        if (scheduled) PresentStage();
+        if (scheduled)
+            PresentStage();
+
         capturing = true;
-        try { image.Render(root); }
-        finally { capturing = false; }
+
+        try
+        {
+            image.Render(root);
+        }
+        finally
+        {
+            capturing = false;
+        }
     }
 
+    /// <summary>
+    /// Inserts the stage in the control tree only during an offscreen screenshot traversal.
+    /// </summary>
     public override void Render(DrawingContext context)
     {
-        if (capturing && frame?.Scene != null) context.Custom(frame);
+        if (capturing && frame?.Scene != null)
+            context.Custom(frame);
     }
 }

@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 
 namespace Karaokous;
 
+/// <summary>Hosts the category and option lists and drives their local transitions.</summary>
 internal sealed partial class SettingsView : UserControl
 {
     readonly SettingsAnimation animation = new();
@@ -24,20 +25,27 @@ internal sealed partial class SettingsView : UserControl
 
     protected override void OnUnloaded(RoutedEventArgs e)
     {
-        if (settings != null) settings.PropertyChanged -= OnSettingsChanged;
+        if (settings != null)
+            settings.PropertyChanged -= OnSettingsChanged;
+
         settings = null;
         base.OnUnloaded(e);
     }
 
+    /// <summary>Restarts the transition when the bound settings selection changes.</summary>
     void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         // The highlight moves at ten rows per second, even when keys repeat.
-        if (e.PropertyName == nameof(ChoiceListViewModel.Rows) && !pending) Animate(TimeSpan.Zero);
+        if (e.PropertyName == nameof(ChoiceListViewModel.Rows) && !pending)
+            Animate(TimeSpan.Zero);
     }
 
+    /// <summary>Advances the visible menu on the next Avalonia animation frame.</summary>
     void Animate(TimeSpan timestamp)
     {
         pending = settings != null && animation.Tick(settings, clock.Elapsed.TotalSeconds);
-        if (pending) TopLevel.GetTopLevel(this)?.RequestAnimationFrame(Animate);
+
+        if (pending)
+            TopLevel.GetTopLevel(this)?.RequestAnimationFrame(Animate);
     }
 }

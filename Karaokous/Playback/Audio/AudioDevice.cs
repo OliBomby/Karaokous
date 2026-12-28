@@ -21,9 +21,6 @@ internal sealed class AudioDevice : IDisposable
     long queuedBytes;
     double origin;
 
-    /// <summary>Whether the producer is at least 125 ms ahead of the listener.</summary>
-    public bool IsFull => SDL_GetQueuedAudioSize(handle) >= QueueLimitBytes;
-
     /// <summary>Song time in seconds at the start of the next block to be mixed.</summary>
     public double WritePosition => origin + queuedBytes / (double)BytesPerSecond;
 
@@ -40,6 +37,7 @@ internal sealed class AudioDevice : IDisposable
         }
     }
 
+    /// <summary>Opens stereo output on the saved device, falling back to the system default.</summary>
     /// <param name="output">Saved device name, or an empty string for the system default.</param>
     public AudioDevice(string output)
     {
@@ -54,6 +52,7 @@ internal sealed class AudioDevice : IDisposable
         if (output.Length > 0)
         {
             var name = Marshal.StringToCoTaskMemUTF8(output);
+
             try
             {
                 handle = SDL_OpenAudioDevice(name, 0, ref format, out _, 0);
@@ -86,6 +85,21 @@ internal sealed class AudioDevice : IDisposable
         }
     }
 
+    /// <summary>Limits the reader's lead to a short queue so volume and effect changes take hold quickly.</summary>
+    /// <returns>False when a seek or stop has cancelled this reader.</returns>
+    public bool WaitForSpace(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            if (SDL_GetQueuedAudioSize(handle) < QueueLimitBytes)
+                return true;
+
+            Thread.Sleep(4);
+        }
+
+        return false;
+    }
+
     /// <summary>Copies interleaved stereo PCM into SDL and advances the write position atomically.</summary>
     /// <param name="samples">Left and right samples alternating at 48 kHz.</param>
     /// <param name="frames">Number of stereo pairs to copy, including a possible short final block.</param>
@@ -112,6 +126,7 @@ internal sealed class AudioDevice : IDisposable
         while (!token.IsCancellationRequested)
         {
             uint remaining = SDL_GetQueuedAudioSize(handle);
+
             if (remaining == 0)
                 return;
 

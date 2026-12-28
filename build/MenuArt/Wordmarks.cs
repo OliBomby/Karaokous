@@ -2,7 +2,7 @@ using System.Xml.Linq;
 using SkiaSharp;
 using Svg.Skia;
 
-// One-time artwork generation. The player only needs the finished SVGs and PNGs.
+/// <summary>Regenerates the bundled SVG and PNG wordmarks from locally supplied typefaces.</summary>
 internal static class Wordmarks
 {
     const string Name = "Karaokous";
@@ -24,6 +24,7 @@ internal static class Wordmarks
             <use xlink:href="#name" fill="black" filter="url(#shadow)"/>
             <use xlink:href="#name" fill="#c7e5ff"/>
             """);
+
         File.WriteAllText(Path.Combine(themes, "default", "logo.svg"), blue);
 
         string white = Svg(rounded, "translate(3.719 61.279) scale(.072278)", "", """
@@ -43,6 +44,7 @@ internal static class Wordmarks
     static string Outline(string file, string family, int units, SKFontStyle style)
     {
         using var face = SKTypeface.FromFile(file);
+
         if (face == null || face.FamilyName != family || face.FontStyle.Weight != style.Weight ||
             face.FontStyle.Slant != style.Slant)
             throw new ArgumentException($"Unexpected typeface in {file}. Check the {family} font file.");
@@ -50,6 +52,7 @@ internal static class Wordmarks
         // Work in font units so screen resolution and pixel hinting don't change the curves.
         using var font = new SKFont(face, units) { Hinting = SKFontHinting.None, LinearMetrics = true };
         using var path = font.GetTextPath(Name, SKPoint.Empty);
+
         return path.ToSvgPathData();
     }
 
@@ -71,11 +74,14 @@ internal static class Wordmarks
         using var svg = new SKSvg();
         using var bitmap = new SKBitmap(180, 43);
         using var canvas = new SKCanvas(bitmap);
+
         canvas.Clear(SKColors.Transparent);
         canvas.Scale(.5f);
         canvas.DrawPicture(svg.Load(source) ?? throw new InvalidDataException(source));
 
         using var output = File.Create(destination);
-        if (!bitmap.Encode(output, SKEncodedImageFormat.Png, 100)) throw new IOException(destination);
+
+        if (!bitmap.Encode(output, SKEncodedImageFormat.Png, 100))
+            throw new IOException(destination);
     }
 }

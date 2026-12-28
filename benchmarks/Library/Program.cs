@@ -24,14 +24,18 @@ internal static class LibraryBenchmark
 
     public static async Task Run(string directory)
     {
-        if (!Directory.Exists(directory)) throw new DirectoryNotFoundException(directory);
+        if (!Directory.Exists(directory))
+            throw new DirectoryNotFoundException(directory);
+
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+
         string[] roots = [Path.GetFullPath(directory)];
         var catalog = new Catalog();
         var settings = new Settings { Port = 0 };
         var browser = new SongBrowser(catalog, settings);
 
         Console.WriteLine("songs,operation,query,results,run,ms");
+
         for (int run = 1; run <= 3; run++)
         {
             Scan(force: true, run);
@@ -48,20 +52,29 @@ internal static class LibraryBenchmark
             foreach (string query in Queries)
             {
                 browser.ClearSearchOrFilter();
+
                 var watch = Stopwatch.StartNew();
+
                 browser.Type(query);
                 browser.Refresh();
                 Log("desktop", query, browser.Count, run, watch.Elapsed);
 
                 watch.Restart();
+
                 using var response = await http.PostAsJsonAsync("/api/search", new { query });
+
                 response.EnsureSuccessStatusCode();
+
                 byte[] json = await response.Content.ReadAsByteArrayAsync();
+
                 watch.Stop();
 
                 using var matches = JsonDocument.Parse(json);
                 int hits = matches.RootElement.GetArrayLength();
-                if (hits != browser.Count) throw new InvalidDataException($"Search mismatch for {query}");
+
+                if (hits != browser.Count)
+                    throw new InvalidDataException($"Search mismatch for {query}");
+
                 Log("http", query, hits, run, watch.Elapsed);
             }
         }
@@ -69,9 +82,13 @@ internal static class LibraryBenchmark
         void Scan(bool force, int run)
         {
             var watch = Stopwatch.StartNew();
+
             catalog.Scan(roots, force);
             watch.Stop();
-            if (catalog.Songs.Length == 0) throw new InvalidDataException("Empty catalog");
+
+            if (catalog.Songs.Length == 0)
+                throw new InvalidDataException("Empty catalog");
+
             Log(force ? "rebuild" : "cached", "", catalog.Songs.Length, run, watch.Elapsed);
         }
 

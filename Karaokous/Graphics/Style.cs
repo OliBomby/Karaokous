@@ -4,11 +4,13 @@ using System.Xml.Linq;
 
 namespace Karaokous;
 
+/// <summary>Text appearance and placement extracted from a theme SVG.</summary>
 internal record Style(string Family, int Size, int Weight, int Slant, double Border, Color Fill, Color Stroke, string Anchor)
 {
-    // Theme positions are relative to the center of the SVG, in units of its width.
+    /// <summary>Text position relative to the center of the SVG, in units of its width.</summary>
     public (double X, double Y) Origin { get; init; }
 
+    /// <summary>Reads the selected text asset and converts SVG attributes to drawing metrics.</summary>
     internal static Style Load(string path)
     {
         // Performous themes put the text style on the first styled SVG text node.
@@ -17,10 +19,13 @@ internal record Style(string Family, int Size, int Weight, int Slant, double Bor
             .First(n => n.Name.LocalName == "text" && n.Attribute("style") != null);
 
         var css = new Dictionary<string, string>();
+
         foreach (var item in node.Attribute("style")!.Value.Split(';'))
         {
             var pair = item.Split(':', 2);
-            if (pair.Length == 2) css[pair[0].Trim()] = pair[1].Trim();
+
+            if (pair.Length == 2)
+                css[pair[0].Trim()] = pair[1].Trim();
         }
 
         double Number(string key, string fallback) =>
@@ -29,8 +34,12 @@ internal record Style(string Family, int Size, int Weight, int Slant, double Bor
         Color Paint(string key)
         {
             var value = css.GetValueOrDefault(key, "none");
-            if (value == "none") return Color.Transparent;
+
+            if (value == "none")
+                return Color.Transparent;
+
             var color = value.StartsWith('#') ? ColorTranslator.FromHtml(value) : Color.FromName(value);
+
             return Color.FromArgb((int)(255 * Math.Clamp(Number(key + "-opacity", "1"), 0, 1)), color);
         }
 
@@ -48,6 +57,7 @@ internal record Style(string Family, int Size, int Weight, int Slant, double Bor
         };
     }
 
+    /// <summary>Resolves the text anchor in the SVG coordinate system.</summary>
     static (double, double) ReadOrigin(XElement svg, XElement node)
     {
         static double Pixels(XElement element, string name, double fallback)
@@ -61,6 +71,7 @@ internal record Style(string Family, int Size, int Weight, int Slant, double Bor
         double height = Pixels(svg, "height", 600);
         double x = Pixels(node, "x", width / 2) - width / 2;
         double y = Pixels(node, "y", height / 2) - height / 2;
+
         return width > 0 ? (x / width, y / width) : default;
     }
 }

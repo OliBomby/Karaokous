@@ -4,9 +4,12 @@ using Avalonia.Media;
 
 namespace Karaokous;
 
-// The SVG themes need both inner and outer strokes and their own fallback
-// fonts. This control measures one line of shaped text, like a TextBlock.
-// Layout, opacity, hit testing and button interaction belong to Avalonia.
+/// <summary>Measures and draws a shaped theme label as an Avalonia control.</summary>
+/// <remarks>
+/// The SVG themes need both inner and outer strokes and their own fallback
+/// fonts. This control measures one line of shaped text, like a TextBlock.
+/// Layout, opacity, hit testing and button interaction belong to Avalonia.
+/// </remarks>
 internal sealed class ThemeText : Control
 {
     public static readonly AttachedProperty<MenuTheme?> PaletteProperty =
@@ -29,23 +32,29 @@ internal sealed class ThemeText : Control
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
     public TextAlignment Alignment { get => GetValue(AlignmentProperty); set => SetValue(AlignmentProperty, value); }
 
+    /// <summary>Prepares the control for measuring and drawing theme text.</summary>
     static ThemeText()
     {
         AffectsMeasure<ThemeText>(PaletteProperty, TextProperty, FaceProperty, ZoomProperty);
         AffectsRender<ThemeText>(PaletteProperty, TextProperty, FaceProperty, ZoomProperty, AlignmentProperty);
     }
 
+    /// <summary>Resolves the text, font and style against the inherited palette.</summary>
     MenuTheme.Ink? Ink => string.IsNullOrEmpty(Text) ? null : GetValue(PaletteProperty)?.Label(Face, Text);
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (Ink is not { } ink) return default;
+        if (Ink is not { } ink)
+            return default;
+
         return new Size(ink.Advance * Zoom, ink.Height * Zoom);
     }
 
     public override void Render(DrawingContext context)
     {
-        if (Ink is not { } ink || ink.Advance <= 0) return;
+        if (Ink is not { } ink || ink.Advance <= 0)
+            return;
+
         double scale = Math.Min(Zoom, Math.Min(Bounds.Width / ink.Advance, Bounds.Height / ink.Height));
         double remaining = Bounds.Width - ink.Advance * scale;
         double x = Alignment switch
@@ -60,22 +69,26 @@ internal sealed class ThemeText : Control
         double width = ink.Advance * scale + 2 * pad;
         double height = ink.Height * scale + 2 * pad;
         var bounds = new Rect(x - pad, (Bounds.Height - height) / 2, width, height);
+
         context.DrawImage(ink.Image, Snap(bounds));
     }
 
-    // The theme was authored with whole-pixel destination rectangles. Snap
-    // the final glyph image after layout so fractional margins do not blur it.
+    /// <summary>Aligns menu text to the device pixel grid at the current display scale.</summary>
     Rect Snap(Rect bounds)
     {
         if (TopLevel.GetTopLevel(this) is not { } root ||
-            this.TransformToVisual(root) is not { } transform) return bounds;
+            this.TransformToVisual(root) is not { } transform)
+            return bounds;
 
         double scale = transform.M11 * root.RenderScaling;
-        if (scale <= 0) return bounds;
+
+        if (scale <= 0)
+            return bounds;
 
         var origin = transform.Transform(bounds.Position) * root.RenderScaling;
         double x = bounds.X + (Math.Truncate(origin.X) - origin.X) / scale;
         double y = bounds.Y + (Math.Truncate(origin.Y) - origin.Y) / scale;
+
         return new Rect(x, y, Math.Truncate(bounds.Width * scale) / scale,
             Math.Truncate(bounds.Height * scale) / scale);
     }

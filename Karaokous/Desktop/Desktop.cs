@@ -3,8 +3,9 @@ using Microsoft.Extensions.Hosting;
 
 namespace Karaokous;
 
-// Own the desktop commands and the transition from loading to interactive.
-// Avalonia dispatches input and resumes the initial scan on the UI thread.
+/// <summary>
+/// Coordinates global input, playback and screen changes for a single application window.
+/// </summary>
 internal sealed class Desktop(Settings settings, Display display, Navigation screens,
     BrowserViewModel browser, BackgroundJobs jobs, GuestServer guests, Notifications notifications,
     BrowserPlayback previews, PlaybackSession playback, MenuMusic music, IHostApplicationLifetime lifetime) : IDisposable
@@ -17,30 +18,49 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
     void Invalidate() => SceneChanged?.Invoke();
 
+    /// <summary>Opens the requested startup screen once its library and services are ready.</summary>
+    /// <param name="openBrowser">Whether startup should go directly to the song list.</param>
+    /// <param name="play">Optional chart to open immediately.</param>
     public async Task OpenAsync(bool openBrowser, string? play)
     {
         jobs.LibraryChanged += Refresh;
         screens.ScreenChanged += Invalidate;
         previews.PlayerChanged += Invalidate;
-        if (openBrowser) screens.Browse();
+
+        if (openBrowser)
+            screens.Browse();
 
         await jobs.InitialLoad;
-        if (lifetime.ApplicationStopping.IsCancellationRequested) return;
+
+        if (lifetime.ApplicationStopping.IsCancellationRequested)
+            return;
+
         Loaded = true;
         jobs.Analyze();
         browser.RefreshSongs();
         guests.Restart();
-        if (play != null) screens.Choose(play);
-        if (Current is HomeViewModel) music.Play();
+
+        if (play != null)
+            screens.Choose(play);
+        if (Current is HomeViewModel)
+            music.Play();
+
         Invalidate();
     }
 
+    /// <summary>Synchronizes visible menus and the stage after a desktop action.</summary>
     void Refresh()
     {
         browser.RefreshSongs();
-        if (Current is BrowserViewModel) Invalidate();
+
+        if (Current is BrowserViewModel)
+            Invalidate();
     }
 
+    /// <summary>
+    /// Takes a renderable snapshot of the active screen, or returns null for a menu without a
+    /// stage.
+    /// </summary>
     public StageScene? CreateScene() => Current switch
     {
         PerformanceViewModel performance => playback.PerformanceScene(showLyrics: performance.Pause == null),
@@ -49,25 +69,41 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         _ => null
     };
 
+    /// <summary>Handles a rendering error on the UI thread and returns control to the host.</summary>
     public void StageFailed(Exception error)
     {
         notifications.Report(error);
         screens.Browse();
     }
 
+    /// <summary>
+    /// Applies a user action, resets idle behavior and publishes the resulting screen state.
+    /// </summary>
     public void Interact(Action action)
     {
-        if (!Loaded) return;
-        try { action(); }
-        catch (Exception error) { notifications.Report(error); }
+        if (!Loaded)
+            return;
+
+        try
+        {
+            action();
+        }
+        catch (Exception error)
+        {
+            notifications.Report(error);
+        }
         finally
         {
             screens.ResetIdleTime();
-            if (Current is SettingsViewModel) music.Play();
+
+            if (Current is SettingsViewModel)
+                music.Play();
+
             Invalidate();
         }
     }
 
+    /// <summary>Adds paths dropped on the window and schedules a library refresh.</summary>
     public void AddFolders(IEnumerable<string> paths)
     {
         var folders = paths.Select(path => Directory.Exists(path) ? path : Path.GetDirectoryName(path));
@@ -80,6 +116,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
     public void Scroll(int direction, double height) => Interact(() => screens.Scroll(direction, height));
 
+    /// <summary>Forwards committed text to the browser independently of keyboard shortcuts.</summary>
     public void Type(string text)
     {
         if (Current is BrowserViewModel { Jukebox: false, Popup: null })
@@ -89,6 +126,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     public void KeyDown(Key key, KeyModifiers modifiers, double height) =>
         Interact(() => HandleKey(key, modifiers, height));
 
+    /// <summary>Handles application shortcuts before routing other keys to the current screen.</summary>
     void HandleKey(Key key, KeyModifiers modifiers, double height)
     {
         bool ctrl = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
@@ -107,7 +145,8 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
             int volume = settings.ChangeVolume(music, key == Key.Up ? 1 : -1);
             notifications.Flash($"{(music ? "Music" : "Menu")} volume {volume}%");
         }
-        else screens.HandleKey(key, ctrl, shift, height);
+        else
+            screens.HandleKey(key, ctrl, shift, height);
     }
 
     public void Dispose()

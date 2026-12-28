@@ -3,6 +3,9 @@ using SkiaSharp;
 
 namespace Karaokous;
 
+/// <summary>
+/// Reuses packaged PNGs for common menu SVGs when the source and font selection still match.
+/// </summary>
 internal static class MenuArt
 {
     public static readonly string[] Names = [
@@ -11,24 +14,33 @@ internal static class MenuArt
         "audiodevices_bg.svg", "audiodevices_dev_bg.svg", "device_selector.svg", "icon_pdev.svg"
     ];
 
-    // The resolved SVG is the source of truth. A theme override or an edit
-    // changes the key, so a packaged PNG can never hide new artwork.
+    /// <summary>
+    /// Derives the PNG filename from the SVG contents so a theme edit invalidates the cache.
+    /// </summary>
     public static string CachedPath(string folder, string svg)
     {
         using var input = File.OpenRead(svg);
         return Path.Combine(folder, Convert.ToHexString(SHA256.HashData(input)) + ".png");
     }
 
+    /// <summary>
+    /// Uses a matching bundled bitmap when possible and renders custom SVGs with the active
+    /// fonts.
+    /// </summary>
     public static SKBitmap? Load(string path, ThemeFonts fonts)
     {
         string folder = Path.Combine(AppContext.BaseDirectory, "menu");
         string installed = Path.Combine(AppContext.BaseDirectory, "data", "themes") + Path.DirectorySeparatorChar;
+
         if (Names.Contains(Path.GetFileName(path)) && path.StartsWith(installed, StringComparison.Ordinal) &&
             !fonts.HasCustomFonts && Directory.Exists(folder))
         {
             string png = CachedPath(folder, path);
-            if (File.Exists(png) && SKBitmap.Decode(png) is { } bitmap) return bitmap;
+
+            if (File.Exists(png) && SKBitmap.Decode(png) is { } bitmap)
+                return bitmap;
         }
+
         return SvgArt.Render(path, fonts);
     }
 }

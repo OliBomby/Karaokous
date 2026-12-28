@@ -7,8 +7,9 @@ using static Karaokous.Canvas;
 
 namespace Karaokous;
 
-// One cover is a clickable image. The song browser mirrors it below the
-// baseline. Both halves share the same perspective transform.
+/// <summary>
+/// Positions a selectable cover and its optional reflection in the carousel or playlist.
+/// </summary>
 internal sealed class Cover(Bitmap image, string name, ICommand command, double width, double height,
     int index, bool reflect = false) : ObservableObject
 {
@@ -25,32 +26,49 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
     public MatrixTransform? Projection { get; } = reflect ? new MatrixTransform() : null;
     public Thickness Offset { get; private set => SetProperty(ref field, value); }
     public double Pulse { get; set => SetProperty(ref field, value); }
+
+    /// <summary>Dimming applied as a cover moves away from the focused selection.</summary>
     public double Shade
     {
         get;
         private set
         {
-            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(ReflectionShade));
+            if (SetProperty(ref field, value))
+                OnPropertyChanged(nameof(ReflectionShade));
         }
     }
 
+    /// <summary>Dimming for the reflected copy, including the theme's reduction in brightness.</summary>
     public double ReflectionShade => 1 - (1 - Shade) * Math.Sqrt(.4);
 
+    /// <summary>Resolves cover art with a themed placeholder when a song has no usable image.</summary>
     public static Bitmap? Artwork(MenuTheme theme, Song song) =>
         theme.Picture(song.Cover ?? song.Background ?? "no_cover.svg");
 
+    /// <summary>
+    /// Builds clickable covers for the visible part of the queue, preserving request identity.
+    /// </summary>
+    /// <param name="theme">Source of cover artwork and placeholders.</param>
+    /// <param name="height">Viewport height in theme units.</param>
+    /// <param name="rows">Upcoming requests in playback order.</param>
+    /// <param name="stacked">Whether to project the covers in a stack for the browser.</param>
+    /// <param name="choose">Creates a command for a particular request, independent of its row number.</param>
     public static Cover[] Requests(MenuTheme theme, double height, Upcoming[] rows,
         bool stacked, Func<Request, ICommand> choose)
     {
         List<Cover> covers = [];
+
         for (int i = Math.Min(9, rows.Length) - 1; i >= 0; i--)
         {
             var entry = rows[i].Entry;
-            if (Artwork(theme, entry.Song) is not { } image) continue;
+
+            if (Artwork(theme, entry.Song) is not { } image)
+                continue;
 
             double scale = 1;
             double center = (.1 + .1 * i) * Width;
             double bottom = height - .015 * Width;
+
             if (stacked)
             {
                 double position = i / (double)Math.Max(5, rows.Length);
@@ -62,14 +80,20 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
             double aspect = image.Size.Width / image.Size.Height;
             double w = .08 * Width * scale * Math.Min(1, aspect);
             double h = w / aspect;
+
             covers.Add(new Cover(image, entry.Song.Caption, choose(entry), w, h, i)
             {
                 Offset = new Thickness(center - w / 2, bottom - h, 0, 0)
             });
         }
+
         return covers.ToArray();
     }
 
+    /// <summary>Projects this cover relative to the animated cursor and updates its reflection.</summary>
+    /// <param name="cursor">Fractional center position in the song list.</param>
+    /// <param name="screenHeight">Available height in theme units.</param>
+    /// <param name="focused">Whether the song row currently has keyboard focus.</param>
     public void Place(double cursor, double screenHeight, bool focused)
     {
         double position = Index - cursor + .5;
@@ -93,6 +117,7 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
 
     static double Depth(double position) => -.5 + .3 * Highlight(position);
 
+    /// <summary>Calculates the emphasis of a cover as it approaches the center of the carousel.</summary>
     static double Highlight(double position)
     {
         double t = Math.Clamp(1 - Math.Abs(position) / 3.5, 0, 1);

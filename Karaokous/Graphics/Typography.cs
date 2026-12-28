@@ -6,10 +6,10 @@ using FontStyle = Topten.RichTextKit.Style;
 
 namespace Karaokous;
 
-// The stage and AXAML controls share the same font lookup, shaping and
-// outline work. Each consumer owns the returned pixels and its own cache.
+/// <summary>Shapes and outlines text for both the Avalonia menus and Skia stage.</summary>
 internal sealed class Typography(string theme) : IDisposable
 {
+    /// <summary>Rendered text pixels and their layout metrics before positioning on a screen.</summary>
     internal readonly record struct Raster(SKBitmap Bitmap, double Advance, double Height, double Padding);
 
     const int Quality = 3;
@@ -17,11 +17,14 @@ internal sealed class Typography(string theme) : IDisposable
     const int MaxTextureWidth = 16_384;
 
     internal ThemeFonts Fonts { get; } = new(theme);
+
     readonly Dictionary<string, Style> styles = [];
 
+    /// <summary>Caches the text style parsed from a named theme asset.</summary>
     public Style StyleFor(string name)
     {
-        if (styles.TryGetValue(name, out var style)) return style;
+        if (styles.TryGetValue(name, out var style))
+            return style;
 
         string path = Assets.Find(theme, name + ".svg")!;
         style = Style.Load(path);
@@ -36,9 +39,11 @@ internal sealed class Typography(string theme) : IDisposable
         }
 
         styles[name] = style;
+
         return style;
     }
 
+    /// <summary>Builds a shaped text layout using the active theme and fallback fonts.</summary>
     TextBlock Layout(string text, Style style, bool lyric)
     {
         var font = new FontStyle
@@ -48,33 +53,53 @@ internal sealed class Typography(string theme) : IDisposable
             FontWeight = style.Weight,
             FontItalic = style.Slant != 0
         };
+
         var layout = new TextBlock { FontMapper = Fonts };
+
         if (lyric && text.Contains(' '))
         {
             // The theme adds a fifth of an em to each lyric space.
             var space = font.Modify(letterSpacing: font.FontSize / 5);
             int start = 0;
+
             for (int i = 0; i < text.Length; i++)
             {
-                if (text[i] != ' ') continue;
-                if (i > start) layout.AddText(text[start..i], font);
+                if (text[i] != ' ')
+                    continue;
+                if (i > start)
+                    layout.AddText(text[start..i], font);
+
                 layout.AddText(" ", space);
                 start = i + 1;
             }
-            if (start < text.Length) layout.AddText(text[start..], font);
+
+            if (start < text.Length)
+                layout.AddText(text[start..], font);
         }
-        else layout.AddText(text, font);
+        else
+            layout.AddText(text, font);
+
         Fonts.Shape(layout, style.Weight);
+
         return layout;
     }
 
+    /// <summary>
+    /// Measures syllable positions in the complete phrase to preserve shaping across note
+    /// boundaries.
+    /// </summary>
+    /// <param name="notes">Ordered syllables from a single lyric row.</param>
+    /// <param name="style">Current or preview text style for the entire row.</param>
+    /// <returns>One horizontal offset and width per syllable, in input order.</returns>
     public (double X, double Width)[] Measure(Syllable[] notes, Style style)
     {
         var joined = Layout(string.Concat(notes.Select(n => n.Text)), style, true);
         var result = new (double, double)[notes.Length];
+
         // RichTextKit indexes Unicode code points. A UTF-16 string index
         // would shift every syllable after a character with a surrogate pair.
         int offset = 0;
+
         for (int i = 0; i < notes.Length; i++)
         {
             var word = notes[i].Text;
@@ -83,44 +108,59 @@ internal sealed class Typography(string theme) : IDisposable
 
             int index = joined.FindFontRunForCodePointIndex(offset);
             double x = 0;
+
             if (index >= 0)
             {
                 var run = joined.FontRuns[index];
                 x = run.GetXCoordOfCodePointIndex(offset) / Quality;
+
                 // RTL runs return the start of the syllable at its right edge.
-                if (run.Direction == TextDirection.RTL) x -= width;
+                if (run.Direction == TextDirection.RTL)
+                    x -= width;
             }
+
             result[i] = (x, width + style.Border);
             offset += word.EnumerateRunes().Count();
         }
+
         return result;
     }
 
-    // Work with shaped glyph outlines so that the outer stroke, fill and
-    // fine inner stroke match the order used by the original lyric themes.
+    /// <summary>Extracts the glyph contours and the height needed to rasterize the layout.</summary>
     static SKPath Outline(TextBlock layout, out int height)
     {
         // The text box uses rounded ascenders and descenders without line gap.
         var runs = layout.FontRuns.Where(r => r.Style.LetterSpacing == 0).ToArray();
         int above = (int)Math.Ceiling(runs.Max(r => (float?)-r.Ascent) ?? 0);
         height = above + (int)Math.Ceiling(runs.Max(r => (float?)r.Descent) ?? 0);
+
         using var builder = new SKPathBuilder();
+
         foreach (var run in runs)
         {
-            if (run.Glyphs.Length == 0) continue;
+            if (run.Glyphs.Length == 0)
+                continue;
+
             using var font = new SKFont(run.Typeface, run.Style.FontSize)
             {
                 Embolden = run.Style.FontWeight >= 700 && !run.Typeface.IsBold
             };
+
             var glyphs = MemoryMarshal.AsBytes(run.Glyphs.AsSpan());
             using var path = font.GetTextPath(glyphs, SKTextEncoding.GlyphId, run.GlyphPositions.AsSpan());
 
             float offset = font.Embolden ? run.Style.FontSize / 48 : 0;
+
             builder.AddPath(path, offset, above - run.Line.BaseLine - offset);
         }
+
         return builder.Detach();
     }
 
+    /// <summary>Produces a padded bitmap while keeping the unpadded advance for layout.</summary>
+    /// <param name="text">Text to shape as one run.</param>
+    /// <param name="style">Font and outline settings parsed from the theme.</param>
+    /// <param name="lyric">Whether to use the lyric rendering rules for this run.</param>
     public Raster Render(string text, Style style, bool lyric)
     {
         var layout = Layout(text, style, lyric);
@@ -147,14 +187,17 @@ internal sealed class Typography(string theme) : IDisposable
 
         var bitmap = new SKBitmap(bitmapWidth, bitmapHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var surface = new SKCanvas(bitmap);
+
         PaintOutline(surface, path, layout, style, stroke, padding);
 
         return new Raster(bitmap, (width + stroke) / Quality, (height + stroke) / Quality, (double)padding / Quality);
     }
 
+    /// <summary>Paints stroke and fill while preserving the transparent counters inside letters.</summary>
     static void PaintOutline(SKCanvas surface, SKPath path, TextBlock layout, Style style, float stroke, int padding)
     {
         using var paint = new SKPaint { IsAntialias = true };
+
         surface.Clear(SKColors.Transparent);
         surface.Translate(padding + stroke / 2, padding + stroke / 2);
 
@@ -167,8 +210,12 @@ internal sealed class Typography(string theme) : IDisposable
         }
 
         bool outline = stroke > 0 && style.Stroke.A != 0;
-        if (outline) DrawPath(style.Stroke, stroke);
+
+        if (outline)
+            DrawPath(style.Stroke, stroke);
+
         DrawPath(style.Fill);
+
         if (outline)
         {
             paint.StrokeJoin = SKStrokeJoin.Round;
@@ -176,6 +223,7 @@ internal sealed class Typography(string theme) : IDisposable
         }
     }
 
+    /// <summary>Limits the inner stroke to keep small counters and thin glyphs readable.</summary>
     static float InnerStrokeWidth(TextBlock layout, Style style, float stroke)
     {
         // Cap the inner stroke to leave the fill visible in dense CJK glyphs.

@@ -6,16 +6,18 @@ using static Karaokous.Canvas;
 
 namespace Karaokous;
 
+/// <summary>A measured button with its text style, alignment and optional command.</summary>
 internal sealed record PopupOption(string Title, string Face, double CellWidth, double TextWidth,
     double TextHeight, TextAlignment Alignment, ICommand? Command);
 
+/// <summary>One centered row of buttons in the action menu or vocal grid.</summary>
 internal sealed record PopupRow(PopupOption[] Options, double Height);
 
-// The same themed panel hosts a list of actions or a grid of vocal parts.
-// Each row centers its own buttons, including an incomplete final singer row.
+/// <summary>Lays out popup rows and contextual help around the current selection.</summary>
 internal sealed class PopupViewModel
 {
     const double MaxWidth = .94 * Width;
+
     public Bitmap? Background { get; }
     public double PanelWidth { get; }
     public double PanelHeight { get; }
@@ -25,6 +27,7 @@ internal sealed class PopupViewModel
     public double LineHeight { get; }
     public string[] Lines { get; }
 
+    /// <summary>Measures the panel and centers the buttons in each row.</summary>
     public PopupViewModel(MenuTheme theme, double width, double height, PopupRow[] rows,
         string hint, double commentCenter, double maxLineHeight = double.PositiveInfinity)
     {
@@ -33,7 +36,9 @@ internal sealed class PopupViewModel
         PanelHeight = height;
         Rows = rows;
         Lines = hint.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        if (Lines.Length == 0) return;
+
+        if (Lines.Length == 0)
+            return;
 
         var labels = Lines.Select(line => theme.Label("instrumentmenu_comment", line)).ToArray();
         double widest = labels.Max(label => label.Advance);
@@ -45,6 +50,7 @@ internal sealed class PopupViewModel
 
     public static string Face(bool selected) => selected ? "instrumentmenu_option_selected" : "instrumentmenu_option";
 
+    /// <summary>Builds the visible rows and binds each command to the matching action index.</summary>
     public static PopupViewModel List(MenuTheme theme, double height, string[] titles, int selected, string hint,
         double bottomMargin, Func<int, ICommand>? choose)
     {

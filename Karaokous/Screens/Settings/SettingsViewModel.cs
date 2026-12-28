@@ -4,8 +4,13 @@ using System.Windows.Input;
 
 namespace Karaokous;
 
+/// <summary>Identifies the active settings menu or dedicated device or directory page.</summary>
 internal union SettingsPage(ConfigurationMenu, AudioDevicesViewModel, FolderPickerViewModel);
 
+/// <summary>
+/// Coordinates Configure, the device selector and the folder picker, including save and
+/// rescan actions.
+/// </summary>
 internal sealed class SettingsViewModel(Settings settings, Display display, Playlist queue,
     GuestServer guests, BackgroundJobs jobs, Notifications notifications) : ChoiceListViewModel
 {
@@ -14,10 +19,12 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     readonly AudioDevicesViewModel devices = new();
     readonly FolderPickerViewModel folders = new(settings);
     ConfigurationMenu? menu;
+
     ConfigurationMenu Menu => menu ??= new SettingsOptions(settings, display, guests).CreateMenu(OpenDevices, OpenFolders);
 
     SettingsPage Current => page ?? Menu;
 
+    /// <summary>Whether the compact highlight is used for this settings page.</summary>
     public Bitmap? ShortBar { get; private set => SetProperty(ref field, value); }
     public string Shortcut => "Ctrl + S to save, Ctrl + R to reset defaults";
     public double ShortWidth { get; private set => SetProperty(ref field, value); }
@@ -34,8 +41,7 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     public double Opacity { get; set => SetProperty(ref field, value); } = 1;
     public double ValueY { get; set => SetProperty(ref field, value); }
 
-    // Configure owns the two pickers. Returning from either one keeps
-    // the same category highlighted.
+    /// <summary>Presents the active settings page with the current palette and viewport.</summary>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height) => Current switch
     {
         AudioDevicesViewModel audio => audio.RefreshView(theme, actions, height, UseDevice),
@@ -43,6 +49,7 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
         ConfigurationMenu options => RefreshOptions(options, theme, actions, height)
     };
 
+    /// <summary>Updates category labels and the previous, selected and next values.</summary>
     ScreenViewModel RefreshOptions(ConfigurationMenu menu, MenuTheme theme, MenuActions actions, double height)
     {
         Highlight = theme.Picture("mainmenu_back_highlight.svg");
@@ -65,8 +72,10 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
         int capacity = Editing ? 4 : 5;
         int first = Math.Clamp(menu.Selected - 1, 0, Math.Max(0, menu.Count - capacity));
         Target = menu.Selected - first;
+
         var rows = new List<MenuRow>();
         double widest = 0;
+
         for (int i = first; i < Math.Min(first + capacity, menu.Count); i++)
         {
             int index = i;
@@ -75,21 +84,26 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
                 ? actions.Run(() => menu.Select(index))
                 : actions.Run(() => menu.Activate(index));
             var row = new MenuRow(menu.Title(i), selected, Step, command, Zoom, Editing && selected);
+
             rows.Add(row);
             widest = Math.Max(widest, theme.Label(row.Face, row.Title).Advance);
         }
+
         Rows = rows.ToArray();
         BarHeight = 52 * Zoom;
         BarWidth = Math.Min(widest * Zoom, 1100) + 82;
+
         return this;
     }
 
+    /// <summary>Returns to the settings categories for a new Configure visit.</summary>
     public void Open()
     {
         Menu.Open();
         page = Menu;
     }
 
+    /// <summary>Applies the selected device to the current profile.</summary>
     void UseDevice(int index)
     {
         devices.Select(index);
@@ -98,40 +112,59 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
         page = Menu;
     }
 
-    // Return false at the top level so Navigation can take us home.
+    /// <summary>Returns from a nested page and reports whether Configure handled the request.</summary>
+    /// <returns>False at the category list, where navigation takes the user home.</returns>
     public bool TryGoBack()
     {
         if (Current is ConfigurationMenu options)
         {
             bool handled = options.Back();
             SaveOptions();
+
             return handled;
         }
 
         bool rescan = Current is FolderPickerViewModel;
         page = Menu;
-        if (rescan) SaveFolders(announceScan: true);
+
+        if (rescan)
+            SaveFolders(announceScan: true);
+
         return true;
     }
 
+    /// <summary>Persists changes to the song roots and refreshes the library when needed.</summary>
     void SaveFolders(bool announceScan)
     {
         settings.Save();
-        if (settings.Folders.SequenceEqual(scannedFolders)) return;
+
+        if (settings.Folders.SequenceEqual(scannedFolders))
+            return;
+
         scannedFolders = settings.Folders;
         jobs.Scan(announceScan);
     }
 
+    /// <summary>Applies a navigation step to the active settings page.</summary>
     public void Move(int direction)
     {
         switch (Current)
         {
-            case ConfigurationMenu options: options.Move(direction); break;
-            case AudioDevicesViewModel audio: audio.Move(direction); break;
-            case FolderPickerViewModel picker: picker.Move(direction); break;
+            case ConfigurationMenu options:
+                options.Move(direction);
+                break;
+
+            case AudioDevicesViewModel audio:
+                audio.Move(direction);
+                break;
+
+            case FolderPickerViewModel picker:
+                picker.Move(direction);
+                break;
         }
     }
 
+    /// <summary>Saves the current profile and confirms the action without leaving the menu.</summary>
     void SaveOptions()
     {
         settings.Save();
@@ -139,37 +172,60 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
         jobs.Analyze();
     }
 
+    /// <summary>
+    /// Handles shared shortcuts before delegating navigation to the active settings page.
+    /// </summary>
     public void HandleKey(Key key, bool ctrl)
     {
         if (ctrl && key == Key.S)
         {
             switch (Current)
             {
-                case AudioDevicesViewModel: UseDevice(devices.Selected); break;
-                case FolderPickerViewModel: SaveFolders(announceScan: false); break;
-                case ConfigurationMenu: SaveOptions(); break;
+                case AudioDevicesViewModel:
+                    UseDevice(devices.Selected);
+                    break;
+
+                case FolderPickerViewModel:
+                    SaveFolders(announceScan: false);
+                    break;
+
+                case ConfigurationMenu:
+                    SaveOptions();
+                    break;
             }
+
             notifications.Flash("Settings saved");
+
             return;
         }
 
         switch (Current)
         {
             case AudioDevicesViewModel:
-                if (key == Key.Enter) UseDevice(devices.Selected);
-                else devices.HandleKey(key, ctrl);
+                if (key == Key.Enter)
+                    UseDevice(devices.Selected);
+                else
+                    devices.HandleKey(key, ctrl);
                 break;
-            case FolderPickerViewModel: folders.HandleKey(key); break;
-            case ConfigurationMenu: Menu.HandleKey(key, ctrl); break;
+
+            case FolderPickerViewModel:
+                folders.HandleKey(key);
+                break;
+
+            case ConfigurationMenu:
+                Menu.HandleKey(key, ctrl);
+                break;
         }
     }
 
+    /// <summary>Refreshes the available outputs before showing the device selector.</summary>
     void OpenDevices()
     {
         devices.Open(settings.Output);
         page = devices;
     }
 
+    /// <summary>Opens the directory picker for editing song roots.</summary>
     void OpenFolders()
     {
         scannedFolders = settings.Folders;

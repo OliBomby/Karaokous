@@ -2,13 +2,19 @@ using System.Globalization;
 
 namespace Karaokous;
 
-// The browser owns the filtered list and cursor. The desktop decides when a
-// selection should play a preview, enter the queue, or start a performance.
+/// <summary>
+/// Maintains the library subset, search query and cursor independently of artwork and
+/// playback.
+/// </summary>
 internal sealed class SongBrowser(Catalog catalog, Settings settings)
 {
+    /// <summary>A focus target in the browser's vertical navigation order.</summary>
     internal enum Row { Playlist, Songs, Sort, Filter, Details }
 
+    /// <summary>A user-facing sort label paired with the corresponding ordering operation.</summary>
     record SortOrder(string Label, Func<IEnumerable<Song>, IEnumerable<Song>> Apply);
+
+    /// <summary>A browser category and the rule for including a song in it.</summary>
     record Filter(string Label, Func<Song, bool> Matches);
 
     readonly SortOrder[] orders =
@@ -39,10 +45,14 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public Row Focus { get; private set; } = Row.Songs;
     public int Index { get; private set; }
     public int Count => visible.Length;
+
+    /// <summary>Highlighted song, or null when the current search has no matches.</summary>
     public Song? Selected => visible.ElementAtOrDefault(Index);
 
-    // Apply the current flags when picking a song. A host may have marked a song
-    // broken during playback, after the visible list was built.
+    /// <summary>
+    /// Picks from eligible visible songs without changing manual selection or playing flagged
+    /// charts.
+    /// </summary>
     public Song? PickForAutoplay()
     {
         var candidates = settings.Broken.Count == 0
@@ -52,6 +62,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         return candidates.Length == 0 ? null : candidates[Random.Shared.Next(candidates.Length)];
     }
 
+    /// <summary>Rebuilds the visible order after a query, filter, sort or catalog change.</summary>
     public void Refresh()
     {
         // Keep the same song selected across rescans and sort changes when possible.
@@ -65,6 +76,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     public void FocusSongs() => Focus = Row.Songs;
 
+    /// <summary>Moves vertically through the available browser rows.</summary>
     public void MoveFocus(int direction)
     {
         int count = Enum.GetValues<Row>().Length;
@@ -75,45 +87,64 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     public void ChangeFilter(int direction) => filter = (filter + direction + filters.Length) % filters.Length;
 
+    /// <summary>Adds search text and transfers focus to the song row.</summary>
     public void Type(string? text)
     {
-        if (search.Length < 150) search += text;
+        if (search.Length < 150)
+            search += text;
+
         FocusSongs();
     }
 
+    /// <summary>Removes the final text element without leaving a partial Unicode character.</summary>
     public bool Backspace()
     {
-        if (search.Length == 0) return false;
+        if (search.Length == 0)
+            return false;
 
         // Delete a whole user-visible character, including any combining accents.
         int lastCharacter = StringInfo.ParseCombiningCharacters(search)[^1];
         search = search[..lastCharacter];
+
         return true;
     }
 
+    /// <summary>Clears the active search or category before leaving the browser.</summary>
     public bool ClearSearchOrFilter()
     {
-        if (search.Length > 0) search = "";
-        else if (filter != 0) filter = 0;
-        else return false;
+        if (search.Length > 0)
+            search = "";
+        else if (filter != 0)
+            filter = 0;
+        else
+            return false;
 
         return true;
     }
 
     public Song[] Visible => visible;
+
     public void FocusPlaylist() => Focus = Row.Playlist;
 
+    /// <summary>Formats the primary label for the selected song or an empty result.</summary>
     public string Title(Song? song)
     {
         if (song == null)
             return catalog.Songs.Length == 0 ? "Drop your song folder here" : "No matching songs";
 
         string title = $"{song.Artist}: {song.Title}";
-        if (settings.Favorites.Contains(song.File)) title += " ★";
-        if (settings.Broken.Contains(song.File)) title += "  [Broken]";
+
+        if (settings.Favorites.Contains(song.File))
+            title += " ★";
+        if (settings.Broken.Contains(song.File))
+            title += "  [Broken]";
+
         return title;
     }
 
+    /// <summary>
+    /// Describes the focused browser row, including its current sort, filter or queue state.
+    /// </summary>
     public string Caption(Song? song, int queueCount)
     {
         return Focus switch
