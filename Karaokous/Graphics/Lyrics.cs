@@ -6,7 +6,7 @@ namespace Karaokous;
 internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : IDisposable
 {
     const double LookAheadSeconds = 4;
-    const double PauseBeforeLift = 3;
+    const double PauseBeforeLift = 1.5;
     const double FadePerSecond = .6;
 
     readonly LyricLayout layout = new(canvas.Text, parts, settings);
