@@ -12,8 +12,8 @@
 		L228.8,988.4z"/>
 	
 		<radialGradient id="rect2855_1_" cx="-5038.0273" cy="-1319.4054" r="8000" gradientTransform="matrix(7.511259e-02 -0.1464 -0.3128 -0.1605 364.0023 1381.412)" gradientUnits="userSpaceOnUse">
-		<stop  offset="0" style="stop-color:#00CBFF;stop-opacity:0"/>
-		<stop  offset="1" style="stop-color:#0000CE"/>
+		<stop  offset="0" style="stop-color:#10FF00;stop-opacity:0"/>
+		<stop  offset="1" style="stop-color:#00CE97"/>
 	</radialGradient>
 	<path id="rect2855" inkscape:connector-curvature="0" fill="url(#rect2855_1_)" d="M228.8,988.4C102.1,988.4,0,1090.4,0,1217.2
 		v566.3c0,126.8,102.1,228.8,228.8,228.8h566.3c126.8,0,228.8-102.1,228.8-228.8v-566.3c0-126.8-102.1-228.8-228.8-228.8
