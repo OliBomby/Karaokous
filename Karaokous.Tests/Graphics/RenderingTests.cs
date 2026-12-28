@@ -465,6 +465,24 @@ public sealed class RenderingTests
         Assert.True(frames.Count == 12, "fractional lyric growth produces distinct frames");
     }
 
+    [Theory]
+    [InlineData(0, false, "01:00")]
+    [InlineData(4, false, "01:00")]
+    [InlineData(5, true, "01:00   ENTER to skip instrumental break")]
+    [InlineData(double.PositiveInfinity, false, "01:00   ENTER to skip outro")]
+    [InlineData(double.PositiveInfinity, true, "01:00   ENTER to skip outro   Autoplay enabled")]
+    public void ClockShowsTheAvailableSkipAction(double wait, bool autoplay, string expected)
+    {
+        Assert.Equal(expected, StageView.ClockLabel(60, 90, wait, autoplay));
+    }
+
+    [Fact]
+    public void ClockHidesTheOutroHintInTheLastFourSeconds()
+    {
+        Assert.Equal("01:26", StageView.ClockLabel(86, 90, double.PositiveInfinity, false));
+        Assert.Equal("01:26   Autoplay enabled", StageView.ClockLabel(86, 90, double.PositiveInfinity, true));
+    }
+
     [Fact]
     public void ProgressMovesOnEveryFrame()
     {

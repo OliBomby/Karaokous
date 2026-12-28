@@ -129,7 +129,7 @@ internal sealed class StageView : IDisposable
         canvas.Background(still, crop: false);
     }
 
-    /// <summary>Draws elapsed time, the progress indicator and any cue countdown.</summary>
+    /// <summary>Draws elapsed time, the progress indicator and playback prompts.</summary>
     /// <param name="time">Elapsed song time in seconds.</param>
     /// <param name="duration">Length in seconds used to position the progress fill.</param>
     /// <param name="wait">Seconds until the next cue, or positive infinity if there are no further lyrics.</param>
@@ -146,18 +146,23 @@ internal sealed class StageView : IDisposable
         if (progress != null && fraction > 0)
             DrawProgress(progress, width, height, fraction);
 
-        int seconds = (int)Math.Max(0, time);
-        string prompt = "";
-
-        if (double.IsFinite(wait) && wait > 4)
-            prompt = "   ENTER to skip instrumental break";
-        else if (!double.IsFinite(wait) && autoplay)
-            prompt = "   Autoplay enabled";
-
-        string label = $"{seconds / 60:00}:{seconds % 60:00}{prompt}";
+        string label = ClockLabel(time, duration, wait, autoplay);
 
         canvas.Text.Label("sing-songinfo", song.Caption, 7, canvas.Height - 13.66);
         canvas.Text.Label("sing_timetxt", label, width, height / 2, 790);
+    }
+
+    internal static string ClockLabel(double time, double duration, double wait, bool autoplay)
+    {
+        int seconds = (int)Math.Max(0, time);
+        bool outro = double.IsPositiveInfinity(wait);
+        string prompt = "";
+
+        if ((outro ? duration - time : wait) > 4)
+            prompt = outro ? "   ENTER to skip outro" : "   ENTER to skip instrumental break";
+
+        string status = outro && autoplay ? "   Autoplay enabled" : "";
+        return $"{seconds / 60:00}:{seconds % 60:00}{prompt}{status}";
     }
 
     /// <summary>Slides the fill across the track at subpixel precision.</summary>
