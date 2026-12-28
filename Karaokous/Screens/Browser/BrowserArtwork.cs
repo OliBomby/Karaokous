@@ -25,14 +25,20 @@ internal static class BrowserArtwork
         return brush;
     }
 
-    /// <summary>Chooses an icon for the number of vocal parts in the selected song.</summary>
-    public static CroppedBitmap? VocalIcon(MenuTheme theme, Song? song)
+    /// <summary>Draws one overlapping singer per vocal part, from right to left.</summary>
+    public static DrawingImage? VocalIcon(MenuTheme theme, Song? song)
     {
-        // The first of the eight instrument sprites is the vocalist.
-        if (song?.Voices > 0 && theme.Picture("instruments.svg") is { } strip)
-            return new CroppedBitmap(strip, new PixelRect(0, 0, strip.PixelSize.Width / 8, strip.PixelSize.Height));
+        if (song is not { Voices: > 0 } || theme.Picture("instruments.svg") is not { } strip)
+            return null;
 
-        return null;
+        // The first of the eight instrument sprites is the vocalist.
+        var singer = new CroppedBitmap(strip, new PixelRect(0, 0, strip.PixelSize.Width / 8, strip.PixelSize.Height));
+        var row = new DrawingGroup();
+
+        for (int i = song.Voices - 1; i >= 0; i--)
+            row.Children.Add(new ImageDrawing { ImageSource = singer, Rect = new Rect(i * 37, 0, 123, 123) });
+
+        return new DrawingImage(row);
     }
 
     /// <summary>Builds the visible covers and binds them to the corresponding library positions.</summary>

@@ -46,8 +46,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
     public Bitmap? Ground { get; private set => SetProperty(ref field, value); }
     public Bitmap? Mask { get; private set => SetProperty(ref field, value); }
-    public CroppedBitmap? Icon { get; private set => SetProperty(ref field, value); }
-    public bool Multiple { get; private set => SetProperty(ref field, value); }
+    public DrawingImage? Icon { get; private set => SetProperty(ref field, value); }
     public string Title { get; private set => SetProperty(ref field, value); } = "";
     public string Caption { get; private set => SetProperty(ref field, value); } = "";
     public Cover[] Songs { get; private set => SetProperty(ref field, value); } = [];
@@ -71,7 +70,6 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         Caption = browser.Caption(song, queue.Count);
 
         Icon = BrowserArtwork.VocalIcon(theme, song);
-        Multiple = song?.Voices > 1;
 
         var playlist = actions.Run(OpenPlaylist);
         CaptionCommand = browser.Focus == SongBrowser.Row.Playlist ? playlist : actions.Run(AdvanceCaption);

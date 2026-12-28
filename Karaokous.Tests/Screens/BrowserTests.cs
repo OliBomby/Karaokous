@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using SkiaSharp;
@@ -10,6 +11,24 @@ namespace Karaokous.Tests;
 /// <summary>Checks browser behavior that a first-frame menu capture cannot show.</summary>
 public sealed class BrowserTests
 {
+    [AvaloniaFact]
+    public void VocalIconShowsOneSingerPerPart()
+    {
+        using var theme = new MenuTheme("default");
+        Assert.Null(BrowserArtwork.VocalIcon(theme, null));
+        Assert.Null(BrowserArtwork.VocalIcon(theme, new Song("", "", "", "")));
+
+        foreach (int voices in new[] { 1, 2, 8, 32 })
+        {
+            var song = new Song("", "", "", "") { Voices = voices };
+            var icon = BrowserArtwork.VocalIcon(theme, song);
+            var row = Assert.IsType<DrawingGroup>(icon?.Drawing);
+            var positions = row.Children.OfType<ImageDrawing>().Select(image => image.Rect.X);
+
+            Assert.Equal(voices, positions.Distinct().Count());
+        }
+    }
+
     [AvaloniaFact]
     public async Task CoverOnlyArtworkStaysSquareAndPansLeftInSubpixelSteps()
     {
