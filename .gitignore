@@ -4,4 +4,3 @@ obj/
 .vs/
 .idea/
 /artifacts
-/worker/target/

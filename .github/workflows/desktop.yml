@@ -44,6 +44,3 @@ jobs:
           name: Karaokous-${{ matrix.rid }}
           path: artifacts/Karaokous-${{ matrix.rid }}.*
           compression-level: 0
-
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --release --locked --manifest-path worker/Cargo.toml

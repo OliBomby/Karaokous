@@ -29,8 +29,6 @@
     <MediaTool Update="@(MediaTool)" Asset="%(Identity)-$(ToolRid)$(ToolExtension)" File="%(Identity)$(ToolExtension)" />
     <Content Include="@(MediaTool->'$(MediaDir)/%(File)')"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../worker/prebuilt/$(ToolRid)/karaokous-separate$(ToolExtension)"
-             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="PrepareMediaTools" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">

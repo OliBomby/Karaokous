@@ -14,7 +14,7 @@ dotnet run --project Karaokous
 
 Use `dotnet build` to compile the solution or `dotnet test` to build and run the tests. To open a song folder directly, run `dotnet run --project Karaokous -- --browser "/path/to/songs"`.
 
-The first build needs internet access for NuGet and the pinned FFmpeg and ffprobe binaries. [NativeTools.targets](Karaokous/NativeTools.targets) checks their SHA-256 hashes and caches them under `Karaokous/obj/media`. It copies both tools and the [prebuilt vocal separator](worker/prebuilt) beside the player. The same setup works for Windows x64, Linux x64 and both Intel and Apple silicon Macs.
+The first build needs internet access for NuGet and the pinned FFmpeg and ffprobe binaries. [NativeTools.targets](Karaokous/NativeTools.targets) checks their SHA-256 hashes and caches them under `Karaokous/obj/media`. It copies both tools beside the player. The [vocal separator](Karaokous/Separation) builds as part of the player. The same setup works for Windows x64, Linux x64 and both Intel and Apple silicon Macs.
 
 For offline builds, restore NuGet packages in advance and keep the media cache. You can also set `KARAOKOUS_TOOL_CACHE` to a directory with the original release files for your platform, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`.
 
@@ -52,6 +52,7 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Part selection and group layout | [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) and [VoiceGrid](Karaokous/Graphics/VoiceGrid.cs) | `NavigationTests` and the menu screenshots |
 | Popup spacing and cover perspective | [PopupViewModel](Karaokous/Controls/PopupViewModel.cs) and [Cover](Karaokous/Controls/Cover.cs) | Menu screenshots |
 | Start, restart or finish a guest turn | [PlaybackSession](Karaokous/Screens/Performance/PlaybackSession.cs) | Restart a guest song and verify it counts as one play |
+| Off-vocal models or GPU selection | [Separation](Karaokous/Separation) | [Inference checks](#inference-checks) |
 | Effects, vocals or guide tone | [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) | `AudioTests` |
 | A playback shortcut | [PerformanceViewModel](Karaokous/Screens/Performance/PerformanceViewModel.cs) | Try the shortcut during playback and while paused |
 | Guest priority and the confirmation window | [GuestScheduler](Karaokous/Library/GuestScheduler.cs) | `PlaylistTests` |
@@ -96,7 +97,15 @@ The data templates in [MainWindow.axaml](Karaokous/Desktop/MainWindow.axaml) map
 
 [VideoPlayer](Karaokous/Playback/Video/VideoPlayer.cs) chooses the frame for that clock. [VideoDecoder](Karaokous/Playback/Video/VideoDecoder.cs) reads FFmpeg output into three reusable buffers. The [media helpers](Karaokous/Playback/Media) handle process startup and metadata.
 
-Only two methods need pointers. SDL copies samples during `AudioDevice.Queue`. Skia can hold a video frame after the draw returns, so [VideoFrame.BorrowImage](Karaokous/Playback/Video/VideoFrame.cs) keeps that buffer pinned until Skia releases the image.
+SDL copies samples during `AudioDevice.Queue`. Skia can hold a video frame after the draw returns, so [VideoFrame.BorrowImage](Karaokous/Playback/Video/VideoFrame.cs) keeps that buffer pinned until Skia releases the image.
+
+### Vocal separation
+
+[Separator](Karaokous/Separation/Separator.cs) prepares the audio, starts another copy of Karaokous and writes the finished Ogg and chart. The [worker](Karaokous/Separation/SeparationWorker.cs) runs before desktop startup. Closing the parent pipe stops it even if a driver is busy. Native inference libraries and device memory belong to that process alone.
+
+- [Audio](Karaokous/Separation/Audio) converts stereo samples to spectra and blends overlapping predictions. MDX predicts the backing track directly. BS-RoFormer predicts a vocal mask.
+- [Inference](Karaokous/Separation/Inference) loads the verified runtime, selects a provider and retries a failed window. The original spectrum stays intact until a prediction passes validation.
+- [RoFormer](Karaokous/Separation/RoFormer) splits the pinned EP317 export into four reusable graphs. Its `BindParameter` method pins the model’s weight bytes until ONNX Runtime releases the tensor. This avoids a second copy of every transformer layer. On large DirectML adapters, [TileGrid](Karaokous/Separation/RoFormer/TileGrid.cs) keeps intermediate results on the device.
 
 ### Playback rendering
 
@@ -145,24 +154,15 @@ KARAOKOUS_CAPTURES="$PWD/artifacts/after" KARAOKOUS_REFERENCE="$PWD/artifacts/be
 
 Changed pixels appear in magenta in the corresponding `differences/` folder. For an intentional visual change, review the PNGs before copying the generated `frames.json` or `menus.json` over the matching Linux x64 manifest.
 
-### Updating the vocal separator
-
-Only changes to the [worker](worker/src) require [Rust](https://rustup.rs/) and a native linker. Build and test on each target platform. Replace the corresponding executable in [worker/prebuilt](worker/prebuilt) with the one from `worker/target/release` and commit the binaries with the source change. Keep the executable bit on Unix.
-
-```sh
-cargo test --release --locked --manifest-path worker/Cargo.toml
-cargo build --release --locked --manifest-path worker/Cargo.toml
-```
-
-The desktop uses `karaokous-separate.exe` on Windows and `karaokous-separate` elsewhere. Run `dotnet test` after replacing the executable to check that the player can launch it.
-
 ### Inference checks
 
-For the lower-level tensor checks, set `KARAOKOUS_TEST_MODELS` to the profile's `models` directory. For CUDA set `ORT_DYLIB_PATH` to its `cuda/libonnxruntime.so`. Use the following from the source root. The second command needs accelerator hardware and runs the provider directly.
+The offline [separation tests](Karaokous.Tests/Separation/SeparationTests.cs) cover timing, stereo channels, overlaps, partial batches and fallback rules. To exercise the real models, export a mix with each model first. Set `KARAOKOUS_TEST_MODELS` to the profile’s `models` directory. For CUDA, set `ORT_DYLIB_PATH` to the full path of its `cuda/libonnxruntime.so`.
+
+The first command compares the parallel CPU paths with the reference models and runs the tiled and wide graphs on CPU. The second requires an accelerator. Both open the selected backend directly so a fallback cannot hide an error.
 
 ```sh
-cargo test --manifest-path worker/Cargo.toml --release --locked -- --include-ignored --skip gpu_ --skip fused_directml --test-threads=1
-cargo test --manifest-path worker/Cargo.toml --release --locked gpu_ -- --ignored --nocapture --test-threads=1
+dotnet test -c Release -- --explicit only --filter-trait Provider=CPU
+dotnet test -c Release -- --explicit only --filter-trait Provider=GPU
 ```
 
 ## Advanced launch options

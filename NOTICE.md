@@ -61,9 +61,8 @@ Windows. The menu view models use CommunityToolkit.Mvvm. See the licenses for
 including the [toolkit’s third-party notices](#community-toolkit-third-party-notices).
 
 Graphics use SkiaSharp, HarfBuzzSharp, RichTextKit and Svg.Skia. Other
-dependencies include SDL2, ppy.SDL2-CS, DryWetMIDI, TagLibSharp, QRCoder,
-ort, prost, rustfft and the Windows bindings. Package versions are recorded
-in `Karaokous/packages.lock.json` and `worker/Cargo.lock`.
+dependencies include SDL2, ppy.SDL2-CS, DryWetMIDI, TagLibSharp and QRCoder.
+Package versions are recorded in `Karaokous/packages.lock.json`.
 
 ### Media tools
 
@@ -76,7 +75,7 @@ and [build scripts and dependency sources](https://github.com/shaka-project/stat
 
 ### Vocal separation
 
-The Rust worker adapts the Performous (Rust Edition) playback and separation
+The C# worker adapts the Performous (Rust Edition) playback and separation
 code, including the MDX and BS-RoFormer transforms, graph rewrites, adapter
 selection and reference tests.
 
@@ -85,6 +84,95 @@ The optional local separation feature downloads [ONNX Runtime](https://onnxrunti
 and [UVR MDX-Net Inst HQ 3 by Anjok07 and aufr33](https://github.com/Anjok07/ultimatevocalremovergui)
 or [ViperX BS-RoFormer EP317, exported by xycld and packaged by clementoeee](https://huggingface.co/clementoeee/bs-roformer-ep317-onnx).
 The model files are separate downloads. Consult their respective terms.
+
+The worker uses the following MIT-licensed libraries.
+
+```text
+ONNX Runtime .NET bindings and System.Numerics.Tensors
+Copyright (c) Microsoft Corporation
+
+OnnxSharp
+Copyright (c) 2021 nietras
+Copyright © nietras 2025
+
+FftFlat
+Copyright (C) 2023 Nobuaki Tanaka
+
+Vortice.DXGI, Vortice.DirectX and Vortice.Mathematics
+Copyright (c) Amer Koleci and Contributors
+
+SharpGen.Runtime and SharpGen.Runtime.COM
+(c) 2010-2017 Alexandre Mutel, 2017-2023 Jeremy Koritzinsky, 2023-2024 Amer Koleci
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+# General Purpose FFT (Fast Fourier/Cosine/Sine Transform) Package
+
+Copyright(C) 1996-2001 Takuya OOURA
+
+You may use, copy, modify and distribute this code for any purpose
+(include commercial use) and without fee.
+Please refer to this package when you modify this code.
+
+The original code is available here:
+https://www.kurims.kyoto-u.ac.jp/~ooura/fft.html
+
+FftFlat modifies and utilizes fftsg.c from Ooura's FFT package.
+```
+
+Google.Protobuf
+
+```text
+Copyright 2015, Google Inc.
+Copyright 2008 Google Inc.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+    * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Code generated by the Protocol Buffer compiler is owned by the owner
+of the input file used when generating it.  This code is not
+standalone and requires a support library to be linked with it.  This
+support library is itself covered by the above license.
+```
 
 ## Performous credits
 
