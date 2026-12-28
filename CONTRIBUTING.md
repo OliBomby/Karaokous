@@ -235,10 +235,16 @@ To target another platform, choose `win-x64`, `linux-x64`, `osx-arm64` or `osx-x
 dotnet publish Karaokous -r win-x64 -o artifacts/win-x64/Karaokous
 ```
 
-Run the [Desktop workflow](.github/workflows/desktop.yml) manually with **tag** empty to test all four packages without creating a release. These test archives omit the version from their filenames. Verify playback before release. Windows and macOS packages are unsigned and the Mac packages are not notarized.
+Run the [Desktop workflow](.github/workflows/desktop.yml) manually with **tag** empty to build all installers and portable archives without creating a release. These test downloads omit the version from their filenames. Verify playback before release. Windows and macOS packages are unsigned and the Mac packages are not notarized.
+
+The [packaging scripts](packaging) use the self-contained output in `artifacts/Karaokous`. The workflow supplies `APP_VERSION` and the output filename stem in `PACKAGE`. Each platform tests the result before uploading it.
+
+- Windows runs Inno Setup 6, installs the player in a temporary directory, launches it with `--help` and uninstalls it.
+- macOS uses Swift and the system icon and disk image tools, mounts the DMG and launches a copy of the app.
+- Linux extracts the DEB and RPM, runs their launchers and tests the AppImage without FUSE. One DEB serves both Ubuntu 24.04 and Debian 13. The AppImage runtime download is pinned by version and SHA-256.
 
 1. Update `VersionPrefix` in [Karaokous.csproj](Karaokous/Karaokous.csproj) and the [download table](README.md#start-singing). Write the GitHub release body in `.github/releases/<tag>.md` using [1.0.0](.github/releases/1.0.0.md) as an example.
 2. Commit and push the changes to `main`. Tag that commit with the version number, such as `1.0.0` or `1.0.0-rc1`, and push the tag. A tag push publishes automatically. Release candidates are marked as prereleases.
-3. Check the [workflow run](https://github.com/OliBomby/Karaokous/actions/workflows/desktop.yml). Each platform builds, tests and launches the player with `--help`. The publisher checks the archives, uploads them and `SHA256SUMS` to a draft, then verifies GitHub’s file hashes and the tag before publishing.
+3. Check the [workflow run](https://github.com/OliBomby/Karaokous/actions/workflows/desktop.yml). Each platform builds, tests and launches the player with `--help`. The publisher checks all ten packages, uploads them and `SHA256SUMS` to a draft, then verifies GitHub’s file hashes and the tag before publishing.
 
 To retry an existing tag, run Desktop manually with **tag** set. Manual runs leave the release as a draft by default. The publisher stops if a release or draft already exists. If an upload failed, inspect the draft and remove it only if incomplete before retrying.

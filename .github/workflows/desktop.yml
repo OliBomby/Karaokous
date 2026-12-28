@@ -107,9 +107,27 @@ jobs:
           else
             "./Karaokous$ext" --help
           fi
-      - if: (github.event_name == 'workflow_dispatch' || env.Version != '') && runner.os == 'Windows'
-        run: Compress-Archive artifacts/Karaokous "artifacts/$env:PACKAGE.zip"
-      - if: (github.event_name == 'workflow_dispatch' || env.Version != '') && runner.os != 'Windows'
+      - name: Read the installer version from the build
+        if: github.event_name == 'workflow_dispatch' || env.Version != ''
+        shell: bash
+        run: |
+          version=$(dotnet msbuild Karaokous -getProperty:Version)
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build and test Windows setup and package the portable player
+        if: env.APP_VERSION != '' && runner.os == 'Windows'
+        run: |
+          ./packaging/windows.ps1
+          Compress-Archive artifacts/Karaokous "artifacts/$env:PACKAGE.zip"
+      - name: Build, mount and test the Mac disk image
+        if: env.APP_VERSION != '' && runner.os == 'macOS'
+        run: bash packaging/macos.sh
+      - name: Build and test DEB, RPM and AppImage packages
+        if: env.APP_VERSION != '' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm rpm2cpio cpio squashfs-tools desktop-file-utils
+          bash packaging/linux.sh
+      - if: env.APP_VERSION != '' && runner.os != 'Windows'
         run: tar -czf "artifacts/$PACKAGE.tar.gz" -C artifacts Karaokous
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch' || env.Version != ''
@@ -135,7 +153,7 @@ jobs:
           pattern: Karaokous-${{ needs.source.outputs.tag }}-*
           path: release
           merge-multiple: true
-      - name: Verify and release the four desktop archives
+      - name: Verify and release the installers and portable archives
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

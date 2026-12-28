@@ -10,7 +10,7 @@ and instrumental tracks. Guests can browse your songs and queue requests from
 their phones. There’s no scoring, and you don’t need a microphone.
 
 [Download Karaokous](https://github.com/OliBomby/Karaokous/releases/latest) ·
-[Changelog](https://github.com/OliBomby/Karaokous/blob/main/.github/releases/1.0.0.md) ·
+[Changelog](https://github.com/OliBomby/Karaokous/releases) ·
 [Start singing](#start-singing) ·
 [Guest requests](#let-guests-request-songs) ·
 [Keyboard shortcuts](#keyboard-shortcuts) ·
@@ -19,16 +19,19 @@ their phones. There’s no scoring, and you don’t need a microphone.
 
 ## Start singing
 
-Download the archive for your computer from [Releases](https://github.com/OliBomby/Karaokous/releases/latest). Extract the entire archive, then open the player inside the **Karaokous** folder. Everything you need for normal playback is included. Keep Karaokous and Performous in separate folders.
+Choose a download for your computer on the [Releases page](https://github.com/OliBomby/Karaokous/releases/latest). The installers and portable builds use the same Karaokous settings and song folders.
 
-| Computer | Archive | Open or run |
+| Computer | Installer | How to install |
 | --- | --- | --- |
-| Windows x64 | `Karaokous-1.0.0-win-x64.zip` | `Karaokous.exe` |
-| Mac with Apple silicon | `Karaokous-1.0.0-osx-arm64.tar.gz` | `Karaokous.command` |
-| Intel Mac | `Karaokous-1.0.0-osx-x64.tar.gz` | `Karaokous.command` |
-| Linux x64 | `Karaokous-1.0.0-linux-x64.tar.gz` | `./Karaokous` |
+| Windows x64 | `Karaokous-1.0.1-win-x64.exe` | Run Setup, then open Karaokous from the Start menu. |
+| Mac with Apple silicon | `Karaokous-1.0.1-osx-arm64.dmg` | Drag Karaokous to Applications and eject the disk image. |
+| Intel Mac | `Karaokous-1.0.1-osx-x64.dmg` | Drag Karaokous to Applications and eject the disk image. |
+| Ubuntu 24.04 or Debian 13, x64 | `Karaokous-1.0.1-linux-x64.deb` | Open with your package manager or run `sudo apt install ./Karaokous-1.0.1-linux-x64.deb`. |
+| Fedora x64 | `Karaokous-1.0.1-linux-x64.rpm` | Open with your package manager or run `sudo dnf install ./Karaokous-1.0.1-linux-x64.rpm`. |
 
-The Windows and macOS builds are unsigned, so you may see a warning when opening the app.
+Windows and Mac builds are unsigned, so you may see a warning when opening the installer or app. On Linux, launch the installed player from your applications menu or run `karaokous`.
+
+**Prefer a portable copy?** On Linux x64, make `Karaokous-1.0.1-linux-x64.AppImage` executable and run it. You can also extract the entire Windows `.zip` or Mac or Linux `.tar.gz` for your architecture. Open `Karaokous.exe` on Windows, `Karaokous.command` on Mac or `./Karaokous` on Linux inside the extracted folder. Keep Karaokous and Performous in separate folders.
 
 1. **Add songs.** Drag a song folder onto the window. Or open **Configure → Paths**, navigate into the folder, choose **Add this folder**, and press **Esc** to save and scan.
 2. **Find a song.** Choose **Perform**. Type to search, then use **← / →** to select a song.

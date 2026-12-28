@@ -1,26 +1,32 @@
 #!/usr/bin/env bash
-# Run in the publisher after downloading the four archives from this workflow.
+# Run in the publisher after downloading the desktop packages from this workflow.
 set -euo pipefail
 
 cd release
 base="Karaokous-$TAG"
-archives=(
+packages=(
+  "$base-linux-x64.AppImage"
+  "$base-linux-x64.deb"
+  "$base-linux-x64.rpm"
   "$base-linux-x64.tar.gz"
+  "$base-osx-arm64.dmg"
+  "$base-osx-x64.dmg"
+  "$base-win-x64.exe"
   "$base-osx-arm64.tar.gz"
   "$base-osx-x64.tar.gz"
   "$base-win-x64.zip"
 )
-for archive in "${archives[@]}"; do
-  if [[ ! -f "$archive" || ! -s "$archive" || -L "$archive" ]]; then
-    echo "Missing or invalid archive: $archive" >&2
+for package in "${packages[@]}"; do
+  if [[ ! -f "$package" || ! -s "$package" || -L "$package" ]]; then
+    echo "Missing or invalid package: $package" >&2
     exit 1
   fi
-  case "$archive" in
-    *.zip) unzip -tq "$archive" ;;
-    *.tar.gz) tar -tzf "$archive" > /dev/null ;;
+  case "$package" in
+    *.zip) unzip -tq "$package" ;;
+    *.tar.gz) tar -tzf "$package" > /dev/null ;;
   esac
 done
-sha256sum "${archives[@]}" > SHA256SUMS
+sha256sum "${packages[@]}" > SHA256SUMS
 
 repo="repos/$GH_REPO"
 verify_tag() {
@@ -46,7 +52,7 @@ fi
 notes=$(cat "../.github/releases/$TAG.md")
 id=$(gh api "$repo/releases" -f tag_name="$TAG" -f target_commitish="$REVISION" \
   -f name="Karaokous $TAG" -f body="$notes" -F draft=true -F prerelease="$prerelease" --jq .id)
-gh release upload "$TAG" "${archives[@]}" SHA256SUMS
+gh release upload "$TAG" "${packages[@]}" SHA256SUMS
 
 uploaded=$(gh api "$repo/releases/$id/assets" --jq '.[] | "\(.digest)  \(.name)"')
 expected=$({ cat SHA256SUMS; sha256sum SHA256SUMS; } | sed 's/^/sha256:/')

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Karaokous
+Comment=Sing along with timed lyrics and take requests from phones
+Exec=karaokous
+Icon=karaokous
+Terminal=false
+Categories=AudioVideo;Player;
+Keywords=karaoke;singing;lyrics;
