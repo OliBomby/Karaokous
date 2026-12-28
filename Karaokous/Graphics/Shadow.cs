@@ -36,7 +36,7 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
         double left = x - halfWidth * scale;
         double top = y - TopInset * Canvas.Width * scale;
 
-        canvas.Draw(texture, left, top, 2 * halfWidth * scale, Span * Canvas.Width * scale, alpha);
+        canvas.DrawShadow(texture, left, top, 2 * halfWidth * scale, Span * Canvas.Width * scale, alpha);
     }
 
     /// <summary>Rebuilds the mask for the current text widths and transition between rows.</summary>

@@ -280,6 +280,59 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void SlideUsesPreparedRowsAndMatchesSeekingStraightToTheTransition()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = true };
+        Syllable[] next = [new(2, 2.5, "Next"), new(2.5, 3, " line", Freestyle: true)];
+        Syllable[] following = [new(3, 4, "Preview")];
+        var part = new Part("Voice", [new Phrase([new(1, 2, "First")]), new Phrase(next), new Phrase(following)]);
+
+        byte[] Render(bool play)
+        {
+            using var canvas = new Canvas(settings);
+            using var surface = new TestSurface(canvas);
+            using var lyrics = new Lyrics(canvas, [part], settings);
+            surface.Resize(688, 288);
+
+            void Draw(double time)
+            {
+                surface.Begin();
+                lyrics.Draw(time);
+                canvas.End();
+            }
+
+            if (play)
+            {
+                for (int i = 0; i < 4; i++)
+                    Draw(1.9 + i / 60d);
+
+                // Both styles must be ready before the first frame of the slide.
+                Assert.False(canvas.Text.PrepareLyric(next, canvas.Text.StyleFor("sing_lyricscurrent")));
+                Assert.False(canvas.Text.PrepareLyric(following, canvas.Text.StyleFor("sing_lyricsnext")));
+            }
+
+            Draw(2.125);
+            return surface.Bitmap.GetPixelSpan().ToArray();
+        }
+
+        Assert.True(Render(true).SequenceEqual(Render(false)));
+    }
+
+    [Fact]
+    public void PreparingLyricsRasterizesOnlyOneMissingSyllablePerFrame()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new());
+        var style = canvas.Text.StyleFor("sing_lyricscurrent");
+        Syllable[] notes = [new(1, 2, "One"), new(2, 3, "One"), new(3, 4, "Two")];
+
+        Assert.True(canvas.Text.PrepareLyric(notes, style));
+        Assert.True(canvas.Text.PrepareLyric(notes, style));
+        Assert.False(canvas.Text.PrepareLyric(notes, style));
+    }
+
+    [Fact]
     public void ShortSyllablesGrowAtSubpixelPrecision()
     {
         using var profile = new TestProfile();

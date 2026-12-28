@@ -57,6 +57,9 @@ internal sealed class Canvas : IDisposable
     /// </summary>
     public void RequestAnimationFrame() => NeedsAnotherFrame = true;
 
+    /// <summary>Borrowed GPU context for this paint, or null on a software canvas.</summary>
+    public GRContext? Context { get; private set; }
+
     /// <summary>
     /// Borrows the target for a single frame and derives the logical height from the viewport
     /// aspect.
@@ -67,6 +70,7 @@ internal sealed class Canvas : IDisposable
     public void Begin(SKCanvas surface, int width, int height)
     {
         target = surface;
+        Context = surface.Context as GRContext;
         PixelWidth = width;
         PixelHeight = height;
         Scale = width / (double)Width;
@@ -83,6 +87,7 @@ internal sealed class Canvas : IDisposable
     public void End()
     {
         target = null!;
+        Context = null;
 
         // Never retire a texture until every draw in this frame has finished.
         while (imageOrder.Count > 24)
@@ -110,6 +115,22 @@ internal sealed class Canvas : IDisposable
     public void Dim(byte alpha)
     {
         target.DrawColor(SKColors.Black.WithAlpha(alpha), SKBlendMode.SrcOver);
+    }
+
+    /// <summary>Moves the lyric shadow with its row and fades it at draw time on the GPU.</summary>
+    public void DrawShadow(StageImage mask, double x, double y, double w, double h, double opacity)
+    {
+        // Software canvases can reuse a pre-scaled sprite. On the GPU, keep
+        // the small mask at its native size even while the preview fades.
+        if (Context == null)
+        {
+            Draw(mask, x, y, w, h, opacity);
+            return;
+        }
+
+        var image = mask.AtSize(mask.Width, mask.Height, 255);
+        var bounds = SKRect.Create((float)(x * Scale), (float)(y * Scale), (float)(w * Scale), (float)(h * Scale));
+        Draw(image, bounds, opacity);
     }
 
     /// <summary>

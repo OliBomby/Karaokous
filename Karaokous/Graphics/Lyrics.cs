@@ -6,13 +6,15 @@ namespace Karaokous;
 internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : IDisposable
 {
     const double LookAheadSeconds = 4;
+    const double SlideSeconds = .5;
     const double PauseBeforeLift = 1.5;
     const double FadePerSecond = .6;
 
     readonly LyricLayout layout = new(canvas.Text, parts, settings);
     readonly Style highlight = canvas.Text.StyleFor("sing_lyricshighlight");
-    // Keep each singer's scaled mask between frames, even in a duet.
+    // Keep each singer's mask between frames, even in a duet.
     readonly Shadow[] shadows = parts.Select(_ => new Shadow(canvas)).ToArray();
+    readonly Row?[] prepared = new Row?[parts.Length];
     Style? active;
 
     /// <summary>Paints all panels at the supplied lyric time in seconds.</summary>
@@ -20,27 +22,62 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     public void Draw(double time)
     {
         var panels = layout.Panels(canvas.Height);
+        bool canPrepare = true;
 
         for (int i = 0; i < panels.Length; i++)
-            DrawPair(panels[i], shadows[i], time);
+        {
+            var panel = panels[i];
+            int index = 0;
+
+            while (index < panel.Rows.Length && time > panel.Rows[index].End)
+                index++;
+
+            if (index == panel.Rows.Length)
+                continue;
+
+            var row = panel.Rows[index];
+            if (row.Start < time + LookAheadSeconds)
+                DrawPair(panel, index, shadows[i], time);
+
+            // Share one extra rasterization per frame across all singers.
+            // Keep the slide itself free of work for future rows.
+            if (!canPrepare || prepared[i] == row || (index > 0 && time < row.PreviousEnd + SlideSeconds))
+                continue;
+
+            if (PrepareTransition(panel.Rows, index))
+                canPrepare = false;
+            else
+                prepared[i] = row;
+        }
+    }
+
+    /// <summary>Spreads rasterization across the frames leading up to a line change.</summary>
+    bool PrepareTransition(Row[] rows, int index)
+    {
+        // The preview changes style as it slides up, and the following
+        // row may become visible on that same frame.
+        var text = canvas.Text;
+        if (text.PrepareLyric(rows[index].Notes, layout.Current))
+            return true;
+
+        if (index + 1 < rows.Length)
+        {
+            var next = rows[index + 1].Notes;
+            if (text.PrepareLyric(next, layout.Preview) || text.PrepareLyric(next, layout.Current))
+                return true;
+        }
+
+        return index + 2 < rows.Length && text.PrepareLyric(rows[index + 2].Notes, layout.Preview);
     }
 
     /// <summary>Chooses the visible rows for one singer and fades their shared shadow.</summary>
     /// <param name="panel">Layout and timed rows belonging to one singer.</param>
+    /// <param name="index">Index of the current row in the panel.</param>
     /// <param name="shadow">Reusable mask owned by that singer's panel.</param>
     /// <param name="time">Current lyric time in seconds.</param>
-    void DrawPair(Panel panel, Shadow shadow, double time)
+    void DrawPair(Panel panel, int index, Shadow shadow, double time)
     {
         var (lines, x, y, scale) = panel;
-
-        int index = 0;
-
-        while (index < lines.Length && time > lines[index].End)
-            index++;
-
-        if (index == lines.Length || lines[index].Start >= time + LookAheadSeconds)
-            return;
-
         var row = lines[index];
         Row? next = null;
 
@@ -53,7 +90,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         if (index > 0 && gap < LookAheadSeconds)
         {
             // The former preview slides up, finishing before this row ends.
-            double duration = Math.Clamp(row.End - row.PreviousEnd, .001, .5);
+            double duration = Math.Clamp(row.End - row.PreviousEnd, .001, SlideSeconds);
             double remaining = Math.Clamp(1 - (time - row.PreviousEnd) / duration, 0, 1);
             y += spacing * remaining;
         }

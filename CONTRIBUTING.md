@@ -113,6 +113,8 @@ SDL copies samples during `AudioDevice.Queue`. Skia can hold a video frame after
 
 [Canvas](Karaokous/Graphics/Canvas.cs) maps theme coordinates to physical pixels. [StageImage](Karaokous/Graphics/StageImage.cs) uses SDL’s fixed-point image filter for scaled theme artwork. For live video, Skia scales the decoded frame and the 32 × 18 blurred backdrop directly as it draws. This keeps the cached images at their original sizes and avoids allocating window-sized bitmaps on the render thread. The compositor reuses those images between video frames while drawing lyrics and progress at fractional positions.
 
+Between slides, [Lyrics](Karaokous/Graphics/Lyrics.cs) prepares up to one missing syllable per frame for the next line change. [TextPainter](Karaokous/Graphics/TextPainter.cs) keeps the raster for screenshots and only uses a prepared texture on the GPU context that created it. The GPU also scales and fades the 400 × 68 lyric shadow as the rows move.
+
 A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The renderer asks Avalonia for another frame only if a layer requested one. A paused song stops scheduling updates. A resize, a seek or the arrival of the first decoded video frame can still change its picture.
 
 ## Follow one guest request

@@ -10,8 +10,27 @@ internal sealed record Glyph(GlyphImage Image, double Advance, double Height, do
 {
     public double Width => Advance + 2 * Padding;
 
+    GRContext? owner;
+    SKImage? texture;
+
+    /// <summary>Uploads the syllable ahead of its first draw, retaining the raster for screenshots.</summary>
+    public void Prepare(GRContext context)
+    {
+        if (owner != context && Image is SKImage image)
+        {
+            texture?.Dispose();
+            texture = image.ToTextureImage(context, mipmapped: true, budgeted: true);
+            owner = context;
+        }
+    }
+
+    /// <summary>Only the context that uploaded a texture can draw it.</summary>
+    public SKImage? Texture(GRContext? context) => context == owner ? texture : null;
+
     public void Dispose()
     {
+        texture?.Dispose();
+
         if (Image is SKImage lyric)
             lyric.Dispose();
         if (Image is StageImage label)
@@ -32,6 +51,24 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
 
     public Style StyleFor(string name) => type.StyleFor(name);
     public (double X, double Width)[] Measure(Syllable[] notes, Style style) => type.Measure(notes, style);
+
+    /// <summary>Prepares at most one missing syllable. Returns true if it used this frame's budget.</summary>
+    public bool PrepareLyric(Syllable[] notes, Style style)
+    {
+        foreach (var note in notes)
+        {
+            if (string.IsNullOrWhiteSpace(note.Text) || cache.ContainsKey((note.Text, style, true, note.Freestyle)))
+                continue;
+
+            var glyph = Raster(note.Text, style, lyric: true, italic: note.Freestyle);
+            if (canvas.Context is { } context)
+                glyph.Prepare(context);
+
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Returns the cached rendering for this text, style and lyric mode or draws it on first use.
@@ -107,7 +144,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
             double ratio = canvas.Scale;
             var bounds = SKRect.Create((float)((x - w / 2) * ratio), (float)((y - h / 2) * ratio),
                 (float)(w * ratio), (float)(h * ratio));
-            canvas.Draw(lyric, bounds, alpha);
+            canvas.Draw(glyph.Texture(canvas.Context) ?? lyric, bounds, alpha);
         }
     }
 
