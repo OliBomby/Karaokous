@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Input;
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using SkiaSharp;
@@ -54,6 +55,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public DrawingImage? Icon { get; private set => SetProperty(ref field, value); }
     public string Title { get; private set => SetProperty(ref field, value); } = "";
     public string Caption { get; private set => SetProperty(ref field, value); } = "";
+    public Size CarouselSize { get; private set => SetProperty(ref field, value); }
     public Cover[] Songs { get; private set => SetProperty(ref field, value); } = [];
     public Cover[] Requests { get; private set => SetProperty(ref field, value); } = [];
     public ICommand? CaptionCommand { get; private set => SetProperty(ref field, value); }
@@ -79,10 +81,11 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         var playlist = actions.Run(OpenPlaylist);
         CaptionCommand = browser.Focus == SongBrowser.Row.Playlist ? playlist : actions.Run(AdvanceCaption);
 
-        Songs = BrowserArtwork.Carousel(theme, height, browser, i => i == browser.Index
+        CarouselSize = BrowserArtwork.CarouselSize(height);
+        Songs = BrowserArtwork.Carousel(theme, CarouselSize, browser, i => i == browser.Index
             ? actions.Run(chooseSong)
             : actions.Run(() => Select(i)));
-        Requests = Cover.Requests(theme, height, queue.Snapshot(9), stacked: true, _ => playlist);
+        Requests = Cover.Requests(theme, CarouselSize.Height, queue.Snapshot(9), stacked: true, _ => playlist);
 
         return this;
     }

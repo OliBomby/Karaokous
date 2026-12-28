@@ -3,6 +3,8 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Microsoft.Extensions.DependencyInjection;
 using SkiaSharp;
 using static SDL2.SDL;
 
@@ -11,6 +13,97 @@ namespace Karaokous.Tests;
 /// <summary>Checks browser behavior that a first-frame menu capture cannot show.</summary>
 public sealed class BrowserTests
 {
+    [AvaloniaFact]
+    public async Task WiderBrowserFitsMoreCoversBelowTheTitle()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+
+        for (int i = 0; i < 30; i++)
+            File.Copy(profile.Main, Path.Combine(profile.Songs, $"song{i}.txt"));
+
+        using var host = DesktopHost.Create(new Settings());
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        await browser.Picker.RefreshAsync();
+        browser.Picker.Select(15);
+
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        var window = host.Services.GetRequiredService<MainWindow>();
+        var view = new BrowserView { DataContext = browser };
+        ThemeText.SetPalette(view, theme);
+        window.Content = view;
+        window.Show();
+
+        int previous = 0;
+        foreach (int height in new[] { 768, 585, 384 })
+        {
+            window.Height = height;
+            browser.RefreshView(theme, actions, height, () => { });
+            Dispatcher.UIThread.RunJobs();
+
+            int visible = CheckCovers();
+            Assert.True(visible > previous);
+            previous = visible;
+
+            // Check the tilted edges midway through a one-song scroll too.
+            var motion = new BrowserAnimation();
+            motion.Tick(browser, 0, 0);
+            browser.Picker.Select(browser.Picker.Index + 1);
+            motion.Tick(browser, 1, 0);
+            motion.Tick(browser, 1.11, 0);
+            CheckCovers();
+        }
+
+        window.Close();
+
+        int CheckCovers()
+        {
+            view.UpdateLayout();
+            var title = view.GetVisualDescendants().OfType<ThemeText>().Single(t => t.Face == "songs_song");
+            double bottom = (title.Bounds.Height + theme.Label(title.Face, browser.Title).Height) / 2;
+            double titleBottom = title.TranslatePoint(new Point(0, bottom), view)!.Value.Y;
+            int visible = 0;
+
+            foreach (var button in view.GetVisualDescendants().OfType<Avalonia.Controls.Button>())
+            {
+                if (button.DataContext is not Cover)
+                    continue;
+
+                var left = button.TranslatePoint(default, view)!.Value;
+                var right = button.TranslatePoint(new Point(button.Bounds.Width, 0), view)!.Value;
+                Assert.True(Math.Min(left.Y, right.Y) > titleBottom);
+
+                if (left.X >= 0 && right.X <= view.Bounds.Width)
+                    visible++;
+            }
+
+            return visible;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task WideCarouselAndQueueKeepAllVisibleArtwork()
+    {
+        using var profile = new TestProfile();
+        using var pictures = new SongPictures("default");
+        using var bitmap = new SKBitmap(8, 8);
+        pictures.BeginFrame(Canvas.Width);
+
+        for (int i = 0; i < 26; i++)
+        {
+            string path = Path.Combine(profile.Songs, $"{i}.png");
+            using var file = File.Create(path);
+            bitmap.Encode(file, SKEncodedImageFormat.Png, 100);
+            pictures.Get(path);
+        }
+
+        await pictures.LoadVisibleAsync()!;
+        Assert.Null(pictures.LoadVisibleAsync());
+        Assert.All(Directory.EnumerateFiles(profile.Songs), path => Assert.NotNull(pictures.Get(path)));
+    }
+
     [AvaloniaFact]
     public void VocalIconShowsOneSingerPerPart()
     {

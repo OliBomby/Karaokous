@@ -43,12 +43,23 @@ internal static class BrowserArtwork
         return new DrawingImage(row);
     }
 
+    /// <summary>
+    /// Fit the theme's 1366 × 768 layout to the shorter dimension. On wide screens
+    /// the row gains horizontal space while retaining the gap below the title.
+    /// </summary>
+    public static Size CarouselSize(double height)
+    {
+        double scale = Math.Min(1, height / 768);
+        return new Size(Canvas.Width / scale, height / scale);
+    }
+
     /// <summary>Builds the visible covers and binds them to the corresponding library positions.</summary>
-    public static Cover[] Carousel(MenuTheme theme, double height, SongBrowser picker, Func<int, ICommand> choose)
+    public static Cover[] Carousel(MenuTheme theme, Size size, SongBrowser picker, Func<int, ICommand> choose)
     {
         List<Cover> covers = [];
-        int first = Math.Max(0, picker.Index - 2);
-        int last = Math.Min(picker.Count - 1, picker.Index + 5);
+        int side = Cover.SlotsPerSide(size.Width);
+        int first = Math.Max(0, picker.Index + 1 - side);
+        int last = Math.Min(picker.Count - 1, picker.Index + side);
 
         for (int i = first; i <= last; i++)
         {
@@ -60,7 +71,7 @@ internal static class BrowserArtwork
             double w = .17 * Canvas.Width * Math.Min(1, aspect);
             var cover = new Cover(image, song.Caption, choose(i), w, w / aspect, i, reflect: true);
 
-            cover.Place(picker.Index, height, picker.Focus == SongBrowser.Row.Songs && i == picker.Index);
+            cover.Place(picker.Index, size, picker.Focus == SongBrowser.Row.Songs && i == picker.Index);
             covers.Add(cover);
         }
 

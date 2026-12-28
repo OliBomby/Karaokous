@@ -21,10 +21,9 @@ internal sealed class BrowserAnimation
     /// continues.
     /// </summary>
     /// <param name="browser">Current selection, artwork and visible covers.</param>
-    /// <param name="height">Viewport height in theme units.</param>
     /// <param name="now">Avalonia frame timestamp in seconds.</param>
     /// <param name="idle">Seconds since the last browser interaction.</param>
-    public bool Tick(BrowserViewModel browser, double height, double now, double idle)
+    public bool Tick(BrowserViewModel browser, double now, double idle)
     {
         var picker = browser.Picker;
 
@@ -58,7 +57,7 @@ internal sealed class BrowserAnimation
             bool selected = picker.Focus == SongBrowser.Row.Songs && cover.Index == target;
 
             if (from != target)
-                cover.Place(cursor, height, selected);
+                cover.Place(cursor, browser.CarouselSize, selected);
 
             cover.Pulse = selected ? pulse : 0;
         }

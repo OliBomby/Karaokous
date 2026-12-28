@@ -62,6 +62,14 @@ internal sealed class SongPictures(string theme) : IDisposable
             pending.Add(task);
         }
 
+        // A wide carousel and the queue can together exceed the cache budget.
+        // Make room for pending pictures but keep everything still on screen.
+        int excess = cache.Count + pending.Count - Capacity;
+
+        if (excess > 0)
+            foreach (var key in cache.Keys.Where(key => !visible.Contains(key)).Take(excess).ToArray())
+                cache.Remove(key);
+
         return pending.Count == 0 ? null : Task.WhenAll(pending);
     }
 
@@ -92,16 +100,11 @@ internal sealed class SongPictures(string theme) : IDisposable
                 Console.Error.WriteLine($"Skipping artwork {key.File}: {error.Message}");
             }
 
-            if (disposed)
+            if (disposed || !visible.Contains(key))
             {
                 Release(picture);
                 return;
             }
-
-            // A retired visual may still reference its bitmap, so only drop
-            // the cache reference on eviction. Never evict a visible request.
-            if (cache.Count >= Capacity)
-                cache.Remove(cache.Keys.First(k => !visible.Contains(k)));
 
             cache[key] = picture;
         }

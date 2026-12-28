@@ -19,7 +19,7 @@ internal sealed partial class BrowserView : UserControl
     public BrowserView()
     {
         InitializeComponent();
-        var search = new SearchInput(this);
+        var search = new SearchInput(SearchCaption);
         TextInputMethodClientRequested += (_, e) => e.Client = search;
     }
 
@@ -65,18 +65,18 @@ internal sealed partial class BrowserView : UserControl
     {
         pending = false;
 
-        if (browser != null && animation.Tick(browser, Bounds.Height, timestamp.TotalSeconds, browser.IdleSeconds))
+        if (browser != null && animation.Tick(browser, timestamp.TotalSeconds, browser.IdleSeconds))
             RequestFrame();
     }
 
     /// <summary>Receives text input for song search without requiring a visible editor.</summary>
-    sealed class SearchInput(BrowserView view) : TextInputMethodClient
+    sealed class SearchInput(Button caption) : TextInputMethodClient
     {
-        public override Visual TextViewVisual => view;
+        public override Visual TextViewVisual => caption;
         public override bool SupportsPreedit => false;
         public override bool SupportsSurroundingText => false;
         public override string SurroundingText => "";
         public override TextSelection Selection { get; set; }
-        public override Rect CursorRectangle => new(view.Bounds.Width / 2, view.Bounds.Height - 42, 1, 24);
+        public override Rect CursorRectangle => new(caption.Bounds.Width / 2, caption.Bounds.Height / 2, 1, 24);
     }
 }

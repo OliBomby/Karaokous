@@ -15,6 +15,7 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
 {
     const double Camera = 1.5;
     const double Slot = .2;
+    const double FarDepth = -.5;
 
     public Bitmap Image { get; } = image;
     public string Name { get; } = name;
@@ -96,11 +97,18 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
         return covers.ToArray();
     }
 
+    /// <summary>Allow one extra slot beyond each edge for scrolling at the farthest depth.</summary>
+    public static int SlotsPerSide(double width)
+    {
+        double scale = Camera / (Camera - FarDepth);
+        return (int)Math.Ceiling(width / (2 * Slot * Width * scale)) + 1;
+    }
+
     /// <summary>Projects this cover relative to the animated cursor and updates its reflection.</summary>
     /// <param name="cursor">Fractional center position in the song list.</param>
-    /// <param name="screenHeight">Available height in theme units.</param>
+    /// <param name="size">Carousel dimensions in theme units.</param>
     /// <param name="focused">Whether the song row currently has keyboard focus.</param>
-    public void Place(double cursor, double screenHeight, bool focused)
+    public void Place(double cursor, Size size, bool focused)
     {
         double position = Index - cursor + .5;
         double light = focused ? 1 : .4 + .6 * Highlight(position);
@@ -108,8 +116,8 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
 
         double scale = Camera / (Camera - Depth(position));
         double x = Slot * (position - 1) * Width;
-        double y = screenHeight / 2;
-        Offset = new Thickness(Width / 2 + x * scale - ImageWidth / 2, y + y * scale - ImageHeight, 0, 0);
+        double y = size.Height / 2;
+        Offset = new Thickness(size.Width / 2 + x * scale - ImageWidth / 2, y + y * scale - ImageHeight, 0, 0);
 
         // Project about the center of the bottom edge. The denominator
         // changes across a tilted cover, giving each edge its own depth.
@@ -121,7 +129,7 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
             0, 0, 1);
     }
 
-    static double Depth(double position) => -.5 + .3 * Highlight(position);
+    static double Depth(double position) => FarDepth + .3 * Highlight(position);
 
     /// <summary>Calculates the emphasis of a cover as it approaches the center of the carousel.</summary>
     static double Highlight(double position)

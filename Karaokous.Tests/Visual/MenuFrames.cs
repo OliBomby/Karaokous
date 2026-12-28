@@ -125,10 +125,10 @@ internal static class MenuFrames
         var browser = (BrowserViewModel)menus.Page!;
         var motion = new BrowserAnimation();
 
-        motion.Tick(browser, 768, 0, 0);
+        motion.Tick(browser, 0, 0);
 
         var initial = browser.Artwork!.DestinationRect;
-        bool moving = motion.Tick(browser, 768, 1, .5);
+        bool moving = motion.Tick(browser, 1, .5);
 
         if (!moving || browser.Songs[0].Pulse <= 0 || browser.Artwork.DestinationRect == initial)
             throw new InvalidOperationException("Cover pulse or background motion stopped");
@@ -141,7 +141,7 @@ internal static class MenuFrames
         if (menus.Page != browser || browser.Songs.Length != 0 || browser.Artwork != null || browser.Icon != null)
             throw new InvalidOperationException("Empty search retained the previous song");
 
-        if (motion.Tick(browser, 768, 2, 0))
+        if (motion.Tick(browser, 2, 0))
             throw new InvalidOperationException("Empty search kept requesting animation frames");
 
         desktop.Back();
