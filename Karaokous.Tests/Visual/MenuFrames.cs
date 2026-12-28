@@ -281,8 +281,8 @@ internal static class MenuFrames
 
         WriteParts(chart, "Mira", "Leo");
         await Capture("duet", Key.Enter, Key.Enter);
-        await Capture("duet-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
-        await Capture("duet-quit", Key.Enter, Key.Enter, Key.Down, Key.Down);
+        await Capture("duet-track", Key.Enter, Key.Enter, Key.Down, Key.Down);
+        await Capture("duet-quit", Key.Enter, Key.Enter, Key.Down, Key.Down, Key.Down);
 
         WriteParts(chart, "Mira", "Leo", "Sam", "Bea");
         await Capture("group", Key.Enter, Key.Enter);

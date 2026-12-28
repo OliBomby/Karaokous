@@ -14,14 +14,12 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
 
     readonly string[] names = PartNames(selection.Chart.Parts);
     int cursor;
-    int duetPart;
 
     public SongSelection Selection => selection;
 
     /// <summary>Whether the current selection may start after the inactivity timeout.</summary>
     public bool CanAutoStart { get; private set; } = true;
-    bool Duet => names.Length == 2;
-    int Quit => Duet ? 2 : names.Length + 1;
+    int Quit => names.Length + 1;
 
     /// <summary>Creates distinct labels for the vocal parts in the chart.</summary>
     static string[] PartNames(Part[] parts)
@@ -45,15 +43,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
 
             case Key.Left or Key.Right:
                 int direction = key == Key.Left ? -1 : 1;
-                if (Duet)
-                {
-                    if (cursor == 1)
-                        duetPart = (duetPart + direction + names.Length) % names.Length;
-
-                    cursor = 1;
-                }
-                else
-                    cursor = Math.Clamp(cursor + direction, 0, Quit);
+                cursor = Math.Clamp(cursor + direction, 0, Quit);
                 break;
 
             case Key.Up or Key.Down:
@@ -86,7 +76,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
     /// <summary>Describes the currently highlighted part or action.</summary>
     string Hint => cursor == 0 ? "Start performing"
         : cursor == Quit ? "Exit to song browser"
-        : Duet ? "Change vocal track" : "Sing this part";
+        : "Sing this part";
 
     /// <summary>Applies a part choice and determines whether the performance can begin.</summary>
     /// <remarks>Start sings all parts. Choosing a singer by name starts only that part.</remarks>
@@ -97,8 +87,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
 
         if (cursor == Quit)
             return Result.Cancel;
-        if (cursor != 0)
-            selection.PartIndex = Duet ? duetPart : cursor - 1;
+        selection.PartIndex = cursor == 0 ? null : cursor - 1;
 
         return Result.Start;
     }
@@ -108,10 +97,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
     /// <summary>Builds the solo, duet or group options for the current stage dimensions.</summary>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action<int> choose)
     {
-        var select = actions.Choose(choose);
-        Parts = Duet
-            ? PopupViewModel.List(theme, height, ["Start", names[duetPart], "Quit"], cursor, Hint, .08, select)
-            : Group(theme, height, select);
+        Parts = Group(theme, height, actions.Choose(choose));
 
         return this;
     }
@@ -142,7 +128,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
         var rows = singers.Chunk(grid.Columns).Select(parts => new PopupRow(parts, step));
         double comment = (height + panelHeight) / 2 + .04 * Width;
 
-        return new PopupViewModel(theme, width, panelHeight, [Edge("Start", 0), .. rows, Edge("Quit", names.Length + 1)],
+        return new PopupViewModel(theme, width, panelHeight, [Edge("Start", 0), .. rows, Edge("Quit", Quit)],
             Hint, comment, .63 * step);
     }
 }

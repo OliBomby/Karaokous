@@ -156,17 +156,24 @@ public sealed class NavigationTests
 
         cancel.HandleKey(Key.Down, 768);
         cancel.HandleKey(Key.Down, 768);
+        cancel.HandleKey(Key.Down, 768);
         Assert.True(!cancel.CanAutoStart && cancel.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Cancel,
             "Quit leaves the guest request unclaimed");
+
+        var duet = new VocalSelectionViewModel(choice);
+        Assert.True(duet.Choose(1) == VocalSelectionViewModel.Result.Start && choice.Voices.Single() == choice.Chart.Parts[0],
+            "the first singer's row starts the first part");
+        Assert.True(duet.Choose(0) == VocalSelectionViewModel.Result.Start && choice.Voices.Length == 2,
+            "duet Start includes both voices");
 
         var menu = new VocalSelectionViewModel(choice);
 
         Assert.True(menu.CanAutoStart, "unattended duet can start");
         menu.HandleKey(Key.Down, 768);
-        menu.HandleKey(Key.Left, 768);
+        menu.HandleKey(Key.Down, 768);
         Assert.True(!menu.CanAutoStart, "wait while choosing a part");
         Assert.True(menu.HandleKey(Key.Enter, 768) == VocalSelectionViewModel.Result.Start, "start a duet part");
-        Assert.True(choice.Voices.Single() == choice.Chart.Parts[1], "part selection wraps to the last singer");
+        Assert.True(choice.Voices.Single() == choice.Chart.Parts[1], "the second singer is below the first");
 
         choice.Reload();
         Assert.True(choice.Voices.Single() == choice.Chart.Parts[1], "reload preserves the selected part");
