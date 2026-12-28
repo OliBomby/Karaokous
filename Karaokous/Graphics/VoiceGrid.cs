@@ -8,7 +8,7 @@ internal readonly record struct VoiceGrid(int Count, int Columns, int Rows, doub
     // Performous sizes the two-line lyric panel relative to the window width.
     // Reserve room above and below for the clock and song title.
     const double PanelWidthFraction = .56;
-    const double PairHeight = .175 * Canvas.Width;
+    public const double PairHeight = .175 * Canvas.Width;
     const double StageMargins = .08 * Canvas.Width;
     const double MinimumHeight = .01 * Canvas.Width;
 

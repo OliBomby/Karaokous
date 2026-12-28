@@ -4,6 +4,28 @@ namespace Karaokous.Tests;
 public sealed class RenderingTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DuetKeepsTheFirstSingerCenteredAndTheSecondBelow(bool centered)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = centered };
+        using var canvas = new Canvas(settings);
+        Part[] duet = [new("One", []), new("Two", [])];
+        var layout = new LyricLayout(canvas.Text, duet, settings);
+
+        var panels = layout.Panels(768);
+        Assert.Equal(384, panels[0].Y);
+        Assert.Equal(768 - .094 * Canvas.Width, panels[1].Y);
+
+        // Resizing to a short window keeps room for P1's preview and slide.
+        panels = layout.Panels(360);
+        Assert.Equal(180, panels[0].Y);
+        Assert.True(panels[0].Y + 2 * LyricLayout.RowSpacing * panels[0].Scale < panels[1].Y);
+        Assert.True(panels[1].Y + LyricLayout.RowSpacing * panels[1].Scale < 360);
+    }
+
+    [Theory]
     [InlineData((int)VideoBars.Black, 0)]
     [InlineData((int)VideoBars.Background, 255)]
     [InlineData((int)VideoBars.Darkened, 120)]

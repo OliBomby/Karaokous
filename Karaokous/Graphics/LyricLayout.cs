@@ -6,12 +6,12 @@ namespace Karaokous;
 /// </summary>
 internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings)
 {
-    // Row spacing and the solo baseline are fractions of the theme width.
+    // Row spacing and the bottom margin are fractions of the theme width.
     // The clipping bounds must fit the largest highlighted syllable.
     public const double RowSpacingFraction = .04;
     public const double RowSpacing = RowSpacingFraction * Canvas.Width;
     public const double MaxZoom = 1.1;
-    const double SoloBottomMargin = .094 * Canvas.Width;
+    const double BottomMargin = .094 * Canvas.Width;
     const double ColumnWidthFraction = .94;
     const double UsableWidth = .96;
 
@@ -44,7 +44,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     public ReadOnlySpan<Panel> Panels(double height)
     {
         var grid = VoiceGrid.Fit(parts.Length, height);
-        double scale = parts.Length == 1 ? 1 : Math.Max(.05, grid.Scale);
+        // A duet needs room below the midpoint for P1's pair and P2's bottom margin.
+        double scale = parts.Length switch
+        {
+            1 => 1,
+            2 => Math.Clamp(height / 2 / (VoiceGrid.PairHeight + BottomMargin), .05, 1),
+            _ => Math.Max(.05, grid.Scale)
+        };
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
 
         if (width != available)
@@ -67,9 +73,10 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     {
         double middle = height / 2;
 
-        if (parts.Length == 1)
+        if (parts.Length <= 2)
         {
-            double baseline = settings.Centered ? middle : height - SoloBottomMargin;
+            bool centered = parts.Length == 1 ? settings.Centered : index == 0;
+            double baseline = centered ? middle : height - BottomMargin * scale;
             return (Canvas.Width / 2d, baseline);
         }
 
