@@ -14,6 +14,9 @@ internal sealed class StageImage : IDisposable
     public int Width => source.Width;
     public int Height => source.Height;
 
+    /// <summary>Original BGRA pixels for the still image's letterbox blur.</summary>
+    public ReadOnlySpan<byte> Pixels => source.GetPixelSpan();
+
     /// <summary>Ratio of source width to height before fitting the viewport.</summary>
     public double Aspect => (double)Width / Height;
 

@@ -27,6 +27,8 @@ internal sealed class VideoPlayer : IDisposable
     /// <param name="blurredBars">Whether to fill unused space with a blurred copy of the picture.</param>
     public void Update(Canvas canvas, double time, bool blurredBars)
     {
+        bool advanced = false;
+
         while (next <= time && decoder.TryRead(out var frame))
         {
             next += 1d / VideoDecoder.FramesPerSecond;
@@ -41,18 +43,21 @@ internal sealed class VideoPlayer : IDisposable
             Frame?.Dispose();
             Frame = frame.BorrowImage();
 
-            bool hasBars = Width * canvas.PixelHeight != Height * canvas.PixelWidth;
+            advanced = true;
+        }
 
-            if (blurredBars && hasBars)
-            {
-                blur ??= new VideoBlur();
-                blur.Update(frame.Pixels, Width, Height);
-            }
-            else
-            {
-                blur?.Dispose();
-                blur = null;
-            }
+        // A paused frame can acquire bars when the window is resized.
+        bool hasBars = Width * canvas.PixelHeight != Height * canvas.PixelWidth;
+
+        if (!blurredBars || !hasBars)
+        {
+            blur?.Dispose();
+            blur = null;
+        }
+        else if (Frame != null && (advanced || blur == null))
+        {
+            blur ??= new VideoBlur();
+            blur.Update(Frame.Pixels, Width, Height);
         }
 
         // Even a still preview needs its first decoded frame after a seek.

@@ -109,7 +109,7 @@ internal sealed class Canvas : IDisposable
     /// <summary>Draws a translucent black overlay over the entire viewport.</summary>
     public void Dim(byte alpha)
     {
-        target.DrawColor(SKColors.Black.WithAlpha(alpha));
+        target.DrawColor(SKColors.Black.WithAlpha(alpha), SKBlendMode.SrcOver);
     }
 
     /// <summary>
@@ -201,6 +201,23 @@ internal sealed class Canvas : IDisposable
     }
 
     /// <summary>
+    /// Draws a still at two sizes without replacing its cached image twice per frame.
+    /// </summary>
+    public void LetterboxStill(StageImage still, bool darken)
+    {
+        var original = still.AtSize(still.Width, still.Height, 255);
+        var viewport = SKRect.Create(PixelWidth, PixelHeight);
+        var size = new SKSize(still.Width, still.Height);
+
+        Draw(original, viewport.AspectFill(size), 1);
+
+        if (darken)
+            Dim(135);
+
+        Draw(original, viewport.AspectFit(size), 1);
+    }
+
+    /// <summary>
     /// Locates and caches a picture by theme name or local path. Missing artwork yields null.
     /// </summary>
     public StageImage? Image(string? name)
@@ -230,7 +247,7 @@ internal sealed class Canvas : IDisposable
         if (bitmap == null)
             return null;
 
-        bool overlay = Path.GetFileName(path) is "sing_bg_top.svg" or "sing_bg_bottom.svg" or "songs_bg.svg" or "instrumentmenu_bg.svg";
+        bool overlay = Path.GetFileName(path) is "songs_bg.svg" or "instrumentmenu_bg.svg";
 
         return new StageImage(bitmap, overlay);
     }

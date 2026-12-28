@@ -3,7 +3,7 @@ using SkiaSharp;
 namespace Karaokous;
 
 /// <summary>
-/// Draws the background, borders and clock shared by the part picker, previews and
+/// Draws the background, video and clock shared by the part picker, previews and
 /// performance.
 /// </summary>
 internal sealed class StageView : IDisposable
@@ -16,6 +16,7 @@ internal sealed class StageView : IDisposable
     readonly SKImage? progress;
     readonly double contrast;
     VideoPlayer? video;
+    VideoBlur? stillBlur;
 
     /// <summary>Resolves the theme assets and background used by this song.</summary>
     public StageView(Canvas canvas, Settings settings, Song song, bool preview = false)
@@ -69,47 +70,53 @@ internal sealed class StageView : IDisposable
         if (playing && (!preview || video != null))
             canvas.RequestAnimationFrame();
 
-        var still = canvas.Image(background);
         var mode = (VideoBars)settings.Bars;
-
         video?.Update(canvas, time + song.VideoGap, mode == VideoBars.Blurred);
 
         if (video?.Frame is { } frame)
         {
-            DrawBars(still, video.Backdrop, frame.Aspect, mode);
+            if (frame.Width * canvas.PixelHeight != frame.Height * canvas.PixelWidth)
+                DrawBars(video.Backdrop, frame.Aspect, mode);
+
             canvas.Background(frame, crop: false);
+            return;
         }
-        else
-            canvas.Background(still);
 
-        if (!preview)
-            DrawBorders(still?.Aspect ?? Canvas.Width / canvas.Height);
-    }
-
-    /// <summary>Positions the theme borders for the displayed aspect ratio.</summary>
-    void DrawBorders(double aspect)
-    {
-        // The themed masks extend past the background image to cover the
-        // top and bottom of the window on different display shapes.
-        const double minAspect = 1.33;
-        const double maxAspect = 2.35;
-        const double overscan = .2 * Canvas.Width;
-        double pictureHeight = Canvas.Width / Math.Clamp(aspect, minAspect, maxAspect);
-        double offset = pictureHeight / 2 + overscan;
-        double middle = canvas.Height / 2;
-
-        var top = canvas.Image("sing_bg_top.svg");
-
-        if (top != null)
-            canvas.Draw(top, 0, middle - offset, Canvas.Width, Canvas.Width / top.Aspect);
-
-        var bottom = canvas.Image("sing_bg_bottom.svg");
-
-        if (bottom != null)
+        // Avoid decoding a song's photo on the render thread just to cover
+        // the few frames while its preview movie is starting.
+        if (preview && video != null)
         {
-            double height = Canvas.Width / bottom.Aspect;
-            canvas.Draw(bottom, 0, middle + (offset - height), Canvas.Width, height);
+            canvas.Background(canvas.Image("songs_bg_default.svg"));
+            return;
         }
+
+        var still = canvas.Image(background);
+
+        if (preview || still == null || still.Aspect * canvas.Height <= Canvas.Width)
+        {
+            canvas.Background(still);
+            return;
+        }
+
+        // Wide stills leave the same top and bottom bars as movies.
+        if (mode is VideoBars.Background or VideoBars.Darkened)
+        {
+            canvas.LetterboxStill(still, darken: mode == VideoBars.Darkened);
+            return;
+        }
+
+        if (mode == VideoBars.Blurred)
+        {
+            if (stillBlur == null)
+            {
+                stillBlur = new VideoBlur();
+                stillBlur.Update(still.Pixels, still.Width, still.Height);
+            }
+
+            canvas.Background(stillBlur.Image, displayAspect: still.Aspect);
+        }
+
+        canvas.Background(still, crop: false);
     }
 
     /// <summary>Draws elapsed time, the progress indicator and any cue countdown.</summary>
@@ -161,7 +168,7 @@ internal sealed class StageView : IDisposable
     }
 
     /// <summary>Applies the selected fill behind a letterboxed or pillarboxed video.</summary>
-    void DrawBars(StageImage? still, StageImage? backdrop, double aspect, VideoBars mode)
+    void DrawBars(StageImage? backdrop, double aspect, VideoBars mode)
     {
         // The canvas is already black. Skip the still if an opaque backdrop
         // will completely cover it.
@@ -174,7 +181,7 @@ internal sealed class StageView : IDisposable
             return;
         }
 
-        canvas.Background(still);
+        canvas.Background(canvas.Image(background));
 
         if (mode is VideoBars.Darkened or VideoBars.Blurred)
             canvas.Dim(135);
@@ -182,7 +189,10 @@ internal sealed class StageView : IDisposable
 
     public void Dispose()
     {
-        canvas.StopDrawing();
+        if (!preview)
+            canvas.StopDrawing();
+
+        stillBlur?.Dispose();
         progress?.Dispose();
         video?.Dispose();
     }

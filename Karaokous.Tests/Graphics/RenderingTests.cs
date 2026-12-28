@@ -3,6 +3,44 @@ namespace Karaokous.Tests;
 /// <summary>Checks pixel-level behavior of the stage renderer on a windowless Skia canvas.</summary>
 public sealed class RenderingTests
 {
+    [Theory]
+    [InlineData((int)VideoBars.Black, 0)]
+    [InlineData((int)VideoBars.Background, 255)]
+    [InlineData((int)VideoBars.Darkened, 120)]
+    [InlineData((int)VideoBars.Blurred, 137)]
+    public void TallWindowShowsOnlyTheSelectedFillAroundTheStill(int mode, int red)
+    {
+        using var profile = new TestProfile();
+        string path = Path.Combine(profile.Songs, "wide.png");
+
+        using (var source = new SkiaSharp.SKBitmap(320, 180))
+        {
+            source.Erase(SkiaSharp.SKColors.Red);
+            using var file = File.Create(path);
+            source.Encode(file, SkiaSharp.SKEncodedImageFormat.Png, 100);
+        }
+
+        var settings = new Settings { Bars = mode };
+        var song = new Song("", "", "", "") { Background = path };
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        using var stage = new StageView(canvas, settings, song);
+
+        surface.Resize(320, 480);
+        surface.Begin();
+        stage.DrawBackground(0);
+        canvas.End();
+
+        var expected = new SkiaSharp.SKColor((byte)red, 0, 0);
+
+        for (int y = 0; y < 480; y++)
+        {
+            var color = y is >= 150 and < 330 ? SkiaSharp.SKColors.Red : expected;
+            for (int x = 0; x < 320; x++)
+                Assert.Equal(color, surface.Bitmap.GetPixel(x, y));
+        }
+    }
+
     [Fact]
     public void FitsBlurredVideoToTheWindow()
     {
