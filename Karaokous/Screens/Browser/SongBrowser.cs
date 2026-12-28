@@ -11,7 +11,10 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     /// <summary>A focus target in the browser's vertical navigation order.</summary>
     internal enum Row { Playlist, Songs, Sort, Filter, Details }
 
+    /// <summary>Sort choices in the order shown by <see cref="Orders"/>.</summary>
     enum Sort { Artist, Title, Edition, Genre, Language, Year, MostSung, Random }
+
+    /// <summary>Song categories in the order shown by <see cref="Filters"/>.</summary>
     enum Filter { All, Solo, Groups, Favorites }
 
     static readonly string[] Orders = ["Artist", "Title", "Edition", "Genre", "Language", "Year", "Most sung", "Random"];
@@ -47,6 +50,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     /// Sorts a snapshot off the UI thread. Only the newest request can publish its
     /// result, and navigation during a sort still determines the final selection.
     /// </summary>
+    /// <returns>True if the new list was applied, false if a later request superseded it.</returns>
     public async Task<bool> RefreshAsync()
     {
         int request = ++revision;
@@ -62,6 +66,9 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
             var favorites = category == Filter.Favorites ? new HashSet<string>(settings.Favorites) : null;
             var plays = sort == Sort.MostSung ? new Dictionary<string, int>(settings.Plays) : null;
 
+            songs = songs.Length <= 1 ? BuildList() : await Task.Run(BuildList);
+
+            // Use only the captured snapshot while filtering and sorting on the worker.
             Song[] BuildList()
             {
                 IEnumerable<Song> matches = category switch
@@ -82,21 +89,23 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
                     Sort.Genre => matches.OrderBy(song => song.Genre).ToArray(),
                     Sort.Language => matches.OrderBy(song => song.Language).ToArray(),
                     Sort.Year => matches.OrderBy(song => song.Year).ToArray(),
-                    Sort.MostSung => matches.OrderByDescending(song => plays!.GetValueOrDefault(song.File)).ToArray(),
+                    Sort.MostSung => matches
+                        .OrderByDescending(song => plays!.GetValueOrDefault(song.File))
+                        .ToArray(),
                     Sort.Random => matches.Shuffle().ToArray(),
                     _ => matches.ToArray()
                 };
             }
-
-            songs = songs.Length <= 1 ? BuildList() : await Task.Run(BuildList);
         }
 
         if (request != revision)
             return false;
 
+        // Keep any selection made while the worker was sorting.
         string? path = Selected?.File;
         visible = songs;
         Index = path == null ? 0 : Math.Max(0, Array.FindIndex(visible, song => song.File == path));
+
         return true;
     }
 

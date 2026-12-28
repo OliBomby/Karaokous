@@ -42,9 +42,11 @@ internal static class OnnxRuntime
     public static int WorkerCount(int limit)
     {
         int available = Environment.ProcessorCount;
+
         return Math.Clamp(available - available / 4, 1, limit);
     }
 
+    /// <summary>Display name of the hardware provider for this platform.</summary>
     public static string Accelerator => OperatingSystem.IsWindows() ? "DirectML" :
         OperatingSystem.IsMacOS() ? "Core ML" : "CUDA";
 
@@ -74,6 +76,7 @@ internal static class OnnxRuntime
         }
     }
 
+    /// <summary>Registers the platform provider after checking that the loaded runtime includes it.</summary>
     static void EnableAccelerator(SessionOptions options, int index)
     {
         string provider = OperatingSystem.IsWindows() ? "DmlExecutionProvider" :
@@ -95,6 +98,7 @@ internal static class OnnxRuntime
     {
         var options = new SessionOptions { IntraOpNumThreads = threads, EnableMemoryPattern = false };
         options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+
         return options;
     }
 
@@ -114,9 +118,11 @@ internal static class OnnxRuntime
         data.CopyTo(destination);
     }
 
+    /// <summary>Checks complete vectors and any remaining samples for infinities and NaNs.</summary>
     internal static bool AllFinite(ReadOnlySpan<float> data)
     {
         var vectors = MemoryMarshal.Cast<float, Vector<float>>(data);
+
         // The ordered comparison also rejects NaNs. Some shapes leave a partial vector.
         var infinity = new Vector<float>(float.PositiveInfinity);
 

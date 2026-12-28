@@ -28,6 +28,9 @@ internal sealed class MdxSeparator
     float[] spectrum = new float[4 * Plane];
 
     /// <summary>Delivers the center of each window, without the input padding or trailing context.</summary>
+    /// <param name="source">Seekable stereo recording at 44.1 kHz.</param>
+    /// <param name="predict">Replaces the spectrum in place while other windows may be processed.</param>
+    /// <param name="write">Consumes interleaved stereo samples before the buffer is reused.</param>
     public void Separate(StereoTrack source, Action<float[]> predict, Action<ReadOnlySpan<float>> write)
     {
         Prepare(source, 0);
@@ -71,6 +74,10 @@ internal sealed class MdxSeparator
         Emit(start - Step, source.Length, write);
     }
 
+    /// <summary>
+    /// Reads a window with silent padding and clears the three low bins skipped by the forward
+    /// transform.
+    /// </summary>
     void Prepare(StereoTrack source, long start)
     {
         Array.Clear(audio);
@@ -82,6 +89,10 @@ internal sealed class MdxSeparator
         transforms.Analyze(Analyze);
     }
 
+    /// <summary>
+    /// Reconstructs the predicted window, blends it with the saved tail and writes only the remaining
+    /// song frames that belong to this step.
+    /// </summary>
     void Emit(long start, long length, Action<ReadOnlySpan<float>> write)
     {
         Array.Clear(audio);
@@ -108,8 +119,10 @@ internal sealed class MdxSeparator
         write(body[..(2 * count)]);
     }
 
-    // Planes are left real, left imaginary, right real and right imaginary.
-    // UVR omits Nyquist and suppresses the three lowest bins.
+    /// <summary>
+    /// Writes the real and imaginary planes for each channel, left first. MDX omits Nyquist and
+    /// suppresses the three lowest bins.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Analyze(MdxTransform fft, int first, int end)
     {
@@ -124,14 +137,19 @@ internal sealed class MdxSeparator
 
                 for (int bin = 3; bin < Bins; bin++)
                 {
-                    int k = (2 * channel * Bins + bin) * Frames + t;
-                    spectrum[k] = (float)fft.Frame[bin].Real;
-                    spectrum[k + Plane] = (float)fft.Frame[bin].Imaginary;
+                    int spectrumOffset = (2 * channel * Bins + bin) * Frames + t;
+
+                    spectrum[spectrumOffset] = (float)fft.Frame[bin].Real;
+                    spectrum[spectrumOffset + Plane] = (float)fft.Frame[bin].Imaginary;
                 }
             }
         }
     }
 
+    /// <summary>
+    /// Restores the conjugate frequencies and sums the windowed inverse transforms over this worker's
+    /// output samples.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Synthesize(MdxTransform fft, int first, int end, int startSample, int endSample)
     {
@@ -146,8 +164,9 @@ internal sealed class MdxSeparator
 
                 for (int bin = 0; bin < Bins; bin++)
                 {
-                    int k = (2 * channel * Bins + bin) * Frames + t;
-                    var value = new Complex(spectrum[k], spectrum[k + Plane]);
+                    int spectrumOffset = (2 * channel * Bins + bin) * Frames + t;
+                    var value = new Complex(spectrum[spectrumOffset], spectrum[spectrumOffset + Plane]);
+
                     fft.Frame[bin] = value;
 
                     if (bin != 0)
@@ -157,6 +176,7 @@ internal sealed class MdxSeparator
                 fft.Transform(inverse: true);
 
                 int start = t * Hop;
+
                 for (int i = Math.Max(0, startSample - start); i < Math.Min(Size, endSample - start); i++)
                     audio[2 * (start + i) + channel] += (float)fft.Frame[i].Real * hann[i] * scale;
             }

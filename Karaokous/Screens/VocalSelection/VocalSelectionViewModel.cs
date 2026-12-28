@@ -87,6 +87,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
 
         if (cursor == Quit)
             return Result.Cancel;
+
         selection.PartIndex = cursor == 0 ? null : cursor - 1;
 
         return Result.Start;

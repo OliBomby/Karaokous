@@ -12,6 +12,7 @@ internal sealed class SongPictures(string theme) : IDisposable
     /// <summary>A carousel cover with either a wide photo or a repeating tile for the browser.</summary>
     internal sealed record Picture(Bitmap Cover, double Aspect, Bitmap? Background = null, SKImage? Tile = null);
 
+    /// <summary>Identifies a file at the rounded screen width used to size its cached images.</summary>
     readonly record struct Key(string File, int ScreenWidth);
 
     const int Capacity = 24;
@@ -22,7 +23,8 @@ internal sealed class SongPictures(string theme) : IDisposable
     int width;
     bool disposed;
 
-    /// <summary>Collect just the images used by this presentation of the menu.</summary>
+    /// <summary>Collects just the images used by this presentation of the menu.</summary>
+    /// <param name="pixelWidth">Viewport width in physical pixels, or zero before the first resize.</param>
     public void BeginFrame(int pixelWidth)
     {
         visible.Clear();
@@ -31,7 +33,7 @@ internal sealed class SongPictures(string theme) : IDisposable
         width = pixelWidth > 0 ? (pixelWidth + 127) / 128 * 128 : Canvas.Width;
     }
 
-    /// <summary>Return a cached image immediately or request it for this frame.</summary>
+    /// <summary>Marks a picture as visible and returns its cached image if available.</summary>
     public Picture? Get(string? file)
     {
         if (file == null)
@@ -39,10 +41,12 @@ internal sealed class SongPictures(string theme) : IDisposable
 
         var key = new Key(file, width);
         visible.Add(key);
+
         return cache.GetValueOrDefault(key);
     }
 
-    /// <summary>Share pending reads across consecutive selections and refresh the menu once per batch.</summary>
+    /// <summary>Shares pending reads across selections so the menu can refresh once per batch.</summary>
+    /// <returns>A task for the visible requests, or null if every picture is already cached.</returns>
     public Task? LoadVisibleAsync()
     {
         List<Task> pending = [];
@@ -61,6 +65,10 @@ internal sealed class SongPictures(string theme) : IDisposable
         return pending.Count == 0 ? null : Task.WhenAll(pending);
     }
 
+    /// <summary>
+    /// Waits for a decode slot and skips requests that have left the screen. Publishes the result on
+    /// the dispatcher unless the menu has closed.
+    /// </summary>
     async Task LoadAsync(Key key)
     {
         // Register this task before a cached or very small decode can finish.
@@ -104,6 +112,10 @@ internal sealed class SongPictures(string theme) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Creates a carousel cover and selects a zooming photo or a repeating tile from the original
+    /// dimensions.
+    /// </summary>
     Picture? Decode(Key key)
     {
         using var bitmap = Load(key.File);
@@ -123,12 +135,13 @@ internal sealed class SongPictures(string theme) : IDisposable
     }
 
     /// <summary>
-    /// Filter large artwork once on the worker. Keeping the texture close to
+    /// Filters large artwork once on the worker. Keeping the texture close to
     /// its displayed size lets the moving sampler pick up even thin edges.
     /// </summary>
     static SKImage CreateTile(SKBitmap source, int screenWidth)
     {
         int width = screenWidth / AlbumTiles.Columns;
+
         if (source.Width <= width)
             return SKImage.FromBitmap(source);
 
@@ -136,20 +149,25 @@ internal sealed class SongPictures(string theme) : IDisposable
         var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
         using var tile = source.Resize(new SKSizeI(width, height), sampling);
         tile.SetImmutable();
+
         return SKImage.FromBitmap(tile);
     }
 
+    /// <summary>Loads a raster image or renders an SVG with fonts local to this worker.</summary>
     SKBitmap? Load(string path)
     {
         if (!path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
             return CoverArt.Load(path);
 
         using var fonts = new ThemeFonts(theme);
+
         return SvgArt.Render(path, fonts);
     }
 
-    // Linear sampling alone can skip entire lines of detail when projecting
-    // large covers. Average successive pairs of pixels before the final draw.
+    /// <summary>
+    /// Halves large images in stages to preserve fine lines when the carousel projects the cover at
+    /// an angle.
+    /// </summary>
     static Bitmap ScaledCopy(SKBitmap source, double width)
     {
         SKBitmap? reduced = null;
@@ -157,6 +175,7 @@ internal sealed class SongPictures(string theme) : IDisposable
         try
         {
             var current = source;
+
             while (current.Width >= 2 * width && current.Height >= 2)
             {
                 var size = new SKSizeI(current.Width / 2, current.Height / 2);
@@ -174,6 +193,7 @@ internal sealed class SongPictures(string theme) : IDisposable
         }
     }
 
+    /// <summary>Disposes the cover and background once the menu no longer needs them.</summary>
     static void Release(Picture? picture)
     {
         picture?.Cover.Dispose();

@@ -10,6 +10,7 @@ public sealed class InferenceTests
 {
     static readonly Lazy<string> Models = new(InitializeRuntime);
 
+    /// <summary>Loads the runtime once for the explicit provider tests and returns the model directory.</summary>
     static string InitializeRuntime()
     {
         string folder = Environment.GetEnvironmentVariable("KARAOKOUS_TEST_MODELS")
@@ -19,6 +20,7 @@ public sealed class InferenceTests
             OperatingSystem.IsMacOS() ? "libonnxruntime.dylib" : "libonnxruntime.so";
 
         OnnxRuntime.Initialize(Environment.GetEnvironmentVariable("ORT_DYLIB_PATH") ?? Path.Combine(folder, library));
+
         return folder;
     }
 
@@ -41,6 +43,7 @@ public sealed class InferenceTests
     [Trait("Provider", "CPU")]
     public void MixedPrecisionGraphMatchesOriginalMask() => CheckGraph(Layout.Fused, tolerance: .01f);
 
+    /// <summary>Checks a graph layout against the sampled reference mask using CPU sessions.</summary>
     static void CheckGraph(Layout layout, float tolerance = .001f)
     {
         using var model = new RoFormerModel(RoFormer, layout, adapter: null);
@@ -69,22 +72,29 @@ public sealed class InferenceTests
     public void AcceleratedMdxMatchesFullCpuOutput() =>
         CompareMdx(Backend.Preferred(roformer: false), .01);
 
+    /// <summary>Compares every predicted mask value with the reference CPU layout.</summary>
     static void CompareRoFormer(Backend backend, double tolerance)
     {
         Compare(new RoFormerModel(RoFormer, backend), () => new RoFormerModel(RoFormer, new Backend(Layout.Cpu)),
             RoFormerSeparator.InputShape, tolerance);
     }
 
+    /// <summary>Compares all four predicted spectrum planes with the CPU output.</summary>
     static void CompareMdx(Backend backend, double tolerance)
     {
         Compare(new MdxModel(Mdx, backend), () => new MdxModel(Mdx, new Backend(Layout.Cpu)),
             MdxSeparator.Shape, tolerance);
     }
 
+    /// <summary>
+    /// Runs the same input through both models in turn and checks the relative error across the
+    /// entire prediction.
+    /// </summary>
     static void Compare(IPredictionModel model, Func<IPredictionModel> reference, long[] shape, double tolerance)
     {
         // Release the first session before loading a second copy of the large weights.
         float[] actual;
+
         using (model)
             actual = MaskProbe.Run(model, shape);
 

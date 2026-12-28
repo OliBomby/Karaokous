@@ -63,7 +63,9 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
         });
     }
 
-    /// <summary>Recomputes the menu layout when its available height changes.</summary>
+    /// <summary>Refreshes menu layout and artwork when either viewport dimension changes.</summary>
+    /// <param name="height">Available height in theme coordinates.</param>
+    /// <param name="width">Window width in physical pixels for sizing song pictures.</param>
     public void Resize(double height, int width)
     {
         if (Height == height && pixelWidth == width)

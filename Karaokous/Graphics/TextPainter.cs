@@ -61,6 +61,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
                 continue;
 
             var glyph = Raster(note.Text, style, lyric: true, italic: note.Freestyle);
+
             if (canvas.Context is { } context)
                 glyph.Prepare(context);
 
@@ -71,8 +72,12 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     }
 
     /// <summary>
-    /// Returns the cached rendering for this text, style and lyric mode or draws it on first use.
+    /// Caches each combination of text, style, lyric mode and slant on first use.
     /// </summary>
+    /// <param name="text">Text to shape and render.</param>
+    /// <param name="style">Theme font, fill and outline.</param>
+    /// <param name="lyric">Whether the run uses lyric rendering and fractional positioning.</param>
+    /// <param name="italic">Whether to slant upright glyphs while preserving their advances.</param>
     public Glyph Raster(string text, Style style, bool lyric, bool italic = false)
     {
         var key = (text, style, lyric, italic);

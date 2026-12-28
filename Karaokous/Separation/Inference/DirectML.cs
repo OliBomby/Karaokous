@@ -7,6 +7,10 @@ namespace Karaokous.Separation;
 [SupportedOSPlatform("windows")]
 internal static class DirectML
 {
+    /// <summary>
+    /// Returns the adapter with the most free dedicated memory, or null if none has at least 6 GiB
+    /// available.
+    /// </summary>
     public static int? PreferredAdapter()
     {
         const ulong minimum = 6UL << 30;

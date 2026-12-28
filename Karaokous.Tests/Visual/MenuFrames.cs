@@ -16,6 +16,7 @@ namespace Karaokous.Tests;
 /// </summary>
 internal static class MenuFrames
 {
+    /// <summary>Captures each theme using the same library and a silent audio device.</summary>
     public static async Task Capture(string folder, string library)
     {
         Directory.CreateDirectory(folder);
@@ -150,6 +151,7 @@ internal static class MenuFrames
             throw new InvalidOperationException("Clearing search failed to restore the song");
     }
 
+    /// <summary>Drives the menu with key events and waits for each screen's artwork before capturing it.</summary>
     static async Task CaptureTheme(string folder, string library, string theme)
     {
         string prefix = theme.Replace("performous+ (", "").TrimEnd(')').ToLowerInvariant();

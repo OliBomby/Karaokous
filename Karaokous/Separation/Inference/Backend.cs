@@ -9,8 +9,10 @@ internal enum Layout { Fused, Tiled, Wide, Small, Parallel, Cpu }
 /// <summary>One attempt in the fallback sequence for a single separation job.</summary>
 internal readonly record struct Backend(Layout Layout, int Adapter = 0)
 {
+    /// <summary>Whether this attempt requires a hardware execution provider.</summary>
     public bool Accelerated => Layout is not (Layout.Cpu or Layout.Parallel);
 
+    /// <summary>Backend name reported in the worker log.</summary>
     public string Label => Layout switch
     {
         Layout.Fused => "DirectML (GPU, mixed precision)",

@@ -31,14 +31,19 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public SongBrowser Picker => browser;
     public PlaylistPopup? Popup => popup;
     public bool ShowVideo => playback.ShowVideo;
+
+    /// <summary>Playback position in seconds for the selected cover's beat highlight.</summary>
     public double? PreviewTime => playback.PreviewTime;
+
     public bool Jukebox => playback.Jukebox;
     public Song? Selected => browser.Selected;
 
     public Song? PickForAutoplay() => browser.PickForAutoplay();
 
-    /// <summary>Wide backgrounds zoom in place. Cover art scrolls as a repeating tile.</summary>
+    /// <summary>Wide background photo whose brush retains its zoom between menu refreshes.</summary>
     public ImageBrush? Artwork { get; private set => SetProperty(ref field, value); }
+
+    /// <summary>Small or nearly square artwork repeated across the browser background.</summary>
     public SKImage? Tile { get; private set => SetProperty(ref field, value); }
 
     /// <summary>Elapsed browser time in seconds, sampled at the display refresh rate.</summary>
@@ -103,10 +108,10 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         RefreshSongs();
     }
 
-    /// <summary>Reconciles the selected recording and pending preview with the filtered list.</summary>
+    /// <summary>Raised after the latest song list is applied and the preview schedule is updated.</summary>
     public event Action? SongsChanged;
 
-    /// <summary>Updates covers and playback after a new library view is ready.</summary>
+    /// <summary>Refreshes the visible songs and schedules a preview only if this request is still current.</summary>
     public async void RefreshSongs()
     {
         try

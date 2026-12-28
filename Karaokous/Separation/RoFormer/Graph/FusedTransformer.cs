@@ -19,6 +19,9 @@ internal sealed class FusedTransformer(int batch, int width, bool tiled)
     readonly OnnxGraph graph = new("EP317");
     readonly DataType precision = tiled ? DataType.Float16 : DataType.Float;
 
+    /// <summary>
+    /// Builds one reusable attention and feed-forward layer with optional tiled inputs and outputs.
+    /// </summary>
     public OnnxGraph Build(TensorProto[] parameters, Dictionary<string, TensorProto> weights)
     {
         graph.Graph.Input.Add(Float("x", batch, width, Features));
@@ -35,7 +38,10 @@ internal sealed class FusedTransformer(int batch, int width, bool tiled)
         return graph;
     }
 
-    // The pinned export first uses these ten tensors in this order on both axes.
+    /// <summary>
+    /// Binds the ten learned tensors in first-use order on both axes. Normalization weights stay in
+    /// full precision.
+    /// </summary>
     void AddParameters(TensorProto[] parameters)
     {
         string[] names = [
@@ -57,6 +63,7 @@ internal sealed class FusedTransformer(int batch, int width, bool tiled)
         }
     }
 
+    /// <summary>Defines the tensor shapes, normalization constants and rotation tables shared by the layer.</summary>
     void AddConstants(Dictionary<string, TensorProto> weights)
     {
         graph.Integers("last", -1);
@@ -72,8 +79,10 @@ internal sealed class FusedTransformer(int batch, int width, bool tiled)
         AddRotaryTable(weights, "sin");
     }
 
-    // Time attention stores one angle per feature pair. Frequency attention
-    // already has expanded sine and cosine tables. Bake the sign into each pair.
+    /// <summary>
+    /// Expands one angle per feature pair for time attention. Frequency tables are already expanded.
+    /// Each sine pair includes the sign of the rotation.
+    /// </summary>
     void AddRotaryTable(Dictionary<string, TensorProto> weights, string name)
     {
         bool time = width == Frames;
@@ -99,7 +108,7 @@ internal sealed class FusedTransformer(int batch, int width, bool tiled)
         graph.Cast($"{name}_full", name, precision);
     }
 
-    // Clamp silent frames before division and compute a single scale per vector.
+    /// <summary>Clamps silent frames before division and computes a single scale per feature vector.</summary>
     void Normalize(string input, string gamma, string output)
     {
         graph.Op("ReduceL2", [input, "last"], $"{output}_norm");
@@ -110,6 +119,7 @@ internal sealed class FusedTransformer(int batch, int width, bool tiled)
         graph.Cast($"{output}_full", output, precision);
     }
 
+    /// <summary>Rotates adjacent feature pairs in each attention head and restores the flat feature axis.</summary>
     void Rotate(string input, string output)
     {
         graph.Op("Reshape", [input, "heads"], $"{input}_heads");
@@ -120,6 +130,7 @@ internal sealed class FusedTransformer(int batch, int width, bool tiled)
         graph.Op("Reshape", [$"{input}_sum", "flat"], output);
     }
 
+    /// <summary>Applies rotary attention and per-head gates before adding the input residual.</summary>
     void Attention()
     {
         Normalize("x", "attention_gamma", "a");
@@ -143,6 +154,10 @@ internal sealed class FusedTransformer(int batch, int width, bool tiled)
         graph.Op("Add", ["delta", "x"], "residual");
     }
 
+    /// <summary>
+    /// Projects the normalized residual through the hidden layer and adds the result in full
+    /// precision.
+    /// </summary>
     void FeedForward()
     {
         Normalize("residual", "ff_gamma", "ff");

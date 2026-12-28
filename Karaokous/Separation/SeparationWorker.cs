@@ -10,6 +10,9 @@ internal static class SeparationWorker
 {
     internal const string Command = "--separation-worker";
 
+    /// <summary>Opens the runtime, model and audio streams specified by the parent player.</summary>
+    /// <param name="args">Command, model, runtime, weights, input and output paths, and optional GPU flag.</param>
+    /// <returns>Zero on success or one after reporting a failure to standard error.</returns>
     public static int Run(string[] args)
     {
         try
@@ -30,21 +33,28 @@ internal static class SeparationWorker
             using var output = File.Create(args[5]);
 
             Separate(new StereoTrack(input), output, roformer, model);
+
             return 0;
         }
         catch (Exception error)
         {
             Console.Error.WriteLine(error);
+
             return 1;
         }
     }
 
+    /// <summary>Exits the worker as soon as the parent closes its end of the input pipe.</summary>
     static void WatchParent()
     {
         Console.OpenStandardInput().ReadByte();
         Environment.Exit(1);
     }
 
+    /// <summary>
+    /// Writes interleaved stereo samples and reports progress in whole percentages. Checks the final
+    /// frame count against the input.
+    /// </summary>
     static void Separate(StereoTrack source, Stream destination, bool roformer, IPredictionModel model)
     {
         long written = 0;

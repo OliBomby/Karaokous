@@ -9,6 +9,7 @@ namespace Karaokous.Separation;
 /// <summary>Builds one of the four small ONNX programs used to run EP317.</summary>
 internal sealed class OnnxGraph(string name)
 {
+    /// <summary>Mutable graph used to assemble nodes and connect session boundaries.</summary>
     internal GraphProto Graph { get; } = new() { Name = name };
 
     /// <summary>Names a float32 tensor at a boundary between sessions.</summary>
@@ -41,9 +42,11 @@ internal sealed class OnnxGraph(string name)
         return model.ToByteArray();
     }
 
+    /// <summary>Creates a scalar integer attribute such as a split axis or head count.</summary>
     internal static AttributeProto Integer(string name, long value) =>
         new() { Name = name, I = value, Type = AttributeType.Int };
 
+    /// <summary>Appends a single-output node, selecting the Microsoft domain for fused attention and GELU.</summary>
     public void Op(string op, string[] inputs, string output, params AttributeProto[] attributes)
     {
         Graph.Node.Add(new NodeProto
@@ -56,15 +59,19 @@ internal sealed class OnnxGraph(string name)
         });
     }
 
+    /// <summary>Converts a named tensor to the precision required by the next operation.</summary>
     public void Cast(string input, string output, DataType type) =>
         Op("Cast", [input], output, Integer("to", (int)type));
 
+    /// <summary>Adds a one-dimensional int64 constant for shapes, indices or axes.</summary>
     public void Integers(string name, params long[] values) =>
         Constant(name, DataType.Int64, MemoryMarshal.AsBytes(values.AsSpan()), [values.Length]);
 
+    /// <summary>Adds a float32 constant with the supplied shape, or a scalar when no shape is specified.</summary>
     public void Floats(string name, ReadOnlySpan<float> values, params long[] shape) =>
         Constant(name, DataType.Float, MemoryMarshal.AsBytes(values), shape);
 
+    /// <summary>Copies constant data into the graph so the source span can be released.</summary>
     void Constant(string name, DataType type, ReadOnlySpan<byte> bytes, long[] dimensions)
     {
         Graph.Initializer.Add(new TensorProto

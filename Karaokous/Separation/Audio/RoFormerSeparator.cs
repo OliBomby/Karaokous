@@ -21,6 +21,7 @@ internal sealed class RoFormerSeparator
     internal static readonly long[] InputShape = [1, Frames, Bins * 4];
     internal static readonly long[] OutputShape = [1, 1, Bins * 2, Frames, 2];
 
+    /// <summary>Keeps FFT state and complex samples private to one worker.</summary>
     sealed class Transform
     {
         public readonly FastFourierTransform Fft = new(Size);
@@ -34,6 +35,7 @@ internal sealed class RoFormerSeparator
     readonly float[] audio = new float[Window * 2];
     readonly float[] scale;
 
+    /// <summary>Precomputes the gain needed to undo overlapping analysis and synthesis windows.</summary>
     public RoFormerSeparator()
     {
         // The hop does not divide the FFT size. Normalize by the actual window
@@ -45,11 +47,15 @@ internal sealed class RoFormerSeparator
                 energy[t * Hop + i] += hann[i] * hann[i];
 
         scale = new float[Window];
+
         for (int i = 0; i < Window; i++)
             scale[i] = 1 / energy[Size / 2 + i];
     }
 
     /// <summary>Advances by four seconds, using mirrored context at both ends of a song.</summary>
+    /// <param name="source">Seekable stereo recording at 44.1 kHz.</param>
+    /// <param name="predict">Replaces a copy of the input spectrum with a frequency-major vocal mask.</param>
+    /// <param name="write">Consumes interleaved stereo samples before the buffer is reused.</param>
     public void Separate(StereoTrack source, Action<float[]> predict, Action<ReadOnlySpan<float>> write)
     {
         var input = new float[2 * (Step + Window)];
@@ -88,6 +94,10 @@ internal sealed class RoFormerSeparator
         }
     }
 
+    /// <summary>Copies a stereo window, reflecting samples that fall outside the recording.</summary>
+    /// <param name="input">Interleaved left and right samples.</param>
+    /// <param name="start">First stereo frame relative to the input buffer. May be negative.</param>
+    /// <param name="available">Number of complete stereo frames in the buffer.</param>
     void FillWindow(float[] input, int start, int available)
     {
         for (int i = 0; i < Window; i++)
@@ -98,11 +108,12 @@ internal sealed class RoFormerSeparator
         }
     }
 
-    // Mirror without duplicating either edge, even for clips only a few samples long.
+    /// <summary>Mirrors an index without repeating either edge, even for clips only a few samples long.</summary>
     static int Reflect(int index, int length)
     {
         if ((uint)index < length)
             return index;
+
         if (length <= 1)
             return 0;
 
@@ -112,6 +123,7 @@ internal sealed class RoFormerSeparator
         return Math.Min(position, period - position);
     }
 
+    /// <summary>Blends the previous prediction's tail into the start of the current instrumental window.</summary>
     void Crossfade(float[] tail, int count)
     {
         for (int i = 0; i < count; i++)
@@ -125,6 +137,7 @@ internal sealed class RoFormerSeparator
         }
     }
 
+    /// <summary>Writes each frame in frequency order with a real and imaginary pair for each channel.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Analyze(Transform transform, int first, int end)
     {
@@ -143,14 +156,24 @@ internal sealed class RoFormerSeparator
 
                 for (int bin = 0; bin < Bins; bin++)
                 {
-                    int k = (t * Bins + bin) * 4 + 2 * channel;
-                    spectrum[k] = (float)frame[bin].Real;
-                    spectrum[k + 1] = (float)frame[bin].Imaginary;
+                    int spectrumOffset = (t * Bins + bin) * 4 + 2 * channel;
+
+                    spectrum[spectrumOffset] = (float)frame[bin].Real;
+                    spectrum[spectrumOffset + 1] = (float)frame[bin].Imaginary;
                 }
             }
         }
     }
 
+    /// <summary>
+    /// Converts the masked spectrum back to vocals and subtracts each windowed frame from the
+    /// original stereo audio.
+    /// </summary>
+    /// <param name="transform">FFT and scratch buffer owned by this worker.</param>
+    /// <param name="first">First FFT frame, including overlap from the preceding batch.</param>
+    /// <param name="end">Exclusive end of the FFT frame range.</param>
+    /// <param name="startSample">First sample per channel this worker may update.</param>
+    /// <param name="endSample">Exclusive end of this worker's sample range.</param>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void SubtractVocals(Transform transform, int first, int end, int startSample, int endSample)
     {
@@ -165,18 +188,21 @@ internal sealed class RoFormerSeparator
                 // The input is time-major, but the mask is frequency-major.
                 for (int bin = 0; bin < Bins; bin++)
                 {
-                    int k = (t * Bins + bin) * 4 + 2 * channel;
-                    int j = ((bin * 2 + channel) * Frames + t) * 2;
-                    var value = new Complex(spectrum[k], spectrum[k + 1]);
-                    var vocal = value * new Complex(mask[j], mask[j + 1]);
+                    int spectrumOffset = (t * Bins + bin) * 4 + 2 * channel;
+                    int maskOffset = ((bin * 2 + channel) * Frames + t) * 2;
+
+                    var sample = new Complex(spectrum[spectrumOffset], spectrum[spectrumOffset + 1]);
+                    var vocal = sample * new Complex(mask[maskOffset], mask[maskOffset + 1]);
 
                     frame[bin] = vocal;
+
                     if (bin != 0 && bin != Size / 2)
                         frame[Size - bin] = Complex.Conjugate(vocal);
                 }
 
                 transform.Fft.Inverse(frame);
 
+                // Neighboring workers reconstruct the overlap but write disjoint samples.
                 for (int i = Math.Max(0, startSample - start); i < Math.Min(Size, endSample - start); i++)
                 {
                     int at = start + i;

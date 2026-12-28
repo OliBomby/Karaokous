@@ -65,6 +65,8 @@ internal sealed class StageView : IDisposable
     }
 
     /// <summary>Selects the available still or video frame and fills the space around it.</summary>
+    /// <param name="time">Playback position in seconds before applying the video offset.</param>
+    /// <param name="playing">Whether playback is advancing and may need another animation frame.</param>
     public void DrawBackground(double time, bool playing = false)
     {
         if (playing && (!preview || video != null))

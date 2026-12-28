@@ -118,6 +118,12 @@ internal sealed class Canvas : IDisposable
     }
 
     /// <summary>Moves the lyric shadow with its row and fades it at draw time on the GPU.</summary>
+    /// <param name="mask">Reusable shadow image for this singer.</param>
+    /// <param name="x">Left edge in theme coordinates.</param>
+    /// <param name="y">Top edge in theme coordinates.</param>
+    /// <param name="w">Width in theme units.</param>
+    /// <param name="h">Height in theme units.</param>
+    /// <param name="opacity">Shadow opacity from zero to one.</param>
     public void DrawShadow(StageImage mask, double x, double y, double w, double h, double opacity)
     {
         // Software canvases can reuse a pre-scaled sprite. On the GPU, keep
@@ -130,6 +136,7 @@ internal sealed class Canvas : IDisposable
 
         var image = mask.AtSize(mask.Width, mask.Height, 255);
         var bounds = SKRect.Create((float)(x * Scale), (float)(y * Scale), (float)(w * Scale), (float)(h * Scale));
+
         Draw(image, bounds, opacity);
     }
 
@@ -185,6 +192,8 @@ internal sealed class Canvas : IDisposable
     }
 
     /// <summary>Fits a live frame and fills any bars with its optional blurred thumbnail.</summary>
+    /// <param name="frame">Current decoded picture at its original resolution.</param>
+    /// <param name="blur">Optional thumbnail stretched to the frame's aspect ratio behind the video.</param>
     public void Video(StageImage frame, StageImage? blur)
     {
         // Keep both textures at source resolution. Resizing them on the CPU
@@ -203,6 +212,7 @@ internal sealed class Canvas : IDisposable
                 target.ClipRect(bounds, SKClipOperation.Difference);
 
             var thumbnail = blur.AtSize(blur.Width, blur.Height, 255);
+
             target.DrawImage(thumbnail, viewport.AspectFill(size), sampling);
         }
 
@@ -232,6 +242,8 @@ internal sealed class Canvas : IDisposable
     /// <summary>
     /// Draws a still at two sizes without replacing its cached image twice per frame.
     /// </summary>
+    /// <param name="still">Picture used for both the cropped backdrop and the fitted foreground.</param>
+    /// <param name="darken">Whether to dim the backdrop before drawing the foreground.</param>
     public void LetterboxStill(StageImage still, bool darken)
     {
         var original = still.AtSize(still.Width, still.Height, 255);

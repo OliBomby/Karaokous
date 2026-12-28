@@ -17,11 +17,13 @@ internal static class BrowserArtwork
     {
         if (image == null)
             return null;
+
         if (current?.Source == image)
             return current;
 
         var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
         BrowserAnimation.ZoomBackground(brush, 0);
+
         return brush;
     }
 

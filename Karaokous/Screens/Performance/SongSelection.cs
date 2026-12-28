@@ -8,6 +8,8 @@ internal sealed class SongSelection
     public Song Song { get; private set; }
     public Chart Chart { get; private set; }
     public Request? Request { get; }
+
+    /// <summary>True for both a queued request and a song picked by playlist autoplay.</summary>
     public bool FromPlaylist { get; }
 
     public int? PartIndex { get; set; }
@@ -16,6 +18,9 @@ internal sealed class SongSelection
     public Part[] Voices => PartIndex is int index ? [Chart.Parts[index]] : Chart.Parts;
 
     /// <summary>Reads the chosen chart and associates it with an optional waiting request.</summary>
+    /// <param name="file">Path to the selected chart.</param>
+    /// <param name="request">Queued request to claim once playback starts, if any.</param>
+    /// <param name="autoplay">True when the playlist picked the song after the queue emptied.</param>
     public SongSelection(string file, Request? request, bool autoplay = false)
     {
         (Song, Chart) = Charts.Read(file);

@@ -25,10 +25,14 @@ internal sealed class RoFormerModel : IPredictionModel
     readonly int bandBatch;
     readonly int frameBatch;
 
+    /// <summary>Creates the four graph stages for the selected backend and adapter.</summary>
     public RoFormerModel(string path, Backend backend)
         : this(path, backend.Layout, backend.Accelerated ? backend.Adapter : null) { }
 
-    /// <summary>A null adapter lets the reference tests run the same graphs on CPU.</summary>
+    /// <summary>Builds the graph sessions and pins the layer weights for the selected layout.</summary>
+    /// <param name="path">Path to the pinned EP317 model.</param>
+    /// <param name="layout">Batch sizes, graph construction and execution strategy.</param>
+    /// <param name="adapter">Accelerator index, or null to use CPU sessions.</param>
     internal RoFormerModel(string path, Layout layout, int? adapter)
     {
         (bandBatch, frameBatch) = layout switch
@@ -73,14 +77,20 @@ internal sealed class RoFormerModel : IPredictionModel
         }
     }
 
+    /// <summary>
+    /// Registers a resource for disposal in reverse construction order, including on startup failure.
+    /// </summary>
     T Own<T>(T resource) where T : IDisposable
     {
         resources.Push(resource);
+
         return resource;
     }
 
-    // Borrow the model's read-only weight bytes instead of allocating a second
-    // copy of every layer. The resource stack releases the tensor before its pin.
+    /// <summary>
+    /// Pins the model's weight bytes for a tensor without copying them. The resource stack releases
+    /// the tensor before its pin.
+    /// </summary>
     unsafe OrtValue BindParameter(TensorProto tensor)
     {
         var bytes = tensor.RawData.Memory;
@@ -90,9 +100,11 @@ internal sealed class RoFormerModel : IPredictionModel
             TensorElementType.Float, tensor.Dims.ToArray(), (nint)pin.Pointer, bytes.Length));
     }
 
+    /// <summary>Creates a separate session for each worker sharing the same transformer graph.</summary>
     InferenceSession[] Sessions(byte[] graph, SessionOptions options, int workers) =>
         Enumerable.Range(0, workers).Select(_ => Own(new InferenceSession(graph, options))).ToArray();
 
+    /// <summary>Replaces the input spectrum with a validated vocal mask using host or device buffers.</summary>
     public void Predict(float[] spectrum)
     {
         using var input = OrtValue.CreateTensorValueFromMemory(spectrum, RoFormerSeparator.InputShape);
@@ -103,6 +115,10 @@ internal sealed class RoFormerModel : IPredictionModel
             RunTiled(memory!, input, spectrum);
     }
 
+    /// <summary>
+    /// Alternates time and frequency attention in host memory and passes the final frame-major tensor
+    /// to the decoder.
+    /// </summary>
     void RunOnHost(HostTransformer buffers, OrtValue input, float[] spectrum)
     {
         buffers.Encode(encoder, run, input);
@@ -119,6 +135,7 @@ internal sealed class RoFormerModel : IPredictionModel
         Decode([encoded], spectrum);
     }
 
+    /// <summary>Keeps activations on the device, releasing each tile grid once the next layer has read it.</summary>
     void RunTiled(OrtMemoryInfo device, OrtValue input, float[] spectrum)
     {
         var grid = TileGrid.Run(encoder, run, device, [input], groups: 1, []);
@@ -143,6 +160,10 @@ internal sealed class RoFormerModel : IPredictionModel
         }
     }
 
+    /// <summary>
+    /// Joins the final activations into a vocal mask and validates it before overwriting the
+    /// spectrum.
+    /// </summary>
     void Decode(OrtValue[] inputs, float[] spectrum)
     {
         using var output = decoder.Run(run, decoder.InputNames, inputs, decoder.OutputNames);

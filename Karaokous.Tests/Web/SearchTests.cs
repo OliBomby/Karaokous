@@ -70,7 +70,7 @@ public sealed class SearchTests : IDisposable
         Assert.Equal(prefixes.Take(10), Lookup("a"));
     }
 
-    // Capture each request's callback so the test can deliver responses out of order.
+    /// <summary>Captures one request's callback so the test can deliver responses out of order.</summary>
     Action<JsValue[]> OpenSearchTab()
     {
         client.Invoke("openTab");
@@ -81,6 +81,7 @@ public sealed class SearchTests : IDisposable
 
     JsValue Song(string name) => new JsObject(client) { ["name"] = name };
 
+    /// <summary>Collects the suggestions returned by the registered typeahead handler.</summary>
     JsValue[] Lookup(string query) => client.Invoke("lookup", query).AsArray().ToArray();
 
     public void Dispose() => client.Dispose();

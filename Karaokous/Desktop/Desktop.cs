@@ -49,7 +49,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
         Invalidate();
     }
 
-    /// <summary>Synchronizes visible menus and the stage after a desktop action.</summary>
+    /// <summary>Refreshes the desktop after the browser publishes a new song list.</summary>
     void OnSongsChanged()
     {
         if (Current is BrowserViewModel)

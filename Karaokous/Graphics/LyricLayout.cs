@@ -44,6 +44,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     public ReadOnlySpan<Panel> Panels(double height)
     {
         var grid = VoiceGrid.Fit(parts.Length, height);
+
         // A duet needs room below the midpoint for P1's pair and P2's bottom margin.
         double scale = parts.Length switch
         {
@@ -51,6 +52,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             2 => Math.Clamp(height / 2 / (VoiceGrid.PairHeight + BottomMargin), .05, 1),
             _ => Math.Max(.05, grid.Scale)
         };
+
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
 
         if (width != available)
@@ -77,6 +79,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         {
             bool centered = parts.Length == 1 ? settings.Centered : index == 0;
             double baseline = centered ? middle : height - BottomMargin * scale;
+
             return (Canvas.Width / 2d, baseline);
         }
 

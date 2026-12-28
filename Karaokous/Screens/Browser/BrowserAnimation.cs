@@ -96,6 +96,9 @@ internal sealed class BrowserAnimation
     /// The theme uses linear light, so doubling intensity means multiplying
     /// the displayed color by the square root of two at the peak.
     /// </summary>
+    /// <param name="playback">Seconds into the selected recording, or null before playback.</param>
+    /// <param name="idle">Seconds since the last interaction, used when the playback beat is unavailable.</param>
+    /// <param name="bpm">Chart tempo in beats per minute.</param>
     internal static double BeatOpacity(double? playback, double idle, double bpm)
     {
         // Without playback, the original browser pulses every other chart
@@ -106,6 +109,7 @@ internal sealed class BrowserAnimation
             : .5 + idle * (beatsPerSecond > 0 ? beatsPerSecond : 1) / 2;
 
         double brightness = 1 + Math.Pow(Math.Cos(Math.PI * phase), 10);
+
         return Math.Sqrt(brightness) - 1;
     }
 

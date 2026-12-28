@@ -17,8 +17,10 @@ internal sealed class MdxTransform
     readonly Complex[] scratch = new Complex[Size];
     static readonly Complex[] Phase = new Complex[Size];
 
+    /// <summary>In-place FFT buffer. The forward pass writes only the first half.</summary>
     public Complex[] Frame { get; } = new Complex[Size];
 
+    /// <summary>Precomputes the phase factors that combine the three smaller transforms.</summary>
     static MdxTransform()
     {
         for (int i = 0; i < Size; i++)
@@ -47,6 +49,7 @@ internal sealed class MdxTransform
 
         // The model only consumes the positive half of the forward transform.
         int count = inverse ? Size : Size / 2;
+
         for (int k = 0; k < count; k++)
         {
             int bin = k % Part;

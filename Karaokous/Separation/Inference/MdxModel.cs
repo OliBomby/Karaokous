@@ -8,6 +8,7 @@ internal sealed class MdxModel : IPredictionModel
     readonly InferenceSession session;
     readonly RunOptions run;
 
+    /// <summary>Opens one MDX session with the thread pool and provider selected for this attempt.</summary>
     public MdxModel(string path, Backend backend)
     {
         using var options = backend.Layout == Layout.Parallel
@@ -18,6 +19,7 @@ internal sealed class MdxModel : IPredictionModel
         run = new RunOptions();
     }
 
+    /// <summary>Replaces all four input planes with the validated instrumental spectrum.</summary>
     public void Predict(float[] spectrum)
     {
         using var input = OrtValue.CreateTensorValueFromMemory(spectrum, MdxSeparator.Shape);

@@ -48,6 +48,7 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
             return (picture.Cover, picture.Aspect);
 
         var fallback = theme.Picture("no_cover.svg");
+
         return fallback == null ? null : (fallback, fallback.Size.Width / fallback.Size.Height);
     }
 

@@ -16,6 +16,8 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     /// Whether the current performance started from the playlist.
     /// </summary>
     public bool FromPlaylist => choice is { FromPlaylist: true };
+
+    /// <summary>Whether this performance may continue with a random song when the queue empties.</summary>
     public bool Autoplay => FromPlaylist && settings.Autoplay;
 
     /// <summary>Current performance stage, valid only after the selected recording has opened.</summary>
@@ -41,6 +43,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
             return null;
 
         bool autoplay = Autoplay;
+
         return display.Canvas.CreateScene(() => current.Draw(showLyrics, autoplay));
     }
 

@@ -178,6 +178,8 @@ internal sealed class Stage : IDisposable
     }
 
     /// <summary>Samples the playback clock once for the background, progress bar and lyrics.</summary>
+    /// <param name="showLyrics">Whether to draw the selected vocal parts over the background.</param>
+    /// <param name="autoplay">Whether to show the autoplay prompt after the last cue.</param>
     public void Draw(bool showLyrics = true, bool autoplay = false)
     {
         double time = Position;

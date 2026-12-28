@@ -19,7 +19,10 @@ internal sealed class MenuTheme(string name) : IDisposable
     readonly Typography type = new(name);
     readonly Dictionary<string, Bitmap?> pictures = [];
     readonly Dictionary<(string, string), Ink> labels = [];
+
+    /// <summary>Loads song artwork separately from the theme's permanent pictures.</summary>
     public SongPictures Songs { get; } = new(name);
+
     long pixels;
 
     public string Name => name;

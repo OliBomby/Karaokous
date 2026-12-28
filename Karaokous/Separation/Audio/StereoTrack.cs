@@ -11,6 +11,7 @@ internal sealed class StereoTrack
     const int BytesPerFrame = 2 * sizeof(float);
     readonly Stream source;
 
+    /// <summary>Borrows a seekable stream containing complete stereo frames. The caller retains ownership.</summary>
     public StereoTrack(Stream source)
     {
         if (source.Length == 0 || source.Length % BytesPerFrame != 0)
@@ -19,6 +20,7 @@ internal sealed class StereoTrack
         this.source = source;
     }
 
+    /// <summary>Total stereo frames in the recording.</summary>
     public long Length => source.Length / BytesPerFrame;
 
     /// <summary>Reads as many complete frames as fit, leaving the rest of the buffer untouched.</summary>

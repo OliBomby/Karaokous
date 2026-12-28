@@ -24,6 +24,9 @@ internal sealed class Ep317
     readonly Dictionary<string, TensorProto> weights;
     readonly Dictionary<string, int> producers = new();
 
+    /// <summary>
+    /// Indexes the pinned export by initializer and node output name for subsequent graph extraction.
+    /// </summary>
     public Ep317(string path)
     {
         model = ReadModel(path);
@@ -34,8 +37,10 @@ internal sealed class Ep317
                 producers[output] = i;
     }
 
-    // Parse the large tensor fields directly from a read-only view. Protobuf copies
-    // them into owned ByteStrings, so no reference to the mapping escapes this call.
+    /// <summary>
+    /// Parses the mapped export without first copying the entire file. Protobuf owns the tensor bytes
+    /// after the view is released.
+    /// </summary>
     static unsafe ModelProto ReadModel(string path)
     {
         using var stream = File.OpenRead(path);
@@ -57,8 +62,10 @@ internal sealed class Ep317
         }
     }
 
-    // These output names are boundaries in the checksum-pinned export. Skip
-    // the reshapes between layers because we transpose the batches ourselves.
+    /// <summary>
+    /// Selects nodes after the input boundary through the output node. The boundaries skip reshapes
+    /// between layers because the caller transposes batches.
+    /// </summary>
     NodeProto[] Between(string input, string output)
     {
         int start = input == "input" ? 0 : producers[input] + 1;
@@ -67,16 +74,19 @@ internal sealed class Ep317
         return model.Graph.Node.Skip(start).Take(count).ToArray();
     }
 
+    /// <summary>Locates a transformer by the numbered view and residual outputs in the pinned export.</summary>
     NodeProto[] Layer(int index)
     {
         string input = index == 0 ? "view" : $"view_{index * 8}";
+
         return Between(input, $"add_{index * 6 + 5}");
     }
 
-    // Preserve first-use order: each layer feeds the reusable graph by position.
+    /// <summary>Yields initializers in first-use order so each layer supplies the same parameter positions.</summary>
     IEnumerable<TensorProto> Weights(NodeProto[] nodes) =>
         nodes.SelectMany(n => n.Input).Distinct().Where(weights.ContainsKey).Select(name => weights[name]);
 
+    /// <summary>Distinguishes learned weights from fixed scalars and rotary tables shared by all layers.</summary>
     static bool IsParameter(TensorProto tensor) =>
         tensor.DataType == (int)DataType.Float && tensor.RawData.Length > sizeof(float)
         && tensor.Name != "einsum" && !tensor.Name.StartsWith("cos_") && !tensor.Name.StartsWith("sin_");
@@ -84,6 +94,7 @@ internal sealed class Ep317
     /// <summary>Returns learned weights in the input order shared by both transformer graphs.</summary>
     public IEnumerable<TensorProto> Parameters(int layer) => Weights(Layer(layer)).Where(IsParameter);
 
+    /// <summary>Builds the graph that converts the spectrum into band-major activations or a grid of tiles.</summary>
     public byte[] Encoder(bool tiled)
     {
         var nodes = Between("input", "view");
@@ -100,6 +111,7 @@ internal sealed class Ep317
         return graph.Encode(model);
     }
 
+    /// <summary>Builds the vocal mask graph, reassembling tiled activations in frame order when needed.</summary>
     public byte[] Decoder(bool tiled)
     {
         var nodes = Between("add_143", "output");
@@ -123,8 +135,10 @@ internal sealed class Ep317
         return graph.Encode(model);
     }
 
-    // A few DirectML drivers return the wrong halves of the decoder's gate.
-    // The bias length tells us the exact boundary between signal and gate.
+    /// <summary>
+    /// Uses the projection bias length to split signal and gate explicitly on DirectML drivers that
+    /// return the wrong halves.
+    /// </summary>
     void SplitGate(OnnxGraph graph, NodeProto split)
     {
         string input = split.Input.Single();
@@ -138,6 +152,9 @@ internal sealed class Ep317
     }
 
     /// <summary>Builds one transformer for either the time or the frequency axis.</summary>
+    /// <param name="time">True to attend over frames, false to attend over frequency bands.</param>
+    /// <param name="batch">Number of independent sequences per call.</param>
+    /// <param name="layout">Graph layout and precision selected for the backend.</param>
     public byte[] Transformer(bool time, int batch, Layout layout)
     {
         int width = time ? Frames : Bands;
@@ -172,7 +189,9 @@ internal sealed class Ep317
         return graph.Encode(model);
     }
 
-    // Expand and Reshape constants encode the independent batch size in their first dimension.
+    /// <summary>
+    /// Adjusts the leading batch dimension in Expand and Reshape constants for the selected layout.
+    /// </summary>
     static TensorProto ResizeBatch(TensorProto tensor, int rows, int batch)
     {
         if (tensor.DataType != (int)DataType.Int64 || tensor.RawData.Length < sizeof(long) ||

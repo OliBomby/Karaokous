@@ -92,8 +92,8 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     }
 
     /// <summary>
-    /// Retire the old scene on the dispatcher. Probing, starting FFmpeg,
-    /// opening the audio device and joining old decoder threads can all block.
+    /// Retires the old scene on the dispatcher and opens the selected recording on a worker.
+    /// Only the request that still owns the player may start audio or report an error.
     /// </summary>
     async void PlaySelection()
     {
@@ -109,23 +109,32 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
         requested = song;
         cancellation = new CancellationTokenSource();
         var token = cancellation.Token;
+
+        // Capture the canvas and playback mode before leaving the dispatcher.
         var canvas = display.Canvas;
         bool jukebox = Jukebox;
         var previous = closing;
 
+        // Wait for the previous decoder to release the audio device before opening another.
         var task = opening = Task.Run(async () =>
         {
             await previous;
             token.ThrowIfCancellationRequested();
 
             double start = 0;
-            if (!jukebox)
-                start = song.Preview > 0 ? song.Preview : Math.Min(30, MediaInfo.DurationOf(song) / 3);
 
+            if (!jukebox)
+                start = song.Preview > 0
+                    ? song.Preview
+                    : Math.Min(30, MediaInfo.DurationOf(song) / 3);
+
+            // Probing the duration can outlast the selection.
             token.ThrowIfCancellationRequested();
+
             return new Stage(canvas, settings, song, null, [], start);
         });
 
+        // Resume on the dispatcher to publish the player and update the browser.
         try
         {
             var next = await task;
@@ -160,7 +169,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
         }
     }
 
-    /// <summary>Never let a superseded preview start playing or hold the output device.</summary>
+    /// <summary>Transfers a superseded preview to a worker that releases its output device.</summary>
     void CancelOpening()
     {
         if (opening is not { } pending)
@@ -175,6 +184,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
         closing = Task.Run(async () =>
         {
             Stage stale;
+
             try
             {
                 stale = await pending;
@@ -196,6 +206,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             player.Audio.Pause(!player.Audio.Paused);
     }
 
+    /// <summary>Seeks within the active browser recording, if one is open.</summary>
     public void Jump(int direction) => player?.Jump(direction);
 
     /// <summary>Whether the stage belongs behind the current selection or the jukebox.</summary>

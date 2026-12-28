@@ -58,6 +58,7 @@ public sealed class RenderingTests
         for (int y = 0; y < 480; y++)
         {
             var color = y is >= 150 and < 330 ? SkiaSharp.SKColors.Red : expected;
+
             for (int x = 0; x < 320; x++)
                 Assert.Equal(color, surface.Bitmap.GetPixel(x, y));
         }
@@ -153,10 +154,12 @@ public sealed class RenderingTests
         }
 
         Draw(344, 144);
+
         for (int x = 0; x < 344; x++)
             Assert.Equal(x is >= 44 and < 300 ? movie : bar, surface.Bitmap.GetPixel(x, 72));
 
         Draw(320, 240);
+
         for (int y = 0; y < 240; y++)
             Assert.Equal(y is >= 30 and < 210 ? movie : bar, surface.Bitmap.GetPixel(160, y));
     }
@@ -272,6 +275,7 @@ public sealed class RenderingTests
             surface.Begin();
             lyrics.Draw(time);
             canvas.End();
+
             return surface.Bitmap.GetPixelSpan().ToArray();
         }
 
@@ -313,6 +317,7 @@ public sealed class RenderingTests
             }
 
             Draw(2.125);
+
             return surface.Bitmap.GetPixelSpan().ToArray();
         }
 

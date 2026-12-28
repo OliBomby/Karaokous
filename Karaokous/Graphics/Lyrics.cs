@@ -12,6 +12,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
 
     readonly LyricLayout layout = new(canvas.Text, parts, settings);
     readonly Style highlight = canvas.Text.StyleFor("sing_lyricshighlight");
+
     // Keep each singer's mask between frames, even in a duet.
     readonly Shadow[] shadows = parts.Select(_ => new Shadow(canvas)).ToArray();
     readonly Row?[] prepared = new Row?[parts.Length];
@@ -36,6 +37,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
                 continue;
 
             var row = panel.Rows[index];
+
             if (row.Start < time + LookAheadSeconds)
                 DrawPair(panel, index, shadows[i], time);
 
@@ -52,17 +54,22 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     }
 
     /// <summary>Spreads rasterization across the frames leading up to a line change.</summary>
+    /// <param name="rows">Timed rows for one singer.</param>
+    /// <param name="index">Current row, followed by up to two rows needed during the slide.</param>
+    /// <returns>True if a syllable was prepared, false if all required styles are cached.</returns>
     bool PrepareTransition(Row[] rows, int index)
     {
         // The preview changes style as it slides up, and the following
         // row may become visible on that same frame.
         var text = canvas.Text;
+
         if (text.PrepareLyric(rows[index].Notes, layout.Current))
             return true;
 
         if (index + 1 < rows.Length)
         {
             var next = rows[index + 1].Notes;
+
             if (text.PrepareLyric(next, layout.Preview) || text.PrepareLyric(next, layout.Current))
                 return true;
         }

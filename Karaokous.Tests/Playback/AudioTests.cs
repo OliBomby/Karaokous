@@ -206,6 +206,7 @@ public sealed class AudioTests
         {
             var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             screens.ScreenChanged += changed.SetResult;
+
             try
             {
                 await changed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);

@@ -72,6 +72,7 @@ public sealed class BrowserTests
             target.Save(png, PngBitmapEncoderOptions.Default);
 
             using var result = SKBitmap.Decode(png.ToArray());
+
             return result.Pixels;
         }
 
@@ -88,6 +89,7 @@ public sealed class BrowserTests
             RenderRow(seconds).Skip(300).Take(60).Sum(pixel => (int)pixel.Red) / 255d;
 
         double previous = Edge(19.5);
+
         for (int frame = 1; frame <= 60; frame++)
         {
             double current = Edge(19.5 + frame / 60d);
@@ -180,6 +182,7 @@ public sealed class BrowserTests
             preview.PlayerChanged += () =>
             {
                 changes++;
+
                 if (preview.ShowVideo)
                     active.TrySetResult();
             };
@@ -231,6 +234,7 @@ public sealed class BrowserTests
         {
             scene.Paint(target, 320, 180);
             var pixel = bitmap.GetPixel(160, 90);
+
             if (pixel.Red > 240 && pixel.Blue < 20)
                 break;
 

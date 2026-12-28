@@ -3,6 +3,8 @@ namespace Karaokous.Separation;
 /// <summary>Replaces one input spectrum with a validated prediction, leaving it intact on failure.</summary>
 internal interface IPredictionModel : IDisposable
 {
+    /// <summary>Validates the prediction before replacing the input so a failed window can be retried.</summary>
+    /// <param name="spectrum">Input spectrum overwritten with the backing track or vocal mask on success.</param>
     void Predict(float[] spectrum);
 }
 
@@ -12,6 +14,10 @@ internal sealed class PredictionModel(string weights, bool roformer, bool requir
     Backend backend = Backend.Preferred(roformer);
     IPredictionModel? model;
 
+    /// <summary>
+    /// Retries the unchanged spectrum on the next eligible backend until a prediction succeeds or the
+    /// fallback options run out.
+    /// </summary>
     public void Predict(float[] spectrum)
     {
         while (true)
@@ -41,6 +47,7 @@ internal sealed class PredictionModel(string weights, bool roformer, bool requir
         }
     }
 
+    /// <summary>Opens the selected model and checks accelerated RoFormer output against the CPU reference.</summary>
     IPredictionModel Load()
     {
         if (roformer)
@@ -60,6 +67,7 @@ internal sealed class PredictionModel(string weights, bool roformer, bool requir
         }
 
         Console.WriteLine($"Backend: {backend.Label}");
+
         return model;
     }
 

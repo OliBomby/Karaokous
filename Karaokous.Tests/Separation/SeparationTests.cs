@@ -12,6 +12,7 @@ public sealed class SeparationTests
     {
         const int step = MdxSeparator.Step;
         var samples = new float[2 * (3 * step + 1)];
+
         for (int i = 0; i < 3; i++)
             samples[2 * (i * step + step / 2)] = .5f;
 
@@ -42,6 +43,7 @@ public sealed class SeparationTests
         float[] samples = [0f, .5f];
         using var source = new MemoryStream(MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
         int written = 0;
+
         new MdxSeparator().Separate(new StereoTrack(source), _ => { }, block =>
         {
             written += block.Length;

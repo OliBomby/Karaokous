@@ -15,6 +15,7 @@ internal static class MaskProbe
         0.810934f, 0.614753f, 0.876133f, 0.956291f, 0.924892f
     ];
 
+    /// <summary>Rejects a backend whose test mask differs from the reference by more than ten percent.</summary>
     public static void Validate(IPredictionModel model)
     {
         var timer = Stopwatch.StartNew();
@@ -39,9 +40,11 @@ internal static class MaskProbe
         }
 
         model.Predict(data);
+
         return data;
     }
 
+    /// <summary>Measures the error at the sampled mask positions relative to the CPU reference norm.</summary>
     internal static float RelativeError(float[] mask)
     {
         float error = 0;
