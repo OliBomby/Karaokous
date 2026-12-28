@@ -39,6 +39,9 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
 
     public PauseMenu? Pause => pause;
 
+    /// <summary>Waiting requests take priority, even if they arrived during a standalone song.</summary>
+    public bool ContinuePlaylist => queue.Count > 0 || playback.Autoplay;
+
     public event Action<string?> Ended
     {
         add => playback.Ended += value;
@@ -99,7 +102,7 @@ internal sealed class PerformanceViewModel(PlaybackSession playback, Settings se
     /// <summary>Synchronizes the pause overlay with the audio device's state.</summary>
     public void TogglePause()
     {
-        bool canSkip = playback.FromPlaylist && (queue.Count > 0 || settings.Autoplay);
+        bool canSkip = playback.FromPlaylist && ContinuePlaylist;
         pause = pause == null ? new PauseMenu(canSkip) : null;
         playback.Live.Audio.Pause(pause != null);
     }

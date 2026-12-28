@@ -15,7 +15,8 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     /// <summary>
     /// Whether the current performance started from the playlist.
     /// </summary>
-    public bool FromPlaylist => choice?.Request != null;
+    public bool FromPlaylist => choice is { FromPlaylist: true };
+    public bool Autoplay => FromPlaylist && settings.Autoplay;
 
     /// <summary>Current performance stage, valid only after the selected recording has opened.</summary>
     public Stage Live => stage ?? throw new InvalidOperationException("No performance is active.");
@@ -39,7 +40,8 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         if (stage is not { } current)
             return null;
 
-        return display.Canvas.CreateScene(() => current.Draw(showLyrics));
+        bool autoplay = Autoplay;
+        return display.Canvas.CreateScene(() => current.Draw(showLyrics, autoplay));
     }
 
     /// <summary>

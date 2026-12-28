@@ -53,7 +53,7 @@ Open **Playlist** from the home screen. In the song browser, **Insert** queues t
 - Use **↑ / ↓** to select a request. Press **→** or **Space** for song actions. Press **←** or choose **View more options** to add songs, shuffle or clear the playlist.
 - Press **Enter** to play a request directly, **Delete** to remove it, **Ctrl+↑ / ↓** to move it or **Ctrl+S** to shuffle. **Esc** closes a popup or returns to the song browser.
 - First-time singers get priority. A `~` marks a start time that may change. Under **Configure → Game**, set **Confirm songs ahead** to control how far ahead turns are fixed. Set **Playlist screen timeout** to zero to start each song yourself.
-- **Autoplay** picks from the current search and filter when the queue runs out. It skips songs marked broken. You can still play them manually.
+- **Autoplay** runs only in playlist mode. After the last request, the playlist screen returns and each timeout starts a random song from the current search and filter. Songs marked broken are skipped. A song played directly from the browser returns you there unless someone queued a request.
 
 ## Keyboard shortcuts
 
@@ -74,7 +74,7 @@ On macOS, use **Command** in place of **Ctrl**.
 | Ctrl+R / Ctrl+Shift+R | Reload from the start / reload at the current position |
 | Ctrl+S | Toggle the guide tone |
 
-In the pause menu, **Quit** returns to the browser. **Abort** also marks the song as broken. **Skip** appears during a playlist request if another song is queued or autoplay is on.
+In the pause menu, **Quit** returns to the browser. **Abort** also marks the song as broken. **Skip** appears during playlist playback if another song is queued or autoplay is on.
 
 | In the song browser | Action |
 | --- | --- |

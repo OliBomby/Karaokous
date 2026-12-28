@@ -123,7 +123,8 @@ internal sealed class StageView : IDisposable
     /// <param name="time">Elapsed song time in seconds.</param>
     /// <param name="duration">Length in seconds used to position the progress fill.</param>
     /// <param name="wait">Seconds until the next cue, or positive infinity if there are no further lyrics.</param>
-    public void DrawClock(double time = 0, double duration = 0, double wait = 0)
+    /// <param name="autoplay">Whether this performance can continue with a random playlist song.</param>
+    public void DrawClock(double time = 0, double duration = 0, double wait = 0, bool autoplay = false)
     {
         const double width = Canvas.Width * .4;
         var track = canvas.Image("sing_progressbg.svg");
@@ -140,7 +141,7 @@ internal sealed class StageView : IDisposable
 
         if (double.IsFinite(wait) && wait > 4)
             prompt = "   ENTER to skip instrumental break";
-        else if (!double.IsFinite(wait) && settings.Autoplay)
+        else if (!double.IsFinite(wait) && autoplay)
             prompt = "   Autoplay enabled";
 
         string label = $"{seconds / 60:00}:{seconds % 60:00}{prompt}";

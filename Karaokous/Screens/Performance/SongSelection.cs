@@ -8,6 +8,7 @@ internal sealed class SongSelection
     public Song Song { get; private set; }
     public Chart Chart { get; private set; }
     public Request? Request { get; }
+    public bool FromPlaylist { get; }
 
     public int? PartIndex { get; set; }
 
@@ -15,10 +16,11 @@ internal sealed class SongSelection
     public Part[] Voices => PartIndex is int index ? [Chart.Parts[index]] : Chart.Parts;
 
     /// <summary>Reads the chosen chart and associates it with an optional waiting request.</summary>
-    public SongSelection(string file, Request? request)
+    public SongSelection(string file, Request? request, bool autoplay = false)
     {
         (Song, Chart) = Charts.Read(file);
         Request = request;
+        FromPlaylist = request != null || autoplay;
     }
 
     /// <summary>Rereads an edited chart and reconciles the previously selected voices.</summary>

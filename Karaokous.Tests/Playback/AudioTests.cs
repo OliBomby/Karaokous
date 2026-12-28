@@ -1,4 +1,7 @@
 using System.Text.Json;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Microsoft.Extensions.DependencyInjection;
 using static SDL2.SDL;
 
 namespace Karaokous.Tests;
@@ -183,6 +186,63 @@ public sealed class AudioTests
 
         player.CycleMix();
         await WaitForPlayback(player, 1.75);
+    }
+
+    [AvaloniaFact]
+    public async Task AutoplayContinuesOnlyPlaylistPlayback()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        var song = profile.CreateSong(withAudio: true).Song;
+        var settings = new Settings { Autoplay = true, Timeout = 1, Preview = false, Normalize = false };
+        using var host = DesktopHost.Create(settings);
+        var screens = host.Services.GetRequiredService<Navigation>();
+        var playback = host.Services.GetRequiredService<PlaybackSession>();
+        var queue = host.Services.GetRequiredService<Playlist>();
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<SongBrowser>().Refresh();
+
+        async Task WaitForScreenChange()
+        {
+            var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            screens.ScreenChanged += changed.SetResult;
+            try
+            {
+                await changed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                screens.ScreenChanged -= changed.SetResult;
+            }
+        }
+
+        async Task FinishSong()
+        {
+            playback.Live.Seek(playback.Live.Audio.Duration - .2);
+            await WaitForScreenChange();
+            Assert.Null(host.Services.GetRequiredService<Notifications>().Message);
+        }
+
+        screens.Browse();
+        screens.ChooseSong();
+        await FinishSong();
+        Assert.True(screens.Current is BrowserViewModel);
+
+        screens.ChooseSong();
+        queue.Add(song, 3, "Guest");
+        await FinishSong();
+        Assert.True(screens.InQueue);
+
+        screens.HandleKey(Key.Enter, false, false, 768);
+        Assert.Equal(0, queue.Count);
+        await FinishSong();
+        Assert.True(screens.InQueue);
+
+        // Let the playlist timeout start a random song without a queued request.
+        await WaitForScreenChange();
+        Assert.True(playback.FromPlaylist);
+        await FinishSong();
+        Assert.True(screens.InQueue);
     }
 
     static async Task WaitForPlayback(AudioPlayer player, double after = 0)

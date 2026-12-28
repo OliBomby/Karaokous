@@ -90,7 +90,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         if (entry != null)
             Choose(entry.Song.File, entry);
         else if (settings.Autoplay && browser.PickForAutoplay() is Song song)
-            Choose(song.File);
+            Choose(song.File, autoplay: true);
         else
             Browse();
     }
@@ -99,11 +99,12 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// Reads a chart before leaving the current preview, then selects parts or starts singing.
     /// </summary>
     /// <param name="file">Chart file to parse.</param>
-    /// <param name="request">Guest turn to claim at playback start, or null for a direct selection.</param>
-    public void Choose(string file, Request? request = null)
+    /// <param name="request">Queued turn to claim at playback start, if any.</param>
+    /// <param name="autoplay">Whether the playlist picked this song after running out of requests.</param>
+    public void Choose(string file, Request? request = null, bool autoplay = false)
     {
         // Parse before closing a preview so a malformed chart leaves it intact.
-        var choice = new SongSelection(file, request);
+        var choice = new SongSelection(file, request, autoplay);
         browser.ClosePreview();
 
         if (choice.Chart.Parts.Length == 1)
@@ -143,7 +144,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <summary>Continues the playlist or returns to browsing when the turn ends.</summary>
     void Advance()
     {
-        if (queue.Count != 0 || settings.Autoplay)
+        if (performance.ContinuePlaylist)
             OpenQueue();
         else
             Browse();

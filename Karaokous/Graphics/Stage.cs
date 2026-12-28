@@ -178,7 +178,7 @@ internal sealed class Stage : IDisposable
     }
 
     /// <summary>Samples the playback clock once for the background, progress bar and lyrics.</summary>
-    public void Draw(bool showLyrics = true)
+    public void Draw(bool showLyrics = true, bool autoplay = false)
     {
         double time = Position;
 
@@ -194,7 +194,7 @@ internal sealed class Stage : IDisposable
         if (showLyrics)
             lyrics!.Draw(lyricTime);
 
-        view.DrawClock(time, Audio.Duration, NextLine(lyricTime) - lyricTime);
+        view.DrawClock(time, Audio.Duration, NextLine(lyricTime) - lyricTime, autoplay);
     }
 
     public void Dispose()
