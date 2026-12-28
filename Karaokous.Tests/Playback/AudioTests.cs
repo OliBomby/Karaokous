@@ -200,7 +200,7 @@ public sealed class AudioTests
         var playback = host.Services.GetRequiredService<PlaybackSession>();
         var queue = host.Services.GetRequiredService<Playlist>();
         host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
-        host.Services.GetRequiredService<SongBrowser>().Refresh();
+        await host.Services.GetRequiredService<SongBrowser>().RefreshAsync();
 
         async Task WaitForScreenChange()
         {
