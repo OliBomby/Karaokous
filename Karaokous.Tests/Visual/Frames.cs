@@ -23,7 +23,7 @@ internal static class Frames
         File.WriteAllText(Path.Combine(theme.FullName, file), highlight);
 
         var audio = Path.Combine(temp, "silence.wav");
-        using var silence = Media.Ffmpeg("-f", "lavfi", "-i", "anullsrc=cl=stereo", "-t", "18", audio);
+        using var silence = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=cl=stereo", "-t", "18", audio);
         silence.WaitForExit();
         if (silence.ExitCode != 0) throw new IOException("Could not make silent fixture");
 

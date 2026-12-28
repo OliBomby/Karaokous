@@ -48,7 +48,7 @@ public sealed class AudioTests
         var temp = profile.Temp;
 
         var duplicate = Path.Combine(temp.FullName, "dates.flac");
-        using (var encode = Media.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=1",
+        using (var encode = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=1",
             "-metadata", "DATE=2001", "-metadata", "DATX=2002", duplicate))
         {
             await encode.WaitForExitAsync(TestContext.Current.CancellationToken);
@@ -60,7 +60,7 @@ public sealed class AudioTests
         int tag = bytes.AsSpan().IndexOf("DATX="u8);
         "DATE="u8.CopyTo(bytes.AsSpan(tag));
         File.WriteAllBytes(duplicate, bytes);
-        Assert.True(Media.Probe(duplicate).Duration == 1 && Loudness.Gain(duplicate) == 1,
+        Assert.True(MediaInfo.Probe(duplicate).Duration == 1 && Loudness.Gain(duplicate) == 1,
             "repeated DATE tags allow preview and loudness lookup");
     }
 
@@ -71,7 +71,7 @@ public sealed class AudioTests
         var (song, chart) = profile.CreateSong(withAudio: true);
         var audio = profile.Audio;
 
-        Assert.True(Math.Abs(Media.Duration(song) - 3) < .02, "real duration");
+        Assert.True(Math.Abs(MediaInfo.DurationOf(song) - 3) < .02, "real duration");
 
         var level = Loudness.Measure(audio, TestContext.Current.CancellationToken);
         Assert.True(level.Peak > 0 && level.Peak * level.Factor <= 1.00001, "peak-limited gain");
@@ -92,7 +92,7 @@ public sealed class AudioTests
         var copy = Path.ChangeExtension(main, "off-vocal.txt");
         Assert.True(mix == alternate && Charts.Read(copy).Song.Audio == mix, "reuse alternate without a model");
         var offVocal = Charts.Read(copy).Song;
-        Assert.True(Media.Mixes(offVocal).Contains(audio), "an off-vocal chart finds its original by chart name");
+        Assert.True(AudioTracks.Mixes(offVocal).Contains(audio), "an off-vocal chart finds its original by chart name");
         File.WriteAllText(copy, "user-owned");
         await Separator.Generate(song, true, _ => { }, TestContext.Current.CancellationToken);
         Assert.True(File.ReadAllText(copy) == "user-owned", "preserve existing chart");
@@ -101,7 +101,7 @@ public sealed class AudioTests
     [Fact]
     public async Task StartsNativeWorker()
     {
-        using (var worker = Media.Start("karaokous-separate", [], errors: true))
+        using (var worker = MediaTools.Start("karaokous-separate", [], errors: true))
         {
             var message = await worker.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
             await worker.WaitForExitAsync(TestContext.Current.CancellationToken);
@@ -172,7 +172,7 @@ public sealed class AudioTests
 
         var generated = Path.ChangeExtension(audio, "off-vocal.ogg");
         File.Copy(audio, generated);
-        Assert.True(Media.Mixes(song with { Audio = generated }).Contains(audio),
+        Assert.True(AudioTracks.Mixes(song with { Audio = generated }).Contains(audio),
             "a named instrumental finds the original even without a companion chart");
     }
 
@@ -203,10 +203,10 @@ public sealed class AudioTests
         File.WriteAllBytes(raw, System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()));
 
         Vorbis.Encode(raw, encoded, new(0, -2, .8, true), TestContext.Current.CancellationToken);
-        Assert.True(Math.Abs(Media.Probe(encoded).Duration - 1) < .00001, "Vorbis duration");
+        Assert.True(Math.Abs(MediaInfo.Probe(encoded).Duration - 1) < .00001, "Vorbis duration");
         Assert.True(Loudness.Measure(encoded, TestContext.Current.CancellationToken) is { Tagged: true, Db: -2, Peak: .8 }, "Vorbis export tags");
 
-        using var decoder = Media.Ffmpeg("-i", encoded, "-f", "f32le", "pipe:1");
+        using var decoder = MediaTools.Ffmpeg("-i", encoded, "-f", "f32le", "pipe:1");
         using var data = new MemoryStream();
         decoder.StandardOutput.BaseStream.CopyTo(data);
         decoder.WaitForExit();

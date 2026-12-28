@@ -109,7 +109,7 @@ internal sealed class Stage : IDisposable
         else
         {
             double elapsed = Stopwatch.GetElapsedTime(lastFrame, now).TotalSeconds;
-            displayedTime = Math.Clamp(displayedTime + elapsed, time - AudioPlayer.DeviceBlockSeconds, time);
+            displayedTime = Math.Clamp(displayedTime + elapsed, time - AudioDevice.BlockSeconds, time);
         }
         lastFrame = now;
         return displayedTime;

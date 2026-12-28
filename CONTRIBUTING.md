@@ -69,7 +69,7 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Part selection and group layout | [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) and [VoiceGrid](Karaokous/Graphics/VoiceGrid.cs) | `NavigationTests` and the menu screenshots |
 | Popup spacing and cover perspective | [PopupViewModel](Karaokous/Controls/PopupViewModel.cs) and [Cover](Karaokous/Controls/Cover.cs) | Menu screenshots |
 | Start, restart or finish a guest turn | [PlaybackSession](Karaokous/Screens/Performance/PlaybackSession.cs) | Play counts and guest cancellation in the desktop test |
-| Effects, vocals or guide tone | [AudioMixer](Karaokous/Playback/AudioMixer.cs) | `AudioTests` |
+| Effects, vocals or guide tone | [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) | `AudioTests` |
 | A playback shortcut | [PerformanceViewModel](Karaokous/Screens/Performance/PerformanceViewModel.cs) | [Desktop test](integration/desktop.py) |
 | Guest priority and the confirmation window | [GuestScheduler](Karaokous/Library/GuestScheduler.cs) | `PlaylistTests` |
 | Phone edits and queue persistence | [Playlist](Karaokous/Library/Playlist.cs) | `PlaylistTests` and `GuestTests` |
@@ -121,15 +121,15 @@ A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The rendere
 3. Enter plays the request selected in [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs). A timeout plays the first request. [SongSelection](Karaokous/Screens/Performance/SongSelection.cs) parses the chart before the browser closes its preview. [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) displays the duet or group choices over the prepared [StageView](Karaokous/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
 4. [PlaybackSession.TryStart](Karaokous/Screens/Performance/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
 5. [Stage](Karaokous/Graphics/Stage.cs) samples the audio clock. [LyricLayout](Karaokous/Graphics/LyricLayout.cs) measures the lines and [Lyrics](Karaokous/Graphics/Lyrics.cs) uses the time to animate them. [PerformanceViewModel](Karaokous/Screens/Performance/PerformanceViewModel.cs) handles the pause menu and shortcuts.
-6. After SDL plays the last buffered sample, [AudioPlayer](Karaokous/Playback/AudioPlayer.cs) posts an end event to the UI thread. Navigation finishes the turn and opens the queue or browser. [BrowserPlayback](Karaokous/Screens/Browser/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
+6. After SDL plays the last buffered sample, [AudioPlayer](Karaokous/Playback/Audio/AudioPlayer.cs) posts an end event to the UI thread. Navigation finishes the turn and opens the queue or browser. [BrowserPlayback](Karaokous/Screens/Browser/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
 
 ## Three details worth knowing before editing
 
-**Timing.** Playlist and part-selection timeouts use one-shot dispatcher timers. Input cancels or restarts them. [AudioPlayer.Position](Karaokous/Playback/AudioPlayer.cs) measures playback from bytes sent to SDL minus bytes still buffered. The stage subtracts the video delay from audio time, then subtracts the song gap for lyrics. The clock uses seconds. The two settings use milliseconds.
+**Timing.** Playlist and part-selection timeouts use one-shot dispatcher timers. Input cancels or restarts them. [AudioPlayer.Position](Karaokous/Playback/Audio/AudioPlayer.cs) measures playback from bytes sent to SDL minus bytes still buffered. The stage subtracts the video delay from audio time, then subtracts the song gap for lyrics. The clock uses seconds. The two settings use milliseconds.
 
 **Two threads can touch the playlist.** Phone requests and desktop controls go through the same locked operations. A row number can become stale while a guest is looking at it. Pass the entry ID when moving or removing a request. Scheduling predicts future turns on a copy of the balances. Only elapsed singing time affects the permanent balance for this session.
 
-**Keep UI state out of render callbacks.** Read controls and view models on the UI thread. Capture the selected player and visible captions when creating a scene. The compositor reads the audio clock as it paints. Call `Canvas.StopDrawing()` before replacing a decoder or releasing stage resources. It waits for the current paint to finish and makes a late callback harmless. [Video](Karaokous/Playback/Video.cs) returns each pinned frame to its decoder pool only after Skia releases the buffer.
+**Keep UI state out of render callbacks.** Read controls and view models on the UI thread. Capture the selected player and visible captions when creating a scene. The compositor reads the audio clock as it paints. Call `Canvas.StopDrawing()` before replacing a decoder or releasing stage resources. It waits for the current paint to finish and makes a late callback harmless. [Video](Karaokous/Playback/Video/VideoPlayer.cs) returns each pinned frame to its decoder pool only after Skia releases the buffer.
 
 ## Run the tests
 

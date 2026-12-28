@@ -39,9 +39,9 @@ internal static class Loudness
     {
         if (Known(path) is Level existing) return existing;
         var stamp = Stamp(path);
-        using var probe = Media.Start("ffmpeg", ["-nostdin", "-nostats", "-hide_banner", "-i", path,
+        using var probe = MediaTools.Start("ffmpeg", ["-nostdin", "-nostats", "-hide_banner", "-i", path,
             "-vn", "-af", "replaygain", "-f", "null", "-"], errors: true);
-        using var stop = token.Register(() => Media.Stop(probe));
+        using var stop = token.Register(() => MediaTools.Stop(probe));
         var log = probe.StandardError.ReadToEnd();
         probe.WaitForExit();
         token.ThrowIfCancellationRequested();

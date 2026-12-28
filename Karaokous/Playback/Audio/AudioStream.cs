@@ -29,16 +29,16 @@ internal sealed class AudioStream : IDisposable
         Gain = normalize ? Loudness.Gain(path) : 1;
         frame = offset;
         double start = origin + offset / (double)Rate;
-        string[] limit = end > 0 ? ["-t", Media.Seconds(Math.Max(.001, end - start))] : [];
+        string[] limit = end > 0 ? ["-t", MediaTools.Seconds(Math.Max(.001, end - start))] : [];
         var inputs = new List<string>();
         foreach (var file in stems.Prepend(path))
-            inputs.AddRange(["-ss", Media.Seconds(start), "-i", file]);
+            inputs.AddRange(["-ss", MediaTools.Seconds(start), "-i", file]);
 
         if (stems.Length > 0)
             inputs.AddRange(["-filter_complex", $"amix=inputs={stems.Length + 1}:normalize=0"]);
 
-        process = Media.Ffmpeg([.. inputs, "-vn", .. limit, "-ar", Rate.ToString(), "-ac", "2", "-f", "f32le", "pipe:1"]);
-        stop = token.Register(() => Media.Stop(process));
+        process = MediaTools.Ffmpeg([.. inputs, "-vn", .. limit, "-ar", Rate.ToString(), "-ac", "2", "-f", "f32le", "pipe:1"]);
+        stop = token.Register(() => MediaTools.Stop(process));
         first = Task.Run(ReadBlock);
     }
 
@@ -72,7 +72,7 @@ internal sealed class AudioStream : IDisposable
     public void Dispose()
     {
         stop.Dispose();
-        Media.Stop(process);
+        MediaTools.Stop(process);
         if (!started)
         {
             try { first.GetAwaiter().GetResult(); }

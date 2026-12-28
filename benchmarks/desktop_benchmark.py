@@ -174,7 +174,7 @@ def wait_for_menu(app, started):
         sleep(.003)
     startup = round((monotonic() - started) * 1000, 1)
     sleep(1)
-    window = sp.check_output(['xdotool', 'search', '--onlyvisible', '--name', '^Karaokous$'])
+    window = sp.check_output(['xdotool', 'search', '--onlyvisible', '--class', '^Karaokous$'])
     sp.run(['xdotool', 'windowfocus', window.splitlines()[0]], check=True)
     return startup
 

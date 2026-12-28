@@ -13,7 +13,7 @@ internal sealed class StageView : IDisposable
     readonly string? background;
     readonly SKImage? progress;
     readonly double contrast;
-    Video? video;
+    VideoPlayer? video;
 
     public StageView(Canvas canvas, Settings settings, Song song, bool preview = false)
     {
@@ -39,7 +39,7 @@ internal sealed class StageView : IDisposable
         try
         {
             if (settings.Video && song.Video != null)
-                video = new Video(song.Video, time + song.VideoGap);
+                video = new VideoPlayer(song.Video, time + song.VideoGap);
         }
         catch (Exception e) { Console.Error.WriteLine(e.Message); }
     }

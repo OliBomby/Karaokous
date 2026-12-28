@@ -11,14 +11,14 @@ internal static class Separator
     public static async Task<string> Generate(Song song, bool roformer, Action<string> progress,
         CancellationToken token, bool requireGpu = false)
     {
-        if (Media.IsAlternate(song.Audio) || song.File.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase))
+        if (AudioTracks.IsAlternate(song.Audio) || song.File.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase))
         {
             progress("Already off-vocal. No inference needed.");
             return song.Audio;
         }
         string destination = Path.ChangeExtension(song.Audio, "off-vocal.ogg");
-        var existing = Media.Mixes(song).FirstOrDefault(m => m != song.Audio && File.Exists(m)
-            && Math.Abs(Media.Probe(song.Audio).Duration - Media.Probe(m).Duration) <= 2);
+        var existing = AudioTracks.Mixes(song).FirstOrDefault(m => m != song.Audio && File.Exists(m)
+            && AudioTracks.HasMatchingDuration(song.Audio, m));
         if (existing != null)
         {
             progress("Reusing existing mix. No inference needed.");
@@ -53,8 +53,8 @@ internal static class Separator
 
     static async Task Transcode(string[] args, CancellationToken token)
     {
-        using var process = Media.Ffmpeg(args);
-        using var stop = token.Register(() => Media.Stop(process));
+        using var process = MediaTools.Ffmpeg(args);
+        using var stop = token.Register(() => MediaTools.Stop(process));
         await process.WaitForExitAsync(token);
         if (process.ExitCode != 0) throw new IOException("FFmpeg could not convert the mix");
     }
@@ -77,7 +77,7 @@ internal static class Separator
             info.Environment["PATH"] = Path.GetDirectoryName(runtime) + Path.PathSeparator + info.Environment["PATH"];
 
         using var worker = Process.Start(info) ?? throw new IOException("Could not launch the inference worker");
-        using var stop = token.Register(() => Media.Stop(worker));
+        using var stop = token.Register(() => MediaTools.Stop(worker));
         var errors = worker.StandardError.ReadToEndAsync();
         string status = "Separating vocals";
         while (await worker.StandardOutput.ReadLineAsync(token) is { } line)

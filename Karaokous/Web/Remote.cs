@@ -117,7 +117,7 @@ internal static class Remote
         if (matches.Length != 1) return Results.NotFound();
 
         var song = matches[0];
-        queue.Add(song, Media.Duration(song), name);
+        queue.Add(song, MediaInfo.DurationOf(song), name);
         return Results.Text("success");
     }
 

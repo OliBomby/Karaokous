@@ -75,7 +75,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
         {
             double start = 0;
             if (!Jukebox)
-                start = song.Preview > 0 ? song.Preview : Math.Min(30, Media.Duration(song) / 3);
+                start = song.Preview > 0 ? song.Preview : Math.Min(30, MediaInfo.DurationOf(song) / 3);
 
             player = new Stage(display.Canvas, settings, song, null, [], start);
             player.Audio.Ended += OnEnded;

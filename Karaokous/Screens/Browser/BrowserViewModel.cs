@@ -222,7 +222,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         if (queue.Count > 0) popup = PlaylistPopup.Browser();
         else if (Selected is { } song)
         {
-            queue.Add(song, Media.Duration(song));
+            queue.Add(song, MediaInfo.DurationOf(song));
             browser.FocusSongs();
         }
     }
@@ -243,7 +243,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
     void Enqueue(Song song)
     {
-        queue.Add(song, Media.Duration(song));
+        queue.Add(song, MediaInfo.DurationOf(song));
         notifications.Flash($"Queued {song.Title}");
     }
 

@@ -30,7 +30,7 @@ internal sealed class TestProfile : IDisposable
     {
         if (withAudio)
         {
-            using var noise = Media.Ffmpeg("-f", "lavfi", "-i", "anoisesrc=d=3:c=pink:a=0.1",
+            using var noise = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anoisesrc=d=3:c=pink:a=0.1",
                 "-ac", "2", "-c:a", "libopus", Audio);
 
             noise.WaitForExit();
