@@ -217,7 +217,11 @@ To bring your own trusted ONNX Runtime and adjacent providers, set `ORT_DYLIB_PA
 
 Put a `menu.ogg` in your theme folder to override the main menu music. Home and Configure share the same player. Switching themes keeps the track running when both resolve to the same file. The default theme supplies the music when a theme omits it.
 
-The default profile is the platform application data directory under `Karaokous`, usually `~/.config/Karaokous` on Linux. Override it with `KARAOKOUS_HOME`. Settings, library cache, loudness, queue, favorites, play counts and timing corrections are JSON. Karaokous starts with a fresh profile and leaves Performous and the earlier C# player’s `Karaoke` profile untouched. A saved `Port` in `settings.json` overrides the default. Remove that field to return to port 8000.
+The default profile is the platform application data directory under `Karaokous`, usually `~/.config/Karaokous` on Linux. Override it with `KARAOKOUS_HOME`. Karaokous starts with a fresh profile and leaves Performous and the earlier C# player’s `Karaoke` profile untouched. A saved `Port` in `settings.json` overrides the default. Remove that field to return to port 8000.
+
+Back up `settings.json` for preferences, `songs.json` for favorites, play counts, autoplay exclusions and timing corrections, and `queue.json` for pending requests. Older profiles migrate automatically on save. The player writes `songs.json` before removing those fields from `settings.json`.
+
+The player can rebuild `catalog.json` and `loudness.json`. Unchanged scans leave the catalog file alone. Loudness analysis appends batches of 100 changed recordings to `loudness.jsonl`, then merges them into `loudness.json` when the analysis ends. After an interruption, the next run recovers complete batches. Only completed scans remove recordings that are no longer in the library.
 
 Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts, backgrounds or `www` files you want to change. Missing files fall back to the installed theme and then the default assets. For example, copy `data/themes/default/sing_lyricshighlight.svg`, change the text fill and run with `--theme MyTheme`. Text uses the first styled SVG text element. Preserve its inline font, fill, stroke and opacity attributes. Custom artwork should specify intrinsic dimensions. `KARAOKOUS_DATA` selects another installed data directory.
 

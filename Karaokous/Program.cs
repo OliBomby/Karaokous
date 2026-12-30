@@ -51,7 +51,7 @@ internal sealed class Program(string[] args)
         }
     }
 
-    readonly Settings settings = Storage.Load<Settings>("settings.json");
+    readonly Settings settings = Settings.Load();
     readonly List<string> folders = [];
     string? play;
     string? theme;

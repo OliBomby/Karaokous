@@ -68,7 +68,7 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
         }
 
         choice = selection;
-        settings.Plays[song.File] = settings.Plays.GetValueOrDefault(song.File) + 1;
+        settings.RecordPlay(song);
 
         return true;
     }

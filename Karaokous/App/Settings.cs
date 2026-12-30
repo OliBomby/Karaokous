@@ -102,11 +102,44 @@ internal sealed class Settings : IJsonOnDeserialized
     /// <summary>Minutes of upcoming requests whose order the scheduler promises to keep.</summary>
     public int Horizon { get; set; } = 8;
 
+    sealed class SongData
+    {
+        public Dictionary<string, int> Gaps { get; set; } = [];
+        public Dictionary<string, int> Plays { get; set; } = [];
+        public HashSet<string> Broken { get; set; } = [];
+        public HashSet<string> Favorites { get; set; } = [];
+    }
+
+    SongData songs = new();
+    bool songsDirty = true;
+
     /// <summary>Per-chart lyric timing adjustments in milliseconds, keyed by chart path.</summary>
-    public Dictionary<string, int> Gaps { get; set; } = [];
-    public Dictionary<string, int> Plays { get; set; } = [];
-    public HashSet<string> Broken { get; set; } = [];
-    public HashSet<string> Favorites { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public Dictionary<string, int> Gaps { get => songs.Gaps; init => songs.Gaps = value; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public Dictionary<string, int> Plays { get => songs.Plays; init => songs.Plays = value; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public HashSet<string> Broken { get => songs.Broken; init => songs.Broken = value; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public HashSet<string> Favorites { get => songs.Favorites; init => songs.Favorites = value; }
+
+    /// <summary>Older profiles stored both sets of fields in settings.json.</summary>
+    public static Settings Load()
+    {
+        var settings = Storage.Load<Settings>("settings.json");
+
+        // A previous migration may have stopped between the two file replacements.
+        if (File.Exists(Path.Combine(Storage.Home, "songs.json")))
+        {
+            settings.songs = Storage.Load<SongData>("songs.json");
+            settings.songsDirty = false;
+        }
+
+        return settings;
+    }
 
     /// <summary>
     /// Migrates profiles with a single volume control, preserving the old preview level even when
@@ -140,8 +173,28 @@ internal sealed class Settings : IJsonOnDeserialized
         else
             Broken.Remove(song.File);
 
-        Save();
+        SaveSongs();
     }
 
-    public void Save() => Storage.Save("settings.json", this);
+    /// <summary>Defer the write until the next save so playback can start immediately.</summary>
+    public void RecordPlay(Song song)
+    {
+        Plays[song.File] = Plays.GetValueOrDefault(song.File) + 1;
+        songsDirty = true;
+    }
+
+    public void SaveSongs()
+    {
+        Storage.Save("songs.json", songs);
+        songsDirty = false;
+    }
+
+    public void Save()
+    {
+        // Commit the migrated data before replacing the only copy in legacy settings.
+        if (songsDirty)
+            SaveSongs();
+
+        Storage.Save("settings.json", this);
+    }
 }

@@ -84,7 +84,7 @@ internal sealed class Stage : IDisposable
     {
         settings.Gaps[Song.File] = change == null ? 0 : Math.Clamp(Gap + change.Value, -60000, 60000);
         Audio.GapMs = Gap;
-        settings.Save();
+        settings.SaveSongs();
     }
 
     /// <summary>

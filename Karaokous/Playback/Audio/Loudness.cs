@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Karaokous;
@@ -14,10 +14,25 @@ internal static class Loudness
     internal record Level(long Stamp, double Db, double Peak, bool Tagged)
     {
         /// <summary>Linear amplitude multiplier limited by the measured peak to avoid clipping.</summary>
-        public double Factor => Math.Min(Math.Pow(10, Db / 20), Peak > 0 ? 1 / Peak : double.MaxValue);
+        [JsonIgnore] public double Factor => Math.Min(Math.Pow(10, Db / 20), Peak > 0 ? 1 / Peak : double.MaxValue);
     }
 
-    static readonly ConcurrentDictionary<string, Level> Cache = Storage.Load<ConcurrentDictionary<string, Level>>("loudness.json");
+    static readonly Lock gate = new();
+    static LoudnessCache? cache;
+
+    static LoudnessCache Cache
+    {
+        get
+        {
+            lock (gate)
+            {
+                if (cache?.Home != Storage.Home)
+                    cache = new();
+
+                return cache;
+            }
+        }
+    }
 
     /// <summary>
     /// Reads ReplayGain metadata and converts Opus R128 values to the same reference level.
@@ -44,7 +59,7 @@ internal static class Loudness
     static long Stamp(string path) => File.GetLastWriteTimeUtc(path).Ticks;
 
     /// <summary>Returns cached measurements only while they match the current file revision.</summary>
-    static Level? Known(string path) => Cache.TryGetValue(path, out var level) && level.Stamp == Stamp(path)
+    static Level? Known(string path) => Cache.Get(path) is { } level && level.Stamp == Stamp(path)
         ? level : Tags(path);
 
     /// <summary>
@@ -119,9 +134,10 @@ internal static class Loudness
     /// <param name="token">Stops measurement when the host closes.</param>
     public static void Analyze(Song[] library, Settings settings, CancellationToken token)
     {
-        int changes = 0;
+        var levels = Cache;
+        var recordings = library.Select(s => s.Audio).ToHashSet();
 
-        foreach (var path in library.Select(s => s.Audio).Distinct())
+        foreach (var path in recordings)
         {
             if (token.IsCancellationRequested || !settings.Normalize)
                 break;
@@ -132,13 +148,8 @@ internal static class Loudness
 
                 if (settings.WriteTags && !level.Tagged)
                     WriteTags(path, level);
-                if (Cache.GetValueOrDefault(path) == level)
-                    continue;
 
-                Cache[path] = level;
-
-                if (++changes % 20 == 0)
-                    Storage.Save("loudness.json", Cache);
+                levels.Update(path, level);
             }
             catch (OperationCanceledException)
             {
@@ -150,7 +161,6 @@ internal static class Loudness
             }
         }
 
-        if (changes > 0)
-            Storage.Save("loudness.json", Cache);
+        levels.Finish(token.IsCancellationRequested || !settings.Normalize ? null : recordings);
     }
 }

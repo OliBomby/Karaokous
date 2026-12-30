@@ -250,7 +250,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         if (!added)
             settings.Favorites.Remove(song.File);
 
-        settings.Save();
+        settings.SaveSongs();
 
         notifications.Flash(added ? "Added to favorites" : "Removed from favorites");
         RefreshSongs();

@@ -29,7 +29,7 @@ internal sealed class Catalog
     /// <param name="force">When true, reread every chart even if its file and directory timestamps match the cache.</param>
     public void Scan(string[] folders, bool force = false)
     {
-        var cache = force ? [] : Storage.Load<Dictionary<string, Cached>>("catalog.json");
+        var cache = Storage.Load<Dictionary<string, Cached>>("catalog.json");
         var fresh = new ConcurrentDictionary<string, Cached>();
         var options = new EnumerationOptions
         {
@@ -50,7 +50,7 @@ internal sealed class Catalog
                 var stamp = File.GetLastWriteTimeUtc(path).Ticks;
                 var dir = Directory.GetLastWriteTimeUtc(Path.GetDirectoryName(path)!).Ticks;
 
-                if (!cache.TryGetValue(path, out var item) || item.Version != CacheVersion ||
+                if (force || !cache.TryGetValue(path, out var item) || item.Version != CacheVersion ||
                     item.Modified != stamp || item.FolderStamp != dir)
                     item = new(stamp, dir, Charts.Read(path).Song, CacheVersion);
 
@@ -62,7 +62,10 @@ internal sealed class Catalog
             }
         });
 
-        Storage.Save("catalog.json", fresh);
+        // Forced scans still reread charts, but identical metadata needs no disk write.
+        if (fresh.Count != cache.Count || fresh.Any(pair => cache.GetValueOrDefault(pair.Key) != pair.Value))
+            Storage.Save("catalog.json", fresh);
+
         songs = fresh.Values.Select(c => c.Song).OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
     }
 }
