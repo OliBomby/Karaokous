@@ -36,21 +36,41 @@ internal sealed class SongPictures(string theme) : IDisposable
     /// <summary>Marks a picture as visible and returns its cached image if available.</summary>
     public Picture? Get(string? file) => TryGet(file, out var picture) ? picture : null;
 
-    /// <summary>Generate thumbnails only for visible recordings already in the repository cache.</summary>
+    /// <summary>Prefer chart artwork, then embedded pictures or a cached repository video frame.</summary>
     public Picture? GetCover(Song song)
     {
         if (song.Cover != null || song.Background != null)
             return Get(song.Cover ?? song.Background);
-        if (!song.IsRemote)
-            return null;
+
+        TryRecording(song, out var picture);
+        return picture;
+    }
+
+    public bool TryBackground(Song? song, out Picture? picture)
+    {
+        if (song == null || song.Background != null || song.Cover != null || song.Video != null)
+            return TryGet(song?.Background ?? song?.Cover, out picture);
+
+        return TryRecording(song, out picture);
+    }
+
+    bool TryRecording(Song song, out Picture? picture)
+    {
+        picture = null;
+        if (!Charts.IsRecording(song.Audio))
+            return true;
+
+        bool video = Charts.IsVideo(song.Audio);
+        if (video && !song.IsRemote)
+            return true;
 
         var recording = new FileInfo(song.Audio);
         if (!recording.Exists)
-            return null;
+            return true;
 
-        var key = new Key(song.Audio, 512, recording.LastWriteTimeUtc.Ticks);
+        var key = new Key(song.Audio, video ? 512 : width, recording.LastWriteTimeUtc.Ticks);
         visible.Add(key);
-        return cache.GetValueOrDefault(key);
+        return cache.TryGetValue(key, out picture);
     }
 
     /// <summary>Only a pending decode returns false. Missing files use the normal fallback.</summary>
@@ -154,7 +174,7 @@ internal sealed class SongPictures(string theme) : IDisposable
         double aspect = (double)bitmap.Width / bitmap.Height;
         var cover = ScaledCopy(bitmap, .15 * Math.Max(Canvas.Width, key.ScreenWidth));
 
-        if (key.RecordingStamp != null)
+        if (key.RecordingStamp != null && Charts.IsVideo(key.File))
             return new Picture(cover, aspect);
 
         if (!tile)

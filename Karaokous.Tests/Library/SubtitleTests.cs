@@ -36,6 +36,58 @@ public sealed class SubtitleTests
     }
 
     [Fact]
+    public void MugenKeepsNamedSolosTogetherAndSharesOnlyTheUnassignedLeadLines()
+    {
+        var chart = Ass.Read("""
+            [V4+ Styles]
+            Format: Name, SecondaryColour
+            Style: Viola,&H000000FF
+            Style: Viola-furigana,&H000000FF
+            Style: Robin,&H00FF0000
+            Style: Robin-furigana,&H00FF0000
+            [Events]
+            Comment: 0,0:00:01.00,0:00:02.03,Viola,,0,0,0,karaoke,{\k103}One
+            Comment: 0,0:00:02.00,0:00:03.00,Viola,,0,0,0,karaoke,{\k50}Tw{\k250}o
+            Comment: 0,0:00:02.50,0:00:03.00,Robin,,0,0,0,karaoke,{\k50}Echo
+            Comment: 0,0:00:03.20,0:00:04.20,Sample KM [Up],,0,0,0,karaoke,{\k100}All
+            Comment: 0,0:00:03.30,0:00:04.30,Sample KM [Choir],,0,0,0,karaoke,{\k100}Backing
+            Comment: 0,0:00:04.29,0:00:05.29,Sample KM [Choir],,0,0,0,karaoke,{\k100}Again
+            Dialogue: 0,0:00:00.10,0:00:02.23,Viola,,0,0,0,fx,Generated copy
+            """, new());
+
+        Assert.Equal(["Viola", "Robin", "Choir"], chart.Parts.Select(p => p.Name));
+        var first = chart.Parts[0];
+        Assert.Equal(["#FF0000", "#0000FF"], chart.Parts.Take(2).Select(p => p.Color));
+        Assert.Equal(2, first.Lines[0].End);
+        Assert.Equal(2.5, first.Lines[1].Notes[^1].Start);
+        Assert.Equal(3, first.Lines[1].End);
+        Assert.Equal([3, 2, 2], chart.Parts.Select(p => p.Lines.Length));
+        Assert.All(chart.Parts.Take(2), part =>
+        {
+            Assert.True(part.Lines[^1].Shared);
+            Assert.Equal("All", part.Lines[^1].Notes[0].Text);
+        });
+        Assert.True(chart.Parts[2].Backing);
+        Assert.All(chart.Parts[2].Lines, line => Assert.False(line.Shared));
+    }
+
+    [Fact]
+    public void AssKeepsRealOverlapsAndRespectsActorNamesAndOrdinaryFormatting()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:03.00,Red,,0,0,0,,One
+            Dialogue: 0,0:00:03.00,0:00:05.00,Blue,,0,0,0,,Two
+            Dialogue: 0,0:00:04.00,0:00:06.00,Blue,,0,0,0,,Counterpoint
+            Dialogue: 0,0:00:06.00,0:00:07.00,Sample KM [Up] - Robin,,0,0,0,,Named
+            Dialogue: 0,0:00:07.00,0:00:08.00,Sample KM [Up] - Robin,Viola,0,0,0,,Actor
+            """, new());
+        Assert.Equal(["P1", "P1", "Robin", "Viola"], chart.Parts.Select(p => p.Name));
+        Assert.Equal(2, chart.Parts[0].Lines.Length);
+        Assert.Equal(4, chart.Parts[1].Lines[0].Start);
+    }
+
+    [Fact]
     public void DuetInATrioOnlyUsesTheNamedParts()
     {
         var chart = Ass.Read("""

@@ -10,7 +10,7 @@ internal static class BrowserArtwork
 {
     /// <summary>Falls back to the cover for songs without a separate backdrop.</summary>
     public static bool TryBackground(MenuTheme theme, Song? song, out SongPictures.Picture? picture) =>
-        theme.Songs.TryGet(song?.Background ?? song?.Cover, out picture);
+        theme.Songs.TryBackground(song, out picture);
 
     /// <summary>Retains the zoom position when neighboring covers finish loading.</summary>
     public static ImageBrush? Photo(Bitmap? image, ImageBrush? current)

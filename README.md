@@ -47,6 +47,8 @@ Drag a folder onto the window or add it in **Configure → Paths**. Karaokous sc
 
 For a standalone subtitle, put the recording and lyrics in the same folder with matching names, for example `Studio - Sample.mp4` and `Studio - Sample.ttml`. The MP4 supplies both picture and sound. An audio file works too. A subtitle with a different name can use the only main recording in its folder.
 
+For audio-only songs, Karaokous can use a picture embedded in the recording as the browser artwork and the background during part selection and singing. A separate chart background takes precedence.
+
 | Format | When to use it |
 | --- | --- |
 | UltraStar `.txt` | Choose this to author pitched notes for the guide tone. Singer names, player markers, shared lines, freestyle, golden and rap notes drive the display settings. |
@@ -107,6 +109,10 @@ repos/kara.moe/
 ```
 
 The `.kara.json` manifest selects the default media and subtitle by filename. The filenames can differ. Karaokous also recognizes the same folders without the `json` level and a loose manifest beside its subtitle and media. Keep the `tags` folder for artist names and other metadata. Karaokous checks the full tag ID inside files with short names such as `Singer.072da98b.tag.json`.
+
+For a downloaded `.karabundle.json`, keep the manifest, recording and ASS file together. If the subtitle's UUID filename is missing, Karaokous also checks for an ASS file named after the bundle's `songname`.
+
+Karaokous uses numbered voices and actor names to separate ASS parts. When those fields are missing, it can infer singers from named Mugen styles. It treats unassigned `[Up]` and `[Down]` lines as shared by the leads and keeps `[Choir]` as backing vocals.
 
 ### Connect a repository
 

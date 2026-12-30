@@ -62,7 +62,10 @@ internal static class Charts
         return (song, chart);
     }
 
-    public static bool IsManifest(string file) => file.EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase);
+    public static bool IsManifest(string file) => file.EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase)
+        || IsBundle(file);
+
+    public static bool IsBundle(string file) => file.EndsWith(".karabundle.json", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsVideo(string file) => Path.GetExtension(file).ToLowerInvariant() is
         ".mp4" or ".mkv" or ".webm" or ".avi" or ".mov" or ".wmv" or ".ogv" or ".mpg" or ".mpeg";

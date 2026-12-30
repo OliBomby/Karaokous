@@ -13,6 +13,7 @@ internal sealed class StageView : IDisposable
     readonly Song song;
     readonly bool preview;
     readonly string? background;
+    readonly StageImage? embedded;
     readonly SKImage? progress;
     readonly double contrast;
     VideoPlayer? video;
@@ -25,9 +26,16 @@ internal sealed class StageView : IDisposable
         this.settings = settings;
         this.song = song;
         this.preview = preview;
-        background = song.Background ?? (preview
-            ? song.Cover ?? "songs_bg_default.svg"
-            : Assets.RandomBackground(settings.Theme));
+        background = song.Background ?? (preview ? song.Cover : null);
+        if (background == null && song.Video == null && Charts.IsRecording(song.Audio) && !Charts.IsVideo(song.Audio))
+        {
+            using var picture = CoverArt.FromAudio(song.Audio);
+            if (picture != null)
+                embedded = new StageImage(picture);
+        }
+
+        if (embedded == null && background == null)
+            background = preview ? "songs_bg_default.svg" : Assets.RandomBackground(settings.Theme);
 
         if (!preview && Assets.Find(settings.Theme, "sing_progressfg.svg") is string file)
         {
@@ -100,7 +108,7 @@ internal sealed class StageView : IDisposable
     /// <summary>Draws the song artwork both outside the clip and beneath its fades.</summary>
     void DrawStill(VideoBars mode)
     {
-        var still = canvas.Image(background);
+        var still = embedded ?? canvas.Image(background);
 
         if (preview || still == null || still.Aspect * canvas.Height <= Canvas.Width)
         {
@@ -188,6 +196,7 @@ internal sealed class StageView : IDisposable
             canvas.StopDrawing();
 
         stillBlur?.Dispose();
+        embedded?.Dispose();
         progress?.Dispose();
         video?.Dispose();
     }

@@ -130,6 +130,58 @@ public sealed class BrowserTests
     }
 
     [AvaloniaFact]
+    public async Task EmbeddedPngFillsTheBrowserAndStageForLocalAndCachedAudio()
+    {
+        using var profile = new TestProfile();
+        string path = Path.Combine(profile.Songs, "audio.mp3");
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=1", "-c:a", "libmp3lame", path);
+        await encoder.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, encoder.ExitCode);
+
+        using var bitmap = new SKBitmap(960, 540);
+        bitmap.Erase(SKColors.Coral);
+        using (var file = TagLib.File.Create(path))
+        {
+            using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            file.Tag.Pictures = [new TagLib.Picture(new TagLib.ByteVector(png.ToArray()))];
+            file.Save();
+        }
+
+        var local = new Song("local.ass", "Artist", "Title", path);
+        var cached = local with { Repository = "test" };
+        using var theme = new MenuTheme("default");
+        theme.Songs.BeginFrame(Canvas.Width);
+        Assert.False(BrowserArtwork.TryBackground(theme, local, out _));
+        await theme.Songs.LoadVisibleAsync()!;
+        Assert.True(BrowserArtwork.TryBackground(theme, cached, out var picture));
+        Assert.NotNull(picture?.Background);
+        Assert.Same(picture, theme.Songs.GetCover(local));
+        Assert.Equal(16d / 9, picture.Aspect, 3);
+
+        var settings = new Settings();
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(320, 180);
+        void Check(Song song, bool preview, SKColor expected)
+        {
+            using var view = new StageView(canvas, settings, song, preview);
+            surface.Begin();
+            view.DrawBackground(0);
+            canvas.End();
+            Assert.Equal(expected, surface.Bitmap.GetPixel(160, 90));
+            Assert.False(view.HasVideo);
+        }
+
+        Check(local, false, SKColors.Coral);
+        Check(cached, true, SKColors.Coral);
+        string backdrop = Path.Combine(profile.Songs, "background.png");
+        bitmap.Erase(SKColors.Blue);
+        using (var stream = File.Create(backdrop))
+            bitmap.Encode(stream, SKEncodedImageFormat.Png, 100);
+        Check(cached with { Background = backdrop }, false, SKColors.Blue);
+    }
+
+    [AvaloniaFact]
     public void VocalIconShowsOneSingerPerPart()
     {
         using var theme = new MenuTheme("default");

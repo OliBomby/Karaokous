@@ -48,6 +48,27 @@ public sealed class RepositoryTests
     }
 
     [Fact]
+    public void LocalBundleResolvesAnExportedSubtitleBySongNameWithoutDuplicatingIt()
+    {
+        using var profile = new TestProfile();
+        string path = Path.Combine(profile.Songs, "Studio - Essai.karabundle.json");
+        string manifest = Manifest.Replace("\"data\":{", "\"data\":{\"songname\":\"Long name\",");
+        File.WriteAllText(path, manifest);
+        File.WriteAllText(Path.Combine(profile.Songs, "Long name.ass"), Subtitle);
+        File.WriteAllBytes(profile.Audio, []);
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+
+        var song = Assert.Single(catalog.Songs);
+        Assert.Equal(("Studio", "Essai", profile.Audio), (song.Artist, song.Title, song.Audio));
+        Assert.Equal(path, song.File);
+        Assert.Equal(song, Charts.Read(path).Song);
+
+        File.WriteAllText(path, manifest.Replace("Long name", "../elsewhere"));
+        Assert.Throws<InvalidDataException>(() => Charts.Read(path));
+    }
+
+    [Fact]
     public void NamedTagsMatchTheFullIdEvenWhenTwoNamesShareAPrefix()
     {
         using var profile = new TestProfile();

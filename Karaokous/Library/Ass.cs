@@ -8,7 +8,8 @@ internal static class Ass
 {
     static readonly Regex Token = new(@"\{([^}]*)\}|([^{]+)", RegexOptions.NonBacktracking);
     static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|(fn|[12]?c(?![A-Za-z])|[ibp](?![A-Za-z])|r)([^\\}]*))");
-    static readonly Regex Duo = new(@"(?:^|\[)Voice\s*(\d+(?:\s*&\s*\d+)*)\]?$", RegexOptions.IgnoreCase);
+    static readonly Regex NumberedVoices = new(@"(?:^|\[)Voice\s*(\d+(?:\s*&\s*\d+)*)\]?$", RegexOptions.IgnoreCase);
+    static readonly Regex Position = new(@"^(?:Sample KM\s*)?\[(?:Up|Down)\](?:\s*-\s*(.+))?$", RegexOptions.IgnoreCase);
     static readonly Regex Hex = new(@"&?H([A-Fa-f0-9]{6,8})", RegexOptions.IgnoreCase);
 
     static string? Color(string value)
@@ -80,36 +81,68 @@ internal static class Ass
                 if (source && effect != "karaoke" || effect is "legend" or "credits" || effect.StartsWith("template"))
                     continue;
 
+                string actor = Field("Name");
                 events.Add(new(TimedLyrics.Time(Field("Start")), TimedLyrics.Time(Field("End")),
-                    Field("Style"), Field("Name"), effect, Field("Text"), source));
+                    Field("Style"), actor.Length > 0 ? actor : Field("Actor"), effect, Field("Text"), source));
             }
         }
 
         var lyrics = new TimedLyrics();
         bool templates = events.Any(e => e.Source);
+        bool mugen = events.Any(e => e.Style.StartsWith("Sample KM [", StringComparison.OrdinalIgnoreCase));
         foreach (var cue in events.Distinct())
         {
             if (templates && cue.Effect == "fx" || cue.Style.EndsWith("-furigana", StringComparison.OrdinalIgnoreCase))
                 continue;
             var hint = styles.GetValueOrDefault(cue.Style) ?? new();
             var notes = ParseText(cue, hint, styles);
-            var match = Duo.Match(cue.Style);
-            bool choir = cue.Style.Contains("choir", StringComparison.OrdinalIgnoreCase);
-            if (match.Success && match.Value.Contains('&'))
-            {
-                // A trio may have a line for just voices 1 and 2.
-                var duet = new Phrase(notes) { Shared = true };
-                foreach (string id in match.Groups[1].Value.Split('&', StringSplitOptions.TrimEntries).Distinct())
-                    lyrics.Add("Voice " + id, duet, color: hint.Color);
-                continue;
-            }
-
-            string voice = match.Success ? "Voice " + match.Groups[1].Value : cue.Actor;
-            if (voice.Length == 0)
-                voice = "P1";
-            lyrics.Add(choir ? "Choir" : voice, new Phrase(notes), choir, hint.Color);
+            bool singerStyle = styles.ContainsKey(cue.Style + "-furigana") ||
+                mugen && (cue.Source || styles.ContainsKey(cue.Style));
+            AddLine(lyrics, cue, new Phrase(notes), hint.Color, singerStyle);
         }
-        return lyrics.Build();
+        return lyrics.Build(overlapTolerance: .05);
+    }
+
+    static void AddLine(TimedLyrics lyrics, Event cue, Phrase line, string? color, bool singerStyle)
+    {
+        if (cue.Style.Contains("choir", StringComparison.OrdinalIgnoreCase))
+        {
+            lyrics.Add("Choir", line, backing: true, color: color);
+            return;
+        }
+
+        var numbered = NumberedVoices.Match(cue.Style);
+        if (numbered.Success)
+        {
+            // A trio may have a line for just voices 1 and 2.
+            string voices = numbered.Groups[1].Value;
+            if (voices.Contains('&'))
+                line = line with { Shared = true };
+            foreach (string id in voices.Split('&', StringSplitOptions.TrimEntries).Distinct())
+                lyrics.Add("Voice " + id, line, color: color);
+            return;
+        }
+
+        if (cue.Actor.Length > 0)
+        {
+            lyrics.Add(cue.Actor, line, color: color);
+            return;
+        }
+
+        // Mugen authors often leave Actor blank. A plain [Up] or [Down] is a
+        // position shared by the leads, while "[Up] - Name" identifies a solo.
+        var position = Position.Match(cue.Style);
+        if (position.Success)
+        {
+            string name = position.Groups[1].Value;
+            lyrics.Add(name, line, color: color, everyone: name.Length == 0);
+            return;
+        }
+
+        // Ordinary ASS files can change styles purely for visual effects.
+        bool named = singerStyle && cue.Style.Length > 0 && !cue.Style.Contains('[')
+            && !cue.Style.Equals("Default", StringComparison.OrdinalIgnoreCase);
+        lyrics.Add(named ? cue.Style : "P1", line, color: color);
     }
 
     static Syllable[] ParseText(Event cue, LyricHints basis, Dictionary<string, LyricHints> styles)
@@ -173,6 +206,10 @@ internal static class Ass
             }
         }
         Flush();
+        // A final held syllable can run well beyond the event's visible end.
+        // Preserve the onset and all earlier syllables when shortening that tail.
+        if (notes.Count > 0 && notes[^1].Start < cue.End && notes[^1].End > cue.End)
+            notes[^1] = notes[^1] with { End = cue.End };
         return notes.ToArray();
 
         void Flush()

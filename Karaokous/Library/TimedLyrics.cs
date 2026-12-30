@@ -22,7 +22,7 @@ internal sealed class TimedLyrics
             cues.Add((voice, phrase, backing, color));
     }
 
-    public Chart Build(IEnumerable<string>? singers = null)
+    public Chart Build(IEnumerable<string>? singers = null, double overlapTolerance = .001)
     {
         var parts = new List<Part>();
         var tracks = cues.ToLookup(c => (c.Voice, c.Backing));
@@ -50,6 +50,9 @@ internal sealed class TimedLyrics
             foreach (var line in phrases.OrderBy(p => p.Start))
             {
                 var lane = lanes.FirstOrDefault(l => l[^1].End <= line.Start + .001);
+                if (lane == null && overlapTolerance > .001)
+                    lane = TrimOverlap(lanes, line.Start, overlapTolerance);
+
                 if (lane == null)
                 {
                     if (parts.Count + lanes.Count >= 64)
@@ -67,6 +70,21 @@ internal sealed class TimedLyrics
                     Backing = isBacking
                 });
         }
+    }
+
+    // Centisecond rounding can carry a held syllable into the next cue. Trim only
+    // its tail, leaving the original phrase intact for any other singers.
+    static List<Phrase>? TrimOverlap(List<List<Phrase>> lanes, double start, double tolerance)
+    {
+        var lane = lanes.FirstOrDefault(l => l[^1].End <= start + tolerance && l[^1].Notes[^1].Start < start);
+        if (lane == null)
+            return null;
+
+        var previous = lane[^1];
+        var notes = previous.Notes.ToArray();
+        notes[^1] = notes[^1] with { End = start };
+        lane[^1] = previous with { Notes = notes };
+        return lane;
     }
 
     public static double Time(string value)

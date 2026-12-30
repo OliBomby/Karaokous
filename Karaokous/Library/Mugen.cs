@@ -16,9 +16,9 @@ internal static class Mugen
         choices.EnumerateArray().FirstOrDefault(e => e.TryGetProperty("default", out var flag) &&
             flag.ValueKind == JsonValueKind.True) is { ValueKind: JsonValueKind.Object } item ? item : choices[0];
 
-    static string Name(JsonElement item)
+    static string Name(JsonElement item, string key = "filename")
     {
-        string name = item.GetProperty("filename").GetString()!;
+        string name = item.GetProperty(key).GetString()!;
         if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(['/', '\\', ':']) >= 0)
             throw new InvalidDataException("Invalid Mugen filename");
         return name;
@@ -28,6 +28,15 @@ internal static class Mugen
         item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var value) ? value.ToString() : "";
 
     static string First(params string[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? "";
+
+    // Standalone bundles often ship without the tag files. Use the identifying
+    // prefix only when the rest of the filename matches the manifest title.
+    static string BundleLabel(string file, string title)
+    {
+        string name = Path.GetFileName(file);
+        string suffix = " - " + title + ".karabundle.json";
+        return name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? name[..^suffix.Length] : "";
+    }
 
     static string? Media(string root, string name, string? external)
     {
@@ -58,9 +67,14 @@ internal static class Mugen
             throw new InvalidDataException("Unsupported Mugen media or lyrics");
 
         string root = Root(file);
+        string folder = Path.GetDirectoryName(file)!;
         string lyrics = Path.Combine(root, "lyrics", subtitle);
         if (!File.Exists(lyrics))
-            lyrics = Path.Combine(Path.GetDirectoryName(file)!, subtitle);
+            lyrics = Path.Combine(folder, subtitle);
+        // A downloaded bundle can keep the UUID in its manifest while exporting
+        // the ASS under the human-readable song name beside the JSON.
+        if (!File.Exists(lyrics) && Charts.IsBundle(file) && data.TryGetProperty("songname", out _))
+            lyrics = Path.Combine(folder, Name(data, "songname") + ".ass");
         if (!File.Exists(lyrics))
             throw new InvalidDataException("Missing Mugen subtitle");
 
@@ -74,7 +88,8 @@ internal static class Mugen
         string title = First(Field(titles, Field(data, "titles_default_language")), Field(titles, "eng"),
             titles.ValueKind == JsonValueKind.Object ? titles.EnumerateObject().FirstOrDefault().Value.ToString() : "",
             Field(data, "title"), Field(data, "songname"), Path.GetFileNameWithoutExtension(file));
-        var artist = First(Label("singers"), Label("singergroups"), Label("series"), "Unknown artist");
+        var artist = First(Label("singers"), Label("singergroups"), Label("series"),
+            Charts.IsBundle(file) ? BundleLabel(file, title) : "", "Unknown artist");
         var song = new Song(file, artist, title, audio)
         {
             Id = Charts.ChartId(file),

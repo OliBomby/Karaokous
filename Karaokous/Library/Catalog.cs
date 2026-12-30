@@ -9,7 +9,7 @@ namespace Karaokous;
 internal sealed class Catalog(Settings? settings = null)
 {
     // Bump when new metadata cannot be inferred from previously cached songs.
-    const int CacheVersion = 4;
+    const int CacheVersion = 5;
 
     /// <summary>
     /// Stored chart metadata and the file revision used to decide whether it can be reused.
