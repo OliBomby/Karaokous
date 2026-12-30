@@ -337,6 +337,11 @@ public sealed class AudioTests
             queued = next;
         }
 
+        Press(Key.C);
+        Press(Key.V);
+        Assert.False(settings.Suppress);
+        Assert.False(settings.MutedVocals);
+
         Press(Key.L);
         Assert.False(settings.Shadow);
         Press(Key.L);
@@ -358,7 +363,7 @@ public sealed class AudioTests
         Press(Key.F7);
         Assert.Equal(0, stage.Gap);
 
-        foreach (var key in new[] { Key.H, Key.K, Key.OemComma, Key.OemPeriod, Key.S, Key.C, Key.V, Key.B, Key.Up, Key.Down })
+        foreach (var key in new[] { Key.H, Key.K, Key.OemComma, Key.OemPeriod, Key.S, Key.B, Key.Up, Key.Down })
             Press(key);
 
         desktop.KeyDown(Key.Home, KeyModifiers.Control, 768);

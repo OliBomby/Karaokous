@@ -177,16 +177,6 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
                 notifications.Flash(audio.CycleMix());
                 break;
 
-            case Key.C:
-                settings.Suppress = !settings.Suppress;
-                notifications.Flash($"Center suppression {On(settings.Suppress)}");
-                break;
-
-            case Key.V:
-                settings.MutedVocals = !settings.MutedVocals;
-                notifications.Flash($"Vocal track muted {On(settings.MutedVocals)}");
-                break;
-
             case Key.S:
                 audio.Guide = !audio.Guide;
                 notifications.Flash($"Guide {On(audio.Guide)}");

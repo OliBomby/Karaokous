@@ -100,7 +100,6 @@ The main menu and Configure share the theme’s music. Press **Ctrl+P** to pause
 
 ## Sing without the lead vocal
 
-- **Ctrl+V** mutes or restores a separate vocal track. **Ctrl+C** reduces centered vocals on a stereo recording. This can also affect instruments.
 - **Ctrl+B** during playback switches between mixes. To use your own, place a file such as `Song-instrumental.ogg` next to the original. Its duration must match within two seconds.
 - **Ctrl+Shift+B** in the browser or during playback looks for an existing mix or creates one. When it’s ready, press **Ctrl+B** during playback to hear it.
 
