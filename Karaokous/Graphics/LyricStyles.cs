@@ -47,7 +47,7 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
         return color.IsKnownColor && !color.IsSystemColor && color.A == 255 ? color : null;
     }
 
-    Color Highlight(Part part, bool shared, LyricHints? hints)
+    Color Highlight(Part part, bool shared, LyricHints? hints, Color normal)
     {
         var fallback = Parse(options.Highlight) ?? highlight.Fill;
         if (!options.ChartColors)
@@ -56,7 +56,8 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
         // During a group line prefer the individual voice color over the group style.
         var voice = Parse(part.Color);
         var cue = Parse(hints?.Color);
-        return (shared ? voice ?? cue : cue ?? voice) ?? fallback;
+        var chart = shared ? voice ?? cue : cue ?? voice;
+        return chart is { } color && color.ToArgb() != normal.ToArgb() ? color : fallback;
     }
 
     public readonly record struct Ink(Style Normal, Style Active, bool Italic);
@@ -71,7 +72,7 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
         if (options.ChartFonts && options.Font == "" && note.Hints?.Font is { Length: > 0 and <= 100 } font)
             style = style with { Family = font };
 
-        var fill = Highlight(part, shared, note.Hints);
+        var fill = Highlight(part, shared, note.Hints, style.Fill);
         if (special == NoteStyle.Color)
             fill = Parse(options.Emphasis) ?? fill;
 

@@ -17,10 +17,12 @@ internal sealed partial class SettingsOptions
             new("Update catalogs", "Refresh charts from all enabled repositories.", Open: () => jobs.UpdateRepositories()),
             new("Manage repositories", "Choose a repository to enable, disable, clear or remove.", ManageRepositories()),
             new("Download settings", "Manage offline access, automatic updates and storage.", [
-                Switch("Offline mode", () => config.Offline, v => { config.Offline = v; Rescan(); }, false,
-                    "Only list songs available locally and pause repository updates."),
-                Switch("Update at startup", () => config.UpdateAtStartup, v => config.UpdateAtStartup = v),
-                Count("Storage limit", () => config.LimitGB, v => config.LimitGB = v, 1, 2000, 20, 1, " GB"),
+                Switch("Offline mode", "Only list songs available locally and pause repository updates.",
+                    () => config.Offline, v => { config.Offline = v; Rescan(); }),
+                Switch("Update at startup", "Refresh charts from enabled repositories when Karaokous starts online.",
+                    () => config.UpdateAtStartup, v => config.UpdateAtStartup = v),
+                Count("Storage limit", "Stop new downloads when cached recordings reach this limit across all repositories.",
+                    () => config.LimitGB, v => config.LimitGB = v, 1, 2000, 20, 1, " GB"),
                 new("Collection", "Filter Mugen songs by collection.", () => config.Collection == "" ? "All" : config.Collection,
                     Filter, () => { config.Collection = ""; Rescan(); })
             ])
@@ -75,16 +77,17 @@ internal sealed partial class SettingsOptions
             }, () => { });
 
         return [
-            new("Repository", "Use the arrows to select a connected repository.",
+            new("Repository", "Choose which repository the settings and actions below apply to.",
                 () => Source?.Name ?? "None", Select, () => sourceIndex = 0),
-            Switch("Enabled", () => Source?.Enabled == true, v =>
-            {
-                if (Source != null)
+            Switch("Enabled", "Include this repository's songs in the library and its charts in catalog updates.",
+                () => Source?.Enabled == true, v =>
                 {
-                    Source.Enabled = v;
-                    Rescan();
-                }
-            }, true),
+                    if (Source != null)
+                    {
+                        Source.Enabled = v;
+                        Rescan();
+                    }
+                }, true),
             Confirm("Clear cached media", "Type CLEAR to remove cached media. Queued songs are kept.",
                 jobs.ClearRecordings, "CLEAR"),
             Confirm("Remove repository", "Type REMOVE to disconnect. Cached files are kept.", source =>

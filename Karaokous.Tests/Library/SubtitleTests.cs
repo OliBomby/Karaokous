@@ -29,10 +29,25 @@ public sealed class SubtitleTests
         Assert.Null(lead[0].Pitch);
         Assert.True(lead[0].Hints!.Bold);
         Assert.Equal("#FF5500", lead[0].Hints!.Color);
-        Assert.Equal(HighlightTransition.Wipe, lead[0].Hints!.Transition);
-        Assert.Equal(HighlightTransition.Instant, lead[1].Hints!.Transition);
+        Assert.Equal(3.3, lead[1].Start, 6);
+        Assert.Equal(3.8, lead[1].End, 6);
         Assert.Equal(5.1, chart.Parts[1].Lines[0].Start);
         Assert.All(chart.Parts, p => Assert.True(p.Lines[1].Shared));
+    }
+
+    [Fact]
+    public void AssKeepsPrimaryAndSecondaryOverridesIndependentUntilReset()
+    {
+        var chart = Ass.Read("""
+            [V4+ Styles]
+            Format: Name, PrimaryColour, SecondaryColour
+            Style: Default,&H00008AFF,&H00FFFFFF
+            [Events]
+            Dialogue: 0,0:00:00.00,0:00:04.00,Default,,0,0,0,,{\k100\1c&H0000FF&\2c&HFFFFFF&}A{\k100\2c&HFF0000&}B{\k100\c&HFFFFFF&}C{\k100\r}D
+            """, new());
+
+        var notes = Assert.Single(Assert.Single(chart.Parts).Lines).Notes;
+        Assert.Equal(["#FF0000", "#FF0000", "#0000FF", "#FF8A00"], notes.Select(n => n.Hints?.Color));
     }
 
     [Fact]

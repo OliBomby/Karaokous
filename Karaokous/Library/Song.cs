@@ -21,7 +21,7 @@ internal sealed record Syllable(double Start, double End, string Text, double? P
 
 /// <summary>Optional suggestions. No embedded scripts or drawing commands reach the renderer.</summary>
 internal sealed record LyricHints(string? Font = null, string? Color = null, bool Bold = false,
-    bool Italic = false, HighlightTransition? Transition = null, bool Jump = false);
+    bool Italic = false, bool Jump = false);
 
 internal sealed record AlternateText(string Language, bool Romanized, Syllable[] Notes);
 

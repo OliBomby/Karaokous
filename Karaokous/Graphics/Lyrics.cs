@@ -182,7 +182,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         double scale, double time, double opacity)
     {
         bool active = time >= note.Start && note.End > note.Start && (settings.Progressive || time < note.End);
-        var transition = options.ChartHighlight ? note.Hints?.Transition ?? options.Highlighting : options.Highlighting;
+        var transition = options.Highlighting;
         double progress = active ? Math.Clamp((time - note.Start) / (note.End - note.Start), 0, 1) : 0;
         if (transition == HighlightTransition.Instant)
             progress = active ? 1 : 0;

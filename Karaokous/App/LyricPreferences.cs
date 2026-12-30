@@ -58,7 +58,6 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
 
     public bool ChartEmphasis { get; set; } = true;
     public bool ChartFonts { get; set; }
-    public bool ChartHighlight { get; set; }
     public bool ChartAnimations { get; set; }
 
     // Older profiles used one switch to override all of the individual motion settings.

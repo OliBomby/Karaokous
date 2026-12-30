@@ -163,7 +163,6 @@ internal sealed class Settings : IJsonOnDeserialized
             Lyrics.Transition = LineTransition.Instant;
             Lyrics.Highlighting = HighlightTransition.Instant;
             Lyrics.Golden = GoldenEffect.Off;
-            Lyrics.ChartHighlight = false;
             Lyrics.ChartAnimations = false;
         }
     }

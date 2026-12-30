@@ -2,6 +2,37 @@ namespace Karaokous.Tests;
 
 public sealed class LyricStyleTests
 {
+    [Theory]
+    [InlineData("&H00008AFF", "&H00FFFFFF")]
+    [InlineData("&H00FFFFFF", "&H00008AFF")]
+    public void MugenKeepsWhiteTextAndHighlightsInTheAccentColor(string primary, string secondary)
+    {
+        using var profile = new TestProfile();
+        var chart = Ass.Read($$"""
+            [V4+ Styles]
+            Format: Name, PrimaryColour, SecondaryColour
+            Style: Sample KM [Up],{{primary}},{{secondary}}
+            [Events]
+            Comment: 0,0:00:01.00,0:00:03.00,Sample KM [Up],,0,0,0,karaoke,{\k100}One {\k100}two
+            """, new());
+        var settings = new Settings();
+        settings.Lyrics.ChartColors = true;
+        settings.Lyrics.Highlight = "#508BFF";
+        using var canvas = new Canvas(settings);
+        var layout = new LyricLayout(canvas.Text, chart.Parts, settings);
+        var row = Assert.Single(layout.Panels(768)[0].Rows);
+        Assert.All(row.Current.Inks, ink =>
+        {
+            Assert.Equal(0xFFFFFF, ink.Normal.Fill.ToArgb() & 0xFFFFFF);
+            Assert.Equal(0xFF8A00, ink.Active.Fill.ToArgb() & 0xFFFFFF);
+        });
+
+        settings.Lyrics.ChartColors = false;
+        var uniform = new LyricLayout(canvas.Text, chart.Parts, settings);
+        var ink = uniform.Panels(768)[0].Rows[0].Current.Inks[0];
+        Assert.Equal(LyricStyles.Parse("#508BFF"), ink.Active.Fill);
+    }
+
     [Fact]
     public void GroupCuesStayInEachSingersPanelWithTheirOwnColorAndNoNameLabels()
     {
@@ -100,6 +131,7 @@ public sealed class LyricStyleTests
         Assert.Equal(LyricStyles.Parse("#112233"), Active(tinted));
         Assert.Equal(System.Drawing.Color.Red, Active(note with { Hints = new(Color: "red") }));
         Assert.Equal(LyricStyles.Parse(options.Highlight), Active(note with { Hints = new(Color: "unknown") }));
+        Assert.Equal(LyricStyles.Parse(options.Highlight), Active(note with { Hints = new(Color: options.Current) }));
         Assert.Equal(LyricStyles.Parse(options.Highlight), Active(note));
         options.ChartColors = false;
         Assert.Equal(LyricStyles.Parse(options.Highlight), Active(tinted));
@@ -228,13 +260,13 @@ public sealed class LyricStyleTests
 
         var settings = Settings.Load();
         Assert.False(LyricSample.HasMotion(settings));
-        Assert.False(settings.Lyrics.ChartHighlight);
         Assert.False(settings.Lyrics.ChartAnimations);
         Assert.True(settings.Lyrics.ChartColors);
 
         settings.Lyrics.Zoom = 115;
         settings.Save();
         Assert.DoesNotContain("ReducedMotion", File.ReadAllText(path));
+        Assert.DoesNotContain("ChartHighlight", File.ReadAllText(path));
         var saved = Settings.Load();
         Assert.True(LyricSample.HasMotion(saved));
         Assert.Equal(115, saved.Lyrics.Zoom);

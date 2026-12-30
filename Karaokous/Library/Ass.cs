@@ -22,11 +22,22 @@ internal static class Ass
 
     sealed record Event(double Start, double End, string Style, string Actor, string Effect, string Text, bool Source);
 
+    sealed record AssStyle(string? Font = null, string? Primary = null, string? Secondary = null,
+        bool Bold = false, bool Italic = false)
+    {
+        // ASS normally highlights in the primary color. Some Mugen charts put
+        // white first and the singer's accent second. Keep the user's text color.
+        public string? Highlight => string.Equals(Primary, "#FFFFFF", StringComparison.OrdinalIgnoreCase)
+            ? Secondary ?? Primary : Primary ?? Secondary;
+
+        public LyricHints Hints(bool jump) => new(Font, Highlight, Bold, Italic, jump);
+    }
+
     public static Chart Read(string text, Dictionary<string, string> tags)
     {
         string section = "";
         string[] fields = [];
-        var styles = new Dictionary<string, LyricHints>(StringComparer.OrdinalIgnoreCase);
+        var styles = new Dictionary<string, AssStyle>(StringComparer.OrdinalIgnoreCase);
         var events = new List<Event>();
         foreach (var row in text.Split('\n', StringSplitOptions.TrimEntries))
         {
@@ -70,8 +81,7 @@ internal static class Ass
 
             if (type == "style")
             {
-                var color = Color(Field("SecondaryColour")) ?? Color(Field("PrimaryColour"));
-                styles[Field("Name")] = new(Field("Fontname"), color,
+                styles[Field("Name")] = new(Field("Fontname"), Color(Field("PrimaryColour")), Color(Field("SecondaryColour")),
                     Field("Bold") is "-1" or "1", Field("Italic") is "-1" or "1");
             }
             else if (section == "[events]")
@@ -94,11 +104,11 @@ internal static class Ass
         {
             if (templates && cue.Effect == "fx" || cue.Style.EndsWith("-furigana", StringComparison.OrdinalIgnoreCase))
                 continue;
-            var hint = styles.GetValueOrDefault(cue.Style) ?? new();
-            var notes = ParseText(cue, hint, styles);
+            var style = styles.GetValueOrDefault(cue.Style) ?? new();
+            var notes = ParseText(cue, style, styles);
             bool singerStyle = styles.ContainsKey(cue.Style + "-furigana") ||
                 mugen && (cue.Source || styles.ContainsKey(cue.Style));
-            AddLine(lyrics, cue, new Phrase(notes), hint.Color, singerStyle);
+            AddLine(lyrics, cue, new Phrase(notes), style.Highlight, singerStyle);
         }
         return lyrics.Build(overlapTolerance: .05);
     }
@@ -145,11 +155,12 @@ internal static class Ass
         lyrics.Add(named ? cue.Style : "P1", line, color: color);
     }
 
-    static Syllable[] ParseText(Event cue, LyricHints basis, Dictionary<string, LyricHints> styles)
+    static Syllable[] ParseText(Event cue, AssStyle basis, Dictionary<string, AssStyle> styles)
     {
         var notes = new List<Syllable>();
         var buffer = new StringBuilder();
-        var hints = basis with { Jump = cue.Effect == "jump" };
+        var style = basis;
+        var hints = style.Hints(cue.Effect == "jump");
         double start = cue.Start, end = cue.Start;
         bool timed = false, drawing = false;
         foreach (Match token in Token.Matches(cue.Text))
@@ -173,10 +184,7 @@ internal static class Ass
                     if (kind == "kt")
                         start = end = cue.Start + seconds;
                     else
-                    {
                         end = start + seconds;
-                        hints = hints with { Transition = kind is "K" or "kf" ? HighlightTransition.Wipe : HighlightTransition.Instant };
-                    }
                     continue;
                 }
 
@@ -185,24 +193,28 @@ internal static class Ass
                 {
                     case "p":
                         drawing = int.TryParse(argument, out int mode) && mode > 0;
-                        break;
+                        continue;
                     case "r":
-                        hints = styles.GetValueOrDefault(argument) ?? basis;
+                        style = styles.GetValueOrDefault(argument) ?? basis;
                         drawing = false;
                         break;
                     case "fn":
-                        hints = hints with { Font = argument };
+                        style = style with { Font = argument };
                         break;
                     case "b":
-                        hints = hints with { Bold = argument != "0" };
+                        style = style with { Bold = argument != "0" };
                         break;
                     case "i":
-                        hints = hints with { Italic = argument != "0" };
+                        style = style with { Italic = argument != "0" };
                         break;
-                    case "c" or "1c" or "2c":
-                        hints = hints with { Color = Color(argument) };
+                    case "c" or "1c":
+                        style = style with { Primary = Color(argument) ?? basis.Primary };
+                        break;
+                    case "2c":
+                        style = style with { Secondary = Color(argument) ?? basis.Secondary };
                         break;
                 }
+                hints = style.Hints(cue.Effect == "jump");
             }
         }
         Flush();
