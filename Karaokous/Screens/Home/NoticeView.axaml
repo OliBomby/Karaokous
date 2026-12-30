@@ -4,13 +4,16 @@
              x:Class="Karaokous.NoticeView" x:ClassModifier="internal"
              x:DataType="app:NoticeViewModel" x:CompileBindings="True">
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top"
-                Margin="{Binding Offset}" Height="136.6" Spacing="10.928"
+                Margin="{Binding Offset}" Height="{x:Static app:NoticeViewModel.NoticeHeight}" Spacing="10.928"
                 IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
-        <StackPanel VerticalAlignment="Center" Width="{Binding TextWidth}">
-            <app:ThemeText Text="{x:Static app:NoticeViewModel.Heading}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
-            <app:ThemeText Text="{x:Static app:NoticeViewModel.Prompt}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
-            <app:ThemeText Text="{Binding Link}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
-        </StackPanel>
-        <Image Source="{Binding Code}" Width="136.6" RenderOptions.EdgeMode="Aliased" />
+        <Grid Width="{Binding TextWidth}">
+            <Image Source="{Binding Backdrop}" Margin="{x:Static app:NoticeViewModel.ShadowMargin}" Stretch="Fill" />
+            <StackPanel VerticalAlignment="Center">
+                <app:ThemeText Text="{x:Static app:NoticeViewModel.Heading}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
+                <app:ThemeText Text="{x:Static app:NoticeViewModel.Prompt}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
+                <app:ThemeText Text="{Binding Link}" Face="intro_webserver_notice" Alignment="Center" Height="{Binding LineHeight}" />
+            </StackPanel>
+        </Grid>
+        <Image Source="{Binding Code}" Width="{x:Static app:NoticeViewModel.NoticeHeight}" RenderOptions.EdgeMode="Aliased" />
     </StackPanel>
 </UserControl>

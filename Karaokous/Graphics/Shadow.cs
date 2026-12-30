@@ -1,10 +1,14 @@
+using SkiaSharp;
+
 namespace Karaokous;
 
-/// <summary>Builds the soft contrast mask behind a singer's pair of lyric lines.</summary>
+/// <summary>Builds the soft contrast mask behind lyrics and the guest notice.</summary>
 internal sealed class Shadow(Canvas canvas) : IDisposable
 {
     const int Width = 400;
     const int Height = 68;
+    public const double SideInset = .06 * Canvas.Width;
+    public const double MaskHeight = Span * Canvas.Width;
 
     // Vertical coordinates are fractions of the reference canvas width,
     // measured down from the current row. The next row sits at .04.
@@ -22,7 +26,7 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
     /// <summary>Positions the mask and adjusts its strength for the visible lines.</summary>
     public void Draw(double x, double y, double scale, double current, double next, double alpha, double fade)
     {
-        double halfWidth = Math.Max(current, next) + .06 * Canvas.Width;
+        double halfWidth = Math.Max(current, next) + SideInset;
 
         // Quantize only the cache key. The mask uses the actual preview opacity.
         var key = (current, next, (int)(fade * 32));
@@ -30,17 +34,28 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
         if (last != key)
         {
             last = key;
-            UpdateMask(halfWidth, current, next, fade);
+            FillMask(pixels, halfWidth, current, next, fade);
+            texture.Update(pixels);
         }
 
         double left = x - halfWidth * scale;
         double top = y - TopInset * Canvas.Width * scale;
 
-        canvas.DrawShadow(texture, left, top, 2 * halfWidth * scale, Span * Canvas.Width * scale, alpha);
+        canvas.DrawShadow(texture, left, top, 2 * halfWidth * scale, MaskHeight * scale, alpha);
+    }
+
+    /// <summary>Uses two equally wide, fully visible rows for a static block of text.</summary>
+    public static SKBitmap CreateMask(double textWidth)
+    {
+        var bitmap = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        bitmap.Erase(SKColors.Transparent);
+        double half = textWidth / 2;
+        FillMask(bitmap.GetPixelSpan(), half + SideInset, half, half, 1);
+        return bitmap;
     }
 
     /// <summary>Rebuilds the mask for the current text widths and transition between rows.</summary>
-    void UpdateMask(double halfWidth, double current, double next, double fade)
+    static void FillMask(Span<byte> pixels, double halfWidth, double current, double next, double fade)
     {
         for (int row = 0; row < Height; row++)
         {
@@ -64,8 +79,6 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
                 pixels[(row * Width + column) * 4 + 3] = (byte)(255 * (1 - Math.Sqrt(1 - opacity)));
             }
         }
-
-        texture.Update(pixels);
     }
 
     /// <summary>Computes the horizontal fade beyond the text edge.</summary>

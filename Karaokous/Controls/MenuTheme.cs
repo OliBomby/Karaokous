@@ -19,6 +19,8 @@ internal sealed class MenuTheme(string name) : IDisposable
     readonly Typography type = new(name);
     readonly Dictionary<string, Bitmap?> pictures = [];
     readonly Dictionary<(string, string), Ink> labels = [];
+    Bitmap? noticeShadow;
+    double noticeWidth;
 
     /// <summary>Loads song artwork separately from the theme's permanent pictures.</summary>
     public SongPictures Songs { get; } = new(name);
@@ -29,6 +31,17 @@ internal sealed class MenuTheme(string name) : IDisposable
 
     /// <summary>Resolves the text metrics for a named menu element.</summary>
     public Style Style(string face) => type.StyleFor(face);
+
+    /// <summary>Reuses the guest notice shadow while the menu selection changes.</summary>
+    public Bitmap NoticeShadow(double textWidth)
+    {
+        if (noticeShadow != null && noticeWidth == textWidth)
+            return noticeShadow;
+
+        using var mask = Shadow.CreateMask(textWidth);
+        noticeWidth = textWidth;
+        return noticeShadow = Copy(mask);
+    }
 
     /// <summary>Reuses rendered labels while bounding the cache as the user browses titles.</summary>
     public Ink Label(string face, string text)
@@ -110,6 +123,8 @@ internal sealed class MenuTheme(string name) : IDisposable
 
     public void Dispose()
     {
+        noticeShadow?.Dispose();
+
         foreach (var image in pictures.Values)
             image?.Dispose();
 

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using QRCoder;
 using QRCoder.Exceptions;
 using static Karaokous.Canvas;
@@ -7,10 +8,13 @@ using static Karaokous.Canvas;
 namespace Karaokous;
 
 /// <summary>Formats the guest server notice and creates the code guests can scan.</summary>
-internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, double LineHeight, string Link, DrawingImage? Code)
+internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, double LineHeight, string Link,
+    DrawingImage? Code, Bitmap Backdrop)
 {
     public const string Heading = "Webserver active!";
     public const string Prompt = " connect to this computer";
+    public const double NoticeHeight = .1 * Width;
+    public static readonly Thickness ShadowMargin = new(-Shadow.SideInset, (NoticeHeight - Shadow.MaskHeight) / 2);
 
     /// <summary>
     /// Builds a notice for the active endpoint, omitting a QR code when a phone cannot use it.
@@ -36,10 +40,10 @@ internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, doubl
         double right = Width - margin - (code == null ? 0 : .108 * Width);
         double x = Math.Clamp(centerX * Width, margin + half, right - half);
         double y = Math.Min(height / 2 + centerY * Width,
-            height - .055 * Width - (code == null ? textHeight : .1 * Width) / 2);
+            height - .055 * Width - (code == null ? textHeight : NoticeHeight) / 2);
 
-        return new NoticeViewModel(new Thickness(x - half, y - .05 * Width, 0, 0),
-            2 * half, heading.Height * scale, link, code);
+        return new NoticeViewModel(new Thickness(x - half, y - NoticeHeight / 2, 0, 0),
+            2 * half, heading.Height * scale, link, code, theme.NoticeShadow(2 * half));
     }
 
     /// <summary>
