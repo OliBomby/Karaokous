@@ -30,7 +30,8 @@ internal static class Ass
         public string? Highlight => string.Equals(Primary, "#FFFFFF", StringComparison.OrdinalIgnoreCase)
             ? Secondary ?? Primary : Primary ?? Secondary;
 
-        public LyricHints Hints(bool jump) => new(Font, Highlight, Bold, Italic, jump);
+        public LyricHints Hints(bool jump, HighlightTransition? transition = null) =>
+            new(Font, Highlight, Bold, Italic, transition, jump);
     }
 
     public static Chart Read(string text, Dictionary<string, string> tags)
@@ -184,7 +185,12 @@ internal static class Ass
                     if (kind == "kt")
                         start = end = cue.Start + seconds;
                     else
+                    {
                         end = start + seconds;
+                        var transition = kind is "K" or "kf" ? HighlightTransition.Wipe : HighlightTransition.Instant;
+                        if (transition != hints.Transition)
+                            hints = hints with { Transition = transition };
+                    }
                     continue;
                 }
 
@@ -214,7 +220,8 @@ internal static class Ass
                         style = style with { Secondary = Color(argument) ?? basis.Secondary };
                         break;
                 }
-                hints = style.Hints(cue.Effect == "jump");
+                // Inline formatting can follow the timing tag in the same syllable.
+                hints = style.Hints(hints.Jump, hints.Transition);
             }
         }
         Flush();

@@ -45,7 +45,8 @@ internal static class KaraokeBuilder
                 continue;
 
             string word = fields[0].Replace("{-}", "/").Replace("{~}", "/");
-            notes.Add(new Syllable(Charts.Number(fields[1]) / 100, Charts.Number(fields[2]) / 100, word));
+            notes.Add(new Syllable(Charts.Number(fields[1]) / 100, Charts.Number(fields[2]) / 100, word)
+            { Hints = new(Transition: HighlightTransition.Wipe) });
         }
         Finish();
         return lyrics.Build();

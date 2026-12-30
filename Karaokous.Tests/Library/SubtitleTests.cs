@@ -29,6 +29,8 @@ public sealed class SubtitleTests
         Assert.Null(lead[0].Pitch);
         Assert.True(lead[0].Hints!.Bold);
         Assert.Equal("#FF5500", lead[0].Hints!.Color);
+        Assert.Equal(HighlightTransition.Wipe, lead[0].Hints!.Transition);
+        Assert.Equal(HighlightTransition.Instant, lead[1].Hints!.Transition);
         Assert.Equal(3.3, lead[1].Start, 6);
         Assert.Equal(3.8, lead[1].End, 6);
         Assert.Equal(5.1, chart.Parts[1].Lines[0].Start);
@@ -48,6 +50,7 @@ public sealed class SubtitleTests
 
         var notes = Assert.Single(Assert.Single(chart.Parts).Lines).Notes;
         Assert.Equal(["#FF0000", "#FF0000", "#0000FF", "#FF8A00"], notes.Select(n => n.Hints?.Color));
+        Assert.All(notes, note => Assert.Equal(HighlightTransition.Instant, note.Hints?.Transition));
     }
 
     [Fact]
@@ -224,6 +227,7 @@ public sealed class SubtitleTests
         Assert.Equal(.5, line.Start);
         Assert.Equal(1.3, line.End);
         Assert.Equal("One two", string.Concat(line.Notes.Select(n => n.Text)));
+        Assert.All(line.Notes, note => Assert.Equal(HighlightTransition.Wipe, note.Hints?.Transition));
     }
 
     [Fact]

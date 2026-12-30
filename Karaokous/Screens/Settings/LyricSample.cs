@@ -12,6 +12,7 @@ internal sealed class LyricSample : IDisposable
         new Syllable(0, 1, "明日")
         {
             Reading = [new(0, .3, "あ"), new(.3, .7, "し"), new(.7, 1, "た")],
+            Hints = new(Transition: HighlightTransition.Wipe),
             Golden = true
         },
         new(1, 2, " の"), new(2, 3, " 空")
@@ -26,7 +27,10 @@ internal sealed class LyricSample : IDisposable
     static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
     static readonly Part[] Voices = [
         new("P1", [Example, new([new(3, 4, "Your turn", Freestyle: true)]), Chorus]) { Color = "#FFAA66" },
-        new("P2", [new([new Syllable(0, 1, "One") { Rap = true }, new(1, 2, " two"), new(2, 3, " three")]), Chorus])
+        new("P2", [new([
+            new Syllable(0, 1, "One") { Rap = true, Hints = new(Transition: HighlightTransition.Instant) },
+            new(1, 2, " two"), new(2, 3, " three")
+        ]), Chorus])
             { Color = "#72E89C" }
     ];
 
@@ -39,7 +43,7 @@ internal sealed class LyricSample : IDisposable
     public static bool HasMotion(Settings settings) =>
         settings.LyricJump != LyricJumpMode.Off || settings.Lyrics.Zoom > 100 ||
         settings.Lyrics.Transition != LineTransition.Instant ||
-        settings.Lyrics.Highlighting != HighlightTransition.Instant ||
+        settings.Lyrics.Highlighting != HighlightTransition.Instant || settings.Lyrics.ChartHighlight ||
         settings.Lyrics.Golden != GoldenEffect.Off;
 
     public LyricSample(Settings settings)

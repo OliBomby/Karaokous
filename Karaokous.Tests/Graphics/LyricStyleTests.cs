@@ -34,6 +34,41 @@ public sealed class LyricStyleTests
     }
 
     [Fact]
+    public void ChartHighlightsOverrideOnlyTheTransitionOfSyllablesWithCues()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.ChartColors = true;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(683, 360);
+
+        byte[] Draw(HighlightTransition? cue)
+        {
+            var note = new Syllable(0, 2, "Sample") { Hints = new(Color: "#FF8A00", Transition: cue) };
+            using var lyrics = new Lyrics(canvas, [new Part("Voice", [new Phrase([note])])], settings);
+            surface.Begin();
+            lyrics.Draw(1);
+            canvas.End();
+            return surface.Bitmap.GetPixelSpan().ToArray();
+        }
+
+        settings.Lyrics.Highlighting = HighlightTransition.Instant;
+        var instant = Draw(null);
+        Assert.Equal(instant, Draw(HighlightTransition.Wipe));
+        settings.Lyrics.Highlighting = HighlightTransition.Wipe;
+        var wipe = Draw(null);
+        Assert.NotEqual(instant, wipe);
+
+        settings.Lyrics.ChartHighlight = true;
+        Assert.Equal(instant, Draw(HighlightTransition.Instant));
+        Assert.Equal(wipe, Draw(null));
+        settings.Lyrics.Highlighting = HighlightTransition.Instant;
+        Assert.Equal(wipe, Draw(HighlightTransition.Wipe));
+        Assert.Equal(instant, Draw(null));
+    }
+
+    [Fact]
     public void GroupCuesStayInEachSingersPanelWithTheirOwnColorAndNoNameLabels()
     {
         using var profile = new TestProfile();
@@ -260,14 +295,15 @@ public sealed class LyricStyleTests
 
         var settings = Settings.Load();
         Assert.False(LyricSample.HasMotion(settings));
+        Assert.False(settings.Lyrics.ChartHighlight);
         Assert.False(settings.Lyrics.ChartAnimations);
         Assert.True(settings.Lyrics.ChartColors);
 
         settings.Lyrics.Zoom = 115;
         settings.Save();
         Assert.DoesNotContain("ReducedMotion", File.ReadAllText(path));
-        Assert.DoesNotContain("ChartHighlight", File.ReadAllText(path));
         var saved = Settings.Load();
+        Assert.False(saved.Lyrics.ChartHighlight);
         Assert.True(LyricSample.HasMotion(saved));
         Assert.Equal(115, saved.Lyrics.Zoom);
         Assert.Equal(LyricJumpMode.Off, saved.LyricJump);

@@ -92,7 +92,16 @@ public sealed class NavigationTests
         Assert.True(menu.Back());
 
         menu.Activate(Row("Chart styling"));
-        Assert.DoesNotContain("Chart highlights", Enumerable.Range(0, menu.Count).Select(menu.Title));
+        menu.Select(Row("Chart highlights"));
+        Assert.Equal("Off", menu.Value);
+        Assert.Contains("left to right", menu.Hint);
+        menu.Step(1);
+        Assert.True(settings.Lyrics.ChartHighlight);
+        Assert.False(settings.Lyrics.ChartColors);
+        settings.Save();
+        Assert.True(Settings.Load().Lyrics.ChartHighlight);
+        menu.HandleKey(Key.R, true);
+        Assert.False(settings.Lyrics.ChartHighlight);
         menu.Activate(Row("Use chart colors"));
         Assert.True(settings.Lyrics.ChartColors);
         Assert.Equal(selected, settings.Lyrics.Current);

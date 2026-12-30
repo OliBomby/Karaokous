@@ -157,6 +157,8 @@ internal sealed partial class SettingsOptions
                 () => p.ChartEmphasis, v => p.ChartEmphasis = v, true),
             Switch("Chart fonts", "Allow the chart to choose an available font when Lyric font is set to Theme.",
                 () => p.ChartFonts, v => p.ChartFonts = v),
+            Switch("Chart highlights", "Let the chart highlight each syllable all at once or from left to right. Colors stay the same.",
+                () => p.ChartHighlight, v => p.ChartHighlight = v),
             Switch("Chart animations", "Allow the chart to lift individual syllables in addition to your Lyric jump setting.",
                 () => p.ChartAnimations, v => p.ChartAnimations = v)
         ];
