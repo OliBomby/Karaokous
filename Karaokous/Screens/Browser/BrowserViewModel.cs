@@ -373,6 +373,8 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     {
         if (browser.Focus is SongBrowser.Row.Sort or SongBrowser.Row.Filter)
             MoveAcross(1);
+        else if (browser.Focus == SongBrowser.Row.Details)
+            browser.FocusPlaylist();
         else
             browser.MoveFocus(1);
     }

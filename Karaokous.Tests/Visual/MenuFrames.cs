@@ -291,7 +291,7 @@ internal static class MenuFrames
         await Capture("browser", Key.Enter);
         await Capture("sort", Key.Enter, Key.Up, Key.Right);
         await Capture("filter", Key.Enter, Key.Up, Key.Right, Key.Up, Key.Right);
-        await Capture("details", Key.Enter, Key.Down, Key.Down);
+        await Capture("details", Key.Enter, Key.Up, Key.Up, Key.Up);
         await Capture("request", Key.Enter, Key.Down);
 
         // These are separate requests for the same recording. Persist them

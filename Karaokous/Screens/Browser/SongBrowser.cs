@@ -119,12 +119,9 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     public void FocusSongs() => Focus = Row.Songs;
 
-    /// <summary>Moves vertically through the available browser rows.</summary>
-    public void MoveFocus(int direction)
-    {
-        int count = Enum.GetValues<Row>().Length;
-        Focus = (Row)(((int)Focus + direction + count) % count);
-    }
+    /// <summary>Stop vertical navigation at the playlist and details rows.</summary>
+    public void MoveFocus(int direction) =>
+        Focus = (Row)Math.Clamp((int)Focus + direction, (int)Row.Playlist, (int)Row.Details);
 
     public void ChangeSort(int direction) => order = (order + direction + Orders.Length) % Orders.Length;
 

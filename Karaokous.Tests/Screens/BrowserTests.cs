@@ -232,6 +232,29 @@ public sealed class BrowserTests
     }
 
     [Fact]
+    public void VerticalArrowsStopAtBothEndsOfTheBrowserOptions()
+    {
+        using var profile = new TestProfile();
+        using var host = DesktopHost.Create(new Settings());
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+
+        void Press(Key key, SongBrowser.Row expected)
+        {
+            browser.HandleKey(key, ctrl: false, shift: false);
+            Assert.Equal(expected, browser.Picker.Focus);
+        }
+
+        Press(Key.Down, SongBrowser.Row.Playlist);
+        Press(Key.Down, SongBrowser.Row.Playlist);
+        Press(Key.Up, SongBrowser.Row.Songs);
+        Press(Key.Up, SongBrowser.Row.Sort);
+        Press(Key.Up, SongBrowser.Row.Filter);
+        Press(Key.Up, SongBrowser.Row.Details);
+        Press(Key.Up, SongBrowser.Row.Details);
+        Press(Key.Down, SongBrowser.Row.Filter);
+    }
+
+    [Fact]
     public void HeldArrowsAccelerateOnTheGameClockWithoutBurstingAfterAStall()
     {
         var repeat = new SongRepeat(Key.Right);
