@@ -27,5 +27,49 @@
             <app:ThemeText Text="{Binding Shortcut}" Face="mainmenu_short_comment" Margin="27,0,0,1" />
         </Panel>
         <app:FooterView DataContext="{Binding Hint}" />
+
+        <Panel IsVisible="{Binding EditingAddress}" Background="#90000000">
+            <Border Width="1080" Padding="36,24" Background="#F2151B20" CornerRadius="12"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="16">
+                    <app:ThemeText Face="mainmenu_option_selected" Text="Webserver address" Height="44" />
+                    <TextBlock Foreground="White" FontSize="23"
+                               Text="Enter the link guests should open. Leave it blank to use the automatic address." />
+                    <TextBox x:Name="Address" Text="{Binding AddressText, Mode=TwoWay}" FontSize="28"
+                             Foreground="Black" AutomationProperties.Name="Webserver address">
+                        <TextBox.Template>
+                            <ControlTemplate>
+                                <Border Background="White" CornerRadius="5" Padding="12,8">
+                                    <ScrollViewer x:Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Hidden"
+                                                  VerticalScrollBarVisibility="Disabled">
+                                        <ScrollViewer.Template>
+                                            <ControlTemplate>
+                                                <ScrollContentPresenter Name="PART_ContentPresenter"
+                                                                        Content="{TemplateBinding Content}" />
+                                            </ControlTemplate>
+                                        </ScrollViewer.Template>
+                                        <TextPresenter Name="PART_TextPresenter" Text="{TemplateBinding Text}"
+                                                       CaretIndex="{TemplateBinding CaretIndex}" CaretBrush="Black"
+                                                       SelectionStart="{TemplateBinding SelectionStart}"
+                                                       SelectionEnd="{TemplateBinding SelectionEnd}"
+                                                       SelectionBrush="#488BD8" SelectionForegroundBrush="White" />
+                                    </ScrollViewer>
+                                </Border>
+                            </ControlTemplate>
+                        </TextBox.Template>
+                    </TextBox>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="30">
+                        <Button Command="{Binding CancelAddress}">
+                            <TextBlock Text="Cancel (Esc)" Foreground="White" FontSize="23" Padding="12" />
+                        </Button>
+                        <Button Command="{Binding ApplyAddress}">
+                            <Border Background="White" Padding="20,12" CornerRadius="5">
+                                <TextBlock Text="Save (Enter)" Foreground="Black" FontSize="23" />
+                            </Border>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Panel>
     </Grid>
 </UserControl>

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 namespace Karaokous;
 
@@ -21,6 +22,7 @@ internal sealed partial class SettingsView : UserControl
         settings = (SettingsViewModel)DataContext!;
         animation.Start(settings);
         settings.PropertyChanged += OnSettingsChanged;
+        FocusAddress();
     }
 
     protected override void OnUnloaded(RoutedEventArgs e)
@@ -32,9 +34,22 @@ internal sealed partial class SettingsView : UserControl
         base.OnUnloaded(e);
     }
 
+    void FocusAddress()
+    {
+        if (settings?.EditingAddress == true)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (settings?.EditingAddress == true && Address.Focus())
+                    Address.SelectAll();
+            }, DispatcherPriority.Loaded);
+    }
+
     /// <summary>Restarts the transition when the bound settings selection changes.</summary>
     void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(SettingsViewModel.EditingAddress))
+            FocusAddress();
+
         // The highlight moves at ten rows per second, even when keys repeat.
         if (e.PropertyName == nameof(ChoiceListViewModel.Rows) && !pending)
             Animate(TimeSpan.Zero);

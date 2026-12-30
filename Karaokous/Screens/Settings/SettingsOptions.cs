@@ -3,7 +3,7 @@ using static Karaokous.ConfigurationMenu;
 namespace Karaokous;
 
 /// <summary>Defines the categories, labels, defaults and effects of each configurable value.</summary>
-internal sealed class SettingsOptions(Settings settings, Display display, GuestServer guests)
+internal sealed class SettingsOptions(Settings settings, Display display, GuestServer guests, Action editAddress)
 {
     static readonly Settings Defaults = new();
     static readonly string[] JumpLabels = ["Off", "Gaps only", "Every syllable"];
@@ -54,6 +54,10 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
 
         Toggle("Autoplay", "Keep playing random songs after the playlist is empty.",
             s => s.Autoplay, value => settings.Autoplay = value),
+
+        new("Webserver address", "Press Enter to edit the guest link and QR code. Clear the address for automatic detection.",
+            () => string.IsNullOrEmpty(settings.Url) ? "Automatic" : settings.Url,
+            _ => editAddress(), () => guests.SetUrl("")),
 
         new("Theme", "Name of the theme to use.",
             () => settings.Theme, CycleTheme, () => display.SetTheme(Defaults.Theme)),

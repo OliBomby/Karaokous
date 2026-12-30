@@ -20,7 +20,8 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     readonly FolderPickerViewModel folders = new(settings);
     ConfigurationMenu? menu;
 
-    ConfigurationMenu Menu => menu ??= new SettingsOptions(settings, display, guests).CreateMenu(OpenDevices, OpenFolders);
+    ConfigurationMenu Menu => menu ??= new SettingsOptions(settings, display, guests, EditAddress)
+        .CreateMenu(OpenDevices, OpenFolders);
 
     SettingsPage Current => page ?? Menu;
 
@@ -37,6 +38,11 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     public string? Value { get; private set => SetProperty(ref field, value); }
     public ICommand? Previous { get; private set => SetProperty(ref field, value); }
     public ICommand? Next { get; private set => SetProperty(ref field, value); }
+
+    public bool EditingAddress { get; private set => SetProperty(ref field, value); }
+    public string AddressText { get; set => SetProperty(ref field, value); } = "";
+    public ICommand? ApplyAddress { get; private set => SetProperty(ref field, value); }
+    public ICommand? CancelAddress { get; private set => SetProperty(ref field, value); }
 
     public double Opacity { get; set => SetProperty(ref field, value); } = 1;
     public double ValueY { get; set => SetProperty(ref field, value); }
@@ -61,6 +67,8 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
         Value = Editing ? $"  {menu.Value}  >" : null;
         Previous = actions.Run(() => menu.Step(-1));
         Next = actions.Run(() => menu.Step(1));
+        ApplyAddress = actions.Run(SaveAddress);
+        CancelAddress = actions.Run(CloseAddress);
 
         // Fit five lines between the logo and help bar. The value occupies
         // the line directly below the current option.
@@ -103,6 +111,39 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
         page = Menu;
     }
 
+    void EditAddress()
+    {
+        AddressText = settings.Url;
+        EditingAddress = true;
+    }
+
+    void CloseAddress()
+    {
+        notifications.Clear();
+        EditingAddress = false;
+    }
+
+    void SaveAddress()
+    {
+        string url = AddressText?.Trim() ?? "";
+        if (url.Length > 0)
+        {
+            if (!url.Contains("://"))
+                url = "http://" + url;
+
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+                || uri.Host.Length == 0 || uri.UserInfo.Length != 0 || url.Any(char.IsWhiteSpace))
+            {
+                notifications.Flash("Enter an HTTP or HTTPS address, or leave it blank for automatic detection.");
+                return;
+            }
+        }
+
+        guests.SetUrl(url);
+        settings.Save();
+        CloseAddress();
+    }
+
     /// <summary>Applies the selected device to the current profile.</summary>
     void UseDevice(int index)
     {
@@ -116,6 +157,12 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     /// <returns>False at the category list, where navigation takes the user home.</returns>
     public bool TryGoBack()
     {
+        if (EditingAddress)
+        {
+            CloseAddress();
+            return true;
+        }
+
         if (Current is ConfigurationMenu options)
         {
             bool handled = options.Back();
@@ -148,6 +195,9 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     /// <summary>Applies a navigation step to the active settings page.</summary>
     public void Move(int direction)
     {
+        if (EditingAddress)
+            return;
+
         switch (Current)
         {
             case ConfigurationMenu options:
@@ -177,6 +227,16 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     /// </summary>
     public void HandleKey(Key key, bool ctrl)
     {
+        if (EditingAddress)
+        {
+            if (key == Key.Enter || ctrl && key == Key.S)
+                SaveAddress();
+            else if (ctrl && key == Key.R)
+                AddressText = "";
+
+            return;
+        }
+
         if (ctrl && key == Key.S)
         {
             switch (Current)

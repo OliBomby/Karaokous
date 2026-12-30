@@ -112,6 +112,14 @@ internal sealed class GuestServer(Settings settings, Catalog catalog, Playlist q
         Restart();
     }
 
+    /// <summary>Change only the link on the home screen, leaving active requests connected.</summary>
+    public void SetUrl(string url)
+    {
+        settings.Url = url;
+        if (remote != null)
+            Address = GuestAddress.For(settings);
+    }
+
     /// <summary>Replaces the listener and refreshes the advertised guest address.</summary>
     public void Restart()
     {

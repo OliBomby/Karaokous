@@ -271,7 +271,7 @@ internal static class MenuFrames
         await Capture("last-option", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down]);
         await Capture("game", game);
         await Capture("game-highlight", [.. game, Key.Down]);
-        await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 11)]);
+        await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 12)]);
         await Capture("graphic", [.. configure, Key.Down, Key.Enter]);
         await Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
         await Capture("audio", audio);

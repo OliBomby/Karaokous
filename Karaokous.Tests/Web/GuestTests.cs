@@ -1,7 +1,13 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Karaokous.Tests;
 
@@ -30,6 +36,74 @@ public sealed class GuestTests
             Assert.Equal(expected.Offset.Left, actual.Offset.Left, 5);
             Assert.Equal(expected.Offset.Top, actual.Offset.Top, 5);
             Assert.Equal(expected.TextWidth, actual.TextWidth, 5);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task EditGuestAddressInGameWithoutChangingTheListener()
+    {
+        using var profile = new TestProfile();
+        using var port = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        port.Start();
+        var settings = new Settings { Port = ((IPEndPoint)port.LocalEndpoint).Port, Normalize = false };
+        port.Stop();
+        using var host = DesktopHost.Create(settings);
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        var guests = host.Services.GetRequiredService<GuestServer>();
+        var window = host.Services.GetRequiredService<MainWindow>();
+        await desktop.OpenAsync(openBrowser: false, play: null);
+        window.Show();
+        var original = Assert.IsType<GuestAddress>(guests.Address);
+
+        void Press(Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+        {
+            window.KeyPress(key, modifiers, PhysicalKey.None, null);
+            window.KeyRelease(key, modifiers, PhysicalKey.None, null);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        try
+        {
+            Press(Key.Down);
+            Press(Key.Down);
+            Press(Key.Enter);
+            Press(Key.Enter);
+            var menu = Assert.IsType<SettingsViewModel>(desktop.Current.Value);
+            for (int i = 0; i < 15 && !menu.Rows.Any(r => r.Selected && r.Title == "Webserver address"); i++)
+                Press(Key.Down);
+
+            Press(Key.Enter);
+            var input = Assert.Single(window.GetVisualDescendants().OfType<TextBox>());
+            Assert.True(input.IsFocused);
+            window.KeyTextInput("file:///bad");
+            Press(Key.Enter);
+            Assert.True(menu.EditingAddress);
+            Assert.Equal("", settings.Url);
+            Press(Key.Escape);
+            Assert.False(menu.EditingAddress);
+
+            Press(Key.Enter);
+            window.KeyTextInput("https://karaoke.example/room");
+            Press(Key.Enter);
+            Assert.False(menu.EditingAddress);
+            Assert.Equal("https://karaoke.example/room", guests.Address!.Url);
+            Assert.Equal(guests.Address.Url, Storage.Load<Settings>("settings.json").Url);
+            Assert.True(guests.Address.CanScan);
+            Assert.Equal(GuestAccess.Local, guests.Access);
+
+            Press(Key.Enter);
+            window.KeyTextInput("192.0.2.1:8080");
+            Press(Key.Enter);
+            Assert.Equal("http://192.0.2.1:8080", guests.Address.Url);
+            Press(Key.Enter);
+            Press(Key.Back);
+            Press(Key.Enter);
+            Assert.Equal(original.Url, guests.Address.Url);
+            Assert.Equal("", Storage.Load<Settings>("settings.json").Url);
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

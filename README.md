@@ -49,6 +49,8 @@ Windows and Mac builds are unsigned, so you may see a warning when opening the i
 
 Anyone who can reach the guest page can edit the queue. Choose **This computer** for local access only or **Off** to stop sharing. The default local address is [localhost:8000](http://127.0.0.1:8000).
 
+To show a custom link on the home screen and in the QR code, open **Configure → Game → Webserver address** and press **Enter**. Type or paste a URL such as `https://karaoke.example.org` or `192.168.1.5:8000`. Press **Enter** to save or **Esc** to cancel. Clear the field to restore automatic detection. This only changes the advertised link. **Webserver access** still controls who can connect.
+
 ### Manage the playlist
 
 Open **Playlist** from the home screen. In the song browser, **Insert** queues the selected song. **Enter** plays it immediately if the queue is empty, or adds it to the queue if people are waiting. Press **↓** from the song row and then **Enter** to open the playlist menu. Choose **View playlist** to manage individual requests.
