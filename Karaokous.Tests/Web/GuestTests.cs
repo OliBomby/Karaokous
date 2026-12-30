@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Avalonia.Headless.XUnit;
 
 namespace Karaokous.Tests;
 
@@ -11,6 +12,25 @@ public sealed class GuestTests
     public void DefaultsToPort8000()
     {
         Assert.Equal(8000, new Settings().Port);
+    }
+
+    [AvaloniaFact]
+    public void GuestNoticeUsesTheSameAnchorAcrossThemes()
+    {
+        using var profile = new TestProfile();
+        using var standard = new MenuTheme("default");
+        using var green = new MenuTheme("dark-green");
+
+        foreach (var endpoint in new[] { "192.0.2.1:8000", "127.0.0.1:8000" })
+        {
+            var address = new GuestAddress(endpoint, "");
+            var expected = NoticeViewModel.Create(standard, 768, address);
+            var actual = NoticeViewModel.Create(green, 768, address);
+
+            Assert.Equal(expected.Offset.Left, actual.Offset.Left, 5);
+            Assert.Equal(expected.Offset.Top, actual.Offset.Top, 5);
+            Assert.Equal(expected.TextWidth, actual.TextWidth, 5);
+        }
     }
 
     [Fact]

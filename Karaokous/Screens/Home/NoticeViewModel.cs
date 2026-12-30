@@ -22,19 +22,20 @@ internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, doubl
         string link = "using: " + label;
 
         const string face = "intro_webserver_notice";
-        var origin = theme.Style(face).Origin;
         var heading = theme.Label(face, Heading);
         double widest = Math.Max(heading.Advance, Math.Max(theme.Label(face, Prompt).Advance, theme.Label(face, link).Advance));
         double textHeight = (code == null ? .057 : .061) * Width;
         double scale = Math.Min(.34 * Width / widest, textHeight / (3 * heading.Height));
 
-        // The theme specifies the center of the text. Leave room for the QR
-        // code on the right, and for the hint along the bottom of the window.
+        // Use the original 800 x 600 home layout for every theme. Keep the
+        // QR code inside the right edge and clear of the footer.
+        const double centerX = 578.12286 / 800;
+        const double centerY = (432.7175 - 300) / 800;
         const double margin = .02 * Width;
         double half = widest * scale / 2;
         double right = Width - margin - (code == null ? 0 : .108 * Width);
-        double x = Math.Clamp(Width / 2 + origin.X * Width, margin + half, right - half);
-        double y = Math.Min(height / 2 + origin.Y * Width,
+        double x = Math.Clamp(centerX * Width, margin + half, right - half);
+        double y = Math.Min(height / 2 + centerY * Width,
             height - .055 * Width - (code == null ? textHeight : .1 * Width) / 2);
 
         return new NoticeViewModel(new Thickness(x - half, y - .05 * Width, 0, 0),
