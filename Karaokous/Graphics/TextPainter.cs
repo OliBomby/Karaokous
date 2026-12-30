@@ -53,14 +53,17 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     public (double X, double Width)[] Measure(Syllable[] notes, Style style) => type.Measure(notes, style);
 
     /// <summary>Prepares at most one missing syllable. Returns true if it used this frame's budget.</summary>
-    public bool PrepareLyric(Syllable[] notes, Style style)
+    public bool PrepareLyric(Syllable[] notes, Style style, LyricStyles.Ink[]? inks = null)
     {
-        foreach (var note in notes)
+        for (int i = 0; i < notes.Length; i++)
         {
-            if (string.IsNullOrWhiteSpace(note.Text) || cache.ContainsKey((note.Text, style, true, note.Freestyle)))
+            var note = notes[i];
+            var normal = inks?[i].Normal ?? style;
+            bool italic = inks?[i].Italic ?? note.Freestyle;
+            if (string.IsNullOrWhiteSpace(note.Text) || cache.ContainsKey((note.Text, normal, true, italic)))
                 continue;
 
-            var glyph = Raster(note.Text, style, lyric: true, italic: note.Freestyle);
+            var glyph = Raster(note.Text, normal, lyric: true, italic);
 
             if (canvas.Context is { } context)
                 glyph.Prepare(context);

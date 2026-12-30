@@ -3,7 +3,8 @@ using static Karaokous.ConfigurationMenu;
 namespace Karaokous;
 
 /// <summary>Defines the categories, labels, defaults and effects of each configurable value.</summary>
-internal sealed class SettingsOptions(Settings settings, Display display, GuestServer guests, Action editAddress)
+internal sealed partial class SettingsOptions(Settings settings, Display display, GuestServer guests, Action editAddress,
+    Action<string, string, string, Action<string>> edit, BackgroundJobs jobs)
 {
     static readonly Settings Defaults = new();
     static readonly string[] JumpLabels = ["Off", "Gaps only", "Every syllable"];
@@ -17,7 +18,9 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
         new("Graphic", "Configure rendering and video settings.", GraphicOptions()),
         new("Audio Devices", "Choose the playback device.", [], openDevices),
         new("Audio", "Configure general audio settings.", AudioOptions()),
-        new("Paths", "Choose where Karaokous looks for songs.", [], openFolders)
+        new("Paths", "Choose where Karaokous looks for songs.", [], openFolders),
+        new("Lyrics", "Customize lyric layout, singers, effects and readings.", LyricOptions()),
+        new("Repositories", "Manage Karaoke Mugen catalogs and offline media.", RepositoryOptions())
     ]);
 
     /// <summary>Builds an on/off option with the corresponding display text and reset action.</summary>
@@ -26,8 +29,7 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
         new(title, hint, () => read(settings) ? on : off,
             _ => write(!read(settings)), () => write(read(Defaults)));
 
-    /// <summary>Defines lyric, playlist and gameplay preferences.</summary>
-    Option[] GameOptions() =>
+    Option[] LyricOptions() =>
     [
         Toggle("Karaoke mode", "Choose normal or centered lyrics.",
             s => s.Centered, value => settings.Centered = value, "On - centered text", "On - normal text"),
@@ -52,6 +54,15 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
             () => $"{settings.LyricJumpHeight} px", step => settings.LyricJumpHeight += step,
             () => settings.LyricJumpHeight = Defaults.LyricJumpHeight),
 
+        Group("Appearance", Appearance()),
+        Group("Colors and singers", Colors()),
+        Group("Effects", Effects()),
+        Group("Languages and readings", Languages()),
+        Group("Chart styling", ChartStyling())
+    ];
+
+    Option[] GameOptions() =>
+    [
         Toggle("Autoplay", "Keep playing random songs after the playlist is empty.",
             s => s.Autoplay, value => settings.Autoplay = value),
 

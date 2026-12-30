@@ -4,7 +4,7 @@ namespace Karaokous;
 /// Measures phrases once and places one pair of lyric rows per singer as the viewport
 /// changes.
 /// </summary>
-internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings)
+internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings, string file = "")
 {
     // Row spacing and the bottom margin are fractions of the theme width.
     // The clipping bounds must fit the largest highlighted syllable.
@@ -17,21 +17,41 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     const double ColumnWidthFraction = .94;
     const double UsableWidth = .96;
 
-    public Style Current { get; } = text.StyleFor("sing_lyricscurrent");
-    public Style Preview { get; } = text.StyleFor("sing_lyricsnext");
+    readonly LyricStyles styles = new(text, settings, parts.Length, file);
+    readonly LyricPreferences options = settings.Lyrics;
+    public Style Current { get => field ??= styles.Theme(false); }
+    public Style Preview { get => field ??= styles.Theme(true); }
+
+    readonly bool ruby = settings.Lyrics.Furigana && settings.Lyrics.Primary != PrimaryText.Reading &&
+        parts.Any(p => p.Lines.Any(l => l.Notes.Any(n => n.Reading.Length > 0)));
+    readonly bool secondary = settings.Lyrics.Secondary != SecondaryText.Off && parts.Any(p =>
+        p.Lines.Any(l => settings.Lyrics.Alternative(l, settings.Lyrics.Secondary == SecondaryText.Romanization) != null));
+
+    public double ReadingHeight => ruby ? Current.Size * (options.ReadingSize / 100d + .12) : 0;
+    public double ExtraHeight => secondary ? Current.Size * (options.SecondarySize / 100d + .18) : 0;
+    public double Spacing => RowSpacing * options.Spacing / 100 + ReadingHeight;
+    double BlockHeight => Spacing * (options.Upcoming + 2) + ExtraHeight;
+
 
     /// <summary>Horizontal syllable centers, fitted scale and half-width for one text style.</summary>
-    internal record Shape(double[] Centers, double Scale, double HalfWidth);
+    internal record Shape(double[] Centers, double Scale, double HalfWidth)
+    {
+        public LyricStyles.Ink[] Inks { get; init; } = [];
+        public double[][] Readings { get; init; } = [];
+    }
 
     /// <summary>A timed line with separate metrics for the current and upcoming styles.</summary>
     internal record Row(Syllable[] Notes, Shape Current, Shape Preview, double PreviousEnd)
     {
+        public string Subtitle { get; init; } = "";
+        public bool Shared { get; init; }
         public double Start => Notes[0].Start;
         public double End => Notes[^1].End;
     }
 
     Row[][] rows = [];
     double width;
+    public double Width => width * UsableWidth;
 
     /// <summary>Wrapped rows and the position and scale assigned to one singer.</summary>
     public readonly record struct Panel(Row[] Rows, double X, double Y, double Scale);
@@ -55,12 +75,15 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             _ => Math.Min(size * grid.Scale, grid.CellHeight / SlidingHeight)
         };
 
+        if (BlockHeight > SlidingHeight)
+            scale = Math.Min(scale, grid.CellHeight / (BlockHeight + ReadingHeight + 20));
+
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
 
         if (width != available)
         {
             width = available;
-            rows = parts.Select(Arrange).ToArray();
+            rows = parts.Select((p, i) => Arrange(p, i)).ToArray();
         }
 
         for (int i = 0; i < parts.Length; i++)
@@ -81,12 +104,12 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         {
             // Let enlarged rows grow upward, keeping the slide clear of the song title.
             double margin = scale <= 1 ? BottomMargin * scale : BottomMargin + SlidingHeight * (scale - 1);
-            double baseline = height - margin;
+            double baseline = height - margin - Math.Max(0, BlockHeight - SlidingHeight) * scale;
 
             if (parts.Length == 1 && settings.Centered)
-                baseline = middle;
+                baseline = Math.Min(baseline, middle);
             else if (parts.Length == 2 && index == 0)
-                baseline = Math.Min(middle, baseline - SlidingHeight * scale);
+                baseline = Math.Min(middle, baseline - Math.Max(SlidingHeight, BlockHeight) * scale);
 
             return (Canvas.Width / 2d, baseline);
         }
@@ -94,22 +117,41 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         var (x, y) = grid.Offset(index, (double)Canvas.Width / grid.Columns, grid.CellHeight);
 
         // Place the current and preview lines on opposite sides of the center.
-        return (Canvas.Width / 2d + x, middle + y - RowSpacing / 2 * scale);
+        return (Canvas.Width / 2d + x, middle + y - (Spacing * options.Upcoming + ExtraHeight - ReadingHeight) / 2 * scale);
     }
 
     /// <summary>Wraps one vocal part and records the preceding end time for row transitions.</summary>
-    Row[] Arrange(Part part)
+    Row[] Arrange(Part part, int index)
     {
         var result = new List<Row>();
         double previousEnd = 0;
 
         foreach (var phrase in part.Lines)
         {
-            var notes = LyricText.ForDisplay(phrase.Notes);
+            var notes = LyricText.ForDisplay(options.Main(phrase));
+            var extra = options.Secondary == SecondaryText.Off ? null :
+                options.Alternative(phrase, options.Secondary == SecondaryText.Romanization);
+            string subtitle = extra == null || options.Primary == PrimaryText.Romanization && extra.Romanized
+                ? "" : string.Concat(extra.Notes.Select(n => n.Text));
 
-            foreach (var line in SplitPhrase(notes))
+            var current = Metrics(notes, Current, part, index, phrase.Shared);
+            var preview = Metrics(notes, Preview, part, index, phrase.Shared);
+            IEnumerable<Syllable[]> lines = [notes];
+            if (settings.Wrap)
             {
-                var row = new Row(line, Measure(line, Current), Measure(line, Preview), previousEnd);
+                var widths = current.Bounds.Zip(preview.Bounds, (a, b) => Math.Max(a.Width, b.Width)).ToArray();
+                lines = Wrap.Rows(notes, widths, width * UsableWidth);
+            }
+
+            foreach (var line in lines)
+            {
+                Shape Measure(Style style, Measurements full) =>
+                    Fit(line == notes ? full : Metrics(line, style, part, index, phrase.Shared));
+                var row = new Row(line, Measure(Current, current), Measure(Preview, preview), previousEnd)
+                {
+                    Subtitle = subtitle,
+                    Shared = phrase.Shared
+                };
                 result.Add(row);
                 previousEnd = row.End;
             }
@@ -118,30 +160,46 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return result.ToArray();
     }
 
-    /// <summary>Applies the word wrapping preference before measuring the displayed rows.</summary>
-    IEnumerable<Syllable[]> SplitPhrase(Syllable[] notes)
+    sealed record Measurements((double X, double Width)[] Bounds, LyricStyles.Ink[] Inks, double[][] Readings);
+
+    // Keep a wide reading glued to its base even when a phrase wraps between two kanji.
+    Measurements Metrics(Syllable[] notes, Style style, Part part, int index, bool shared)
     {
-        if (!settings.Wrap)
-            return [notes];
+        var inks = notes.Select(n => styles.Resolve(part, index, shared, n, style)).ToArray();
+        var bounds = text.Measure(notes, style);
+        var readings = new double[notes.Length][];
+        double shift = 0;
+        for (int i = 0; i < notes.Length; i++)
+        {
+            var font = inks[i].Normal;
+            double advance = bounds[i].Width;
+            if (font.Family != style.Family || font.Weight != style.Weight)
+                advance = text.Measure([notes[i]], font)[0].Width;
 
-        var currentSize = text.Measure(notes, Current);
-        var previewSize = text.Measure(notes, Preview);
-        var widths = currentSize.Zip(previewSize, (a, b) => Math.Max(a.Width, b.Width)).ToArray();
+            var reading = notes[i].Reading;
+            if (ruby && reading.Length > 0)
+            {
+                var kana = text.Measure(reading, font);
+                double span = kana.Max(k => k.X + k.Width);
+                readings[i] = kana.Select(k => k.X + k.Width / 2 - span / 2).ToArray();
+                advance = Math.Max(advance, span * options.ReadingSize / 100 + 3);
+            }
 
-        return Wrap.Rows(notes, widths, width * UsableWidth);
+            double x = bounds[i].X + shift;
+            shift += advance - bounds[i].Width;
+            bounds[i] = (x, advance);
+        }
+        return new(bounds, inks, readings);
     }
 
-    /// <summary>Computes syllable centers and the scale needed to fit the row within its panel.</summary>
-    Shape Measure(Syllable[] notes, Style style)
+    Shape Fit(Measurements measured)
     {
-        var metrics = text.Measure(notes, style);
+        var metrics = measured.Bounds;
         double middle = metrics.Max(note => note.X + note.Width) / 2;
         var centers = metrics.Select(note => note.X + note.Width / 2 - middle).ToArray();
-
-        // Leave room for the 10% highlight zoom on either edge of the row.
-        double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + MaxZoom / 2 * note.Width).Max();
+        double zoom = options.ReducedMotion ? 1 : options.Zoom / 100d;
+        double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + zoom / 2 * note.Width).Max();
         double scale = Math.Min(1, UsableWidth / 2 * width / Math.Max(1, edge));
-
-        return new Shape(centers, scale, edge * scale);
+        return new Shape(centers, scale, edge * scale) { Inks = measured.Inks, Readings = measured.Readings };
     }
 }

@@ -14,12 +14,13 @@ internal union Screen(
 /// <summary>Owns screen transitions, including automatic starts after an idle timeout.</summary>
 internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewModel browser,
     SingingViewModel singing, SettingsViewModel configuration,
-    MenuMusic music, Notifications notifications, IHostApplicationLifetime lifetime) : IDisposable
+    MenuMusic music, Notifications notifications, IHostApplicationLifetime lifetime, BackgroundJobs jobs, Catalog catalog) : IDisposable
 {
     readonly PlaylistViewModel playlist = new(queue);
     HomeViewModel? home;
     Screen? current;
     IDisposable? timeout;
+    int revision;
 
     HomeViewModel Home => home ??= new HomeViewModel(Browse, OpenQueue, Configure, lifetime.StopApplication);
 
@@ -38,6 +39,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
             else
                 music.Stop();
 
+            revision++;
             current = value;
             ScreenChanged?.Invoke();
         }
@@ -103,8 +105,20 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <param name="autoplay">Whether the playlist picked this song after running out of requests.</param>
     public void Choose(string file, Request? request = null, bool autoplay = false)
     {
+        var song = request?.Song ?? catalog.Songs.FirstOrDefault(s => s.File == file);
+        int operation = ++revision;
+        if (song is { Available: false })
+        {
+            jobs.Prepare(song, () =>
+            {
+                if (revision == operation && (request != null || autoplay || browser.Selected?.File == file))
+                    Choose(file, request, autoplay);
+            });
+            return;
+        }
+
         // Parse before closing a preview so a malformed chart leaves it intact.
-        var choice = new SongSelection(file, request, autoplay);
+        var choice = new SongSelection(file, request, autoplay, settings.Lyrics.Backing);
         browser.ClosePreview();
 
         if (choice.Chart.Parts.Length == 1)
@@ -112,7 +126,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         else
         {
             singing.Prepare(choice.Song);
-            Current = new VocalSelectionViewModel(choice);
+            Current = new VocalSelectionViewModel(choice, settings);
             ResetIdleTime();
         }
     }
@@ -236,6 +250,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <summary>Lets the current screen dismiss its innermost menu before navigating away.</summary>
     public void Back()
     {
+        revision++;
         switch (Current)
         {
             case HomeViewModel:

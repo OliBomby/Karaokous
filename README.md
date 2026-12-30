@@ -11,7 +11,7 @@ their phones. There’s no scoring, and you don’t need a microphone.
 
 [Download Karaokous](https://github.com/OliBomby/Karaokous/releases/latest) ·
 [Changelog](https://github.com/OliBomby/Karaokous/releases) ·
-[Start singing](#start-singing) ·
+[Start singing](#start-singing) · [Charts and repositories](#charts-and-repositories) ·
 [Guest requests](#let-guests-request-songs) ·
 [Keyboard shortcuts](#keyboard-shortcuts) ·
 [Settings and themes](#settings-and-themes) ·
@@ -39,7 +39,83 @@ Windows and Mac builds are unsigned, so you may see a warning when opening the i
 
 ![Karaokous highlighting the current lyric with the next line underneath](.github/images/stage.png)
 
-**No songs showing up?** No songs are included. Each recording needs a file with timed lyrics. Keep the audio alongside an UltraStar text file, a SingStar melody XML file, or a Frets on Fire `song.ini` with vocal MIDI. Press **Ctrl+R** in the browser to rescan.
+**No songs showing up?** No songs are included. Add a recording with a chart, then press **Ctrl+R** in the browser to rescan. To see recordings without charts, turn on **Configure → Repositories → Show uncharted music**.
+
+## Charts and repositories
+
+For a standalone subtitle, put the recording and lyrics in the same folder with matching names, for example `Studio - Sample.mp4` and `Studio - Sample.ttml`. The MP4 supplies both picture and sound. An audio file works too. A subtitle with a different name can use the only main recording in its folder.
+
+| Format | When to use it |
+| --- | --- |
+| UltraStar `.txt` | Choose this to author pitched notes for the guide tone. Singer names, player markers, shared lines, freestyle, golden and rap notes drive the display settings. |
+| Music TTML `.ttml` | Choose this for timed furigana, translations, romanization, named singers and backing vocals. Use timed spans, `tts:ruby`, `ttm:agent` and the `x-bg`, `x-roman` and `x-translation` roles. |
+| [ASS](https://aegisub.org/docs/latest/ass_tags/) `.ass` | Useful for Aegisub and Mugen. Karaoke tags `\k`, `\K`, `\kf`, `\ko` and `\kt` use centiseconds. Untimed text within a dialogue event uses the line times. The reader understands `base\|reading` and `#\|continuation` in timed syllables. |
+| LRC `.lrc` | Use line timestamps or enhanced word timestamps. |
+| Karaoke Builder Studio `.kbp` | Import synchronized PAGEV2 lines with a companion recording. Static captions and page graphics are skipped. |
+| KaraFun `.kfn` | Import unprotected KFNB or ZIP projects with synchronized `Song.ini` lyrics and embedded media. The player extracts supported tracks into its profile. Encrypted projects, compressed KFNB entries and KaraFun subscriptions are unsupported. |
+| SingStar melody XML and Frets on Fire | Keep the original `.xml` or `song.ini` and vocal MIDI alongside the recording. |
+
+The stage uses the same layout for all formats. Chart colors, fonts, transitions and jumps are optional. Scripts, embedded fonts, drawing commands and absolute subtitle positions are ignored. The guide tone requires pitched notes.
+
+<details>
+<summary>Try a timed reading in TTML or ASS</summary>
+
+Save this as `Studio - Sample.ttml` beside `Studio - Sample.mp4`. At two seconds, the two reading syllables above the character light up in sequence. Choose **Lyrics → Languages and readings → Secondary lyrics → Translation** to see the English line.
+
+```xml
+<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="ja"
+    xmlns:ttm="http://www.w3.org/ns/ttml#metadata"
+    xmlns:tts="http://www.w3.org/ns/ttml#styling">
+  <body><div>
+    <p begin="2s" end="3s">
+      <span tts:ruby="container">
+        <span tts:ruby="base">空</span>
+        <span tts:ruby="textContainer">
+          <span tts:ruby="text" begin="2s" end="2.5s">そ</span>
+          <span tts:ruby="text" begin="2.5s" end="3s">ら</span>
+        </span>
+      </span>
+      <span ttm:role="x-translation" xml:lang="en">Sky</span>
+    </p>
+  </div></body>
+</tt>
+```
+
+In an ASS file, the equivalent timed reading uses the following event. The empty first tag gives the line a one-second lead-in.
+
+```text
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:03.00,Default,Lead,0,0,0,,{\k100}{\kf50}空|そ{\kf50}#|ら
+```
+
+</details>
+
+### Karaoke Mugen
+
+For a local [Karaoke Mugen repository](https://gitlab.com/kara.moe/karaokebase), add the parent folder in **Configure → Paths**. A typical library looks like this.
+
+```text
+repos/kara.moe/
+  json/
+    karaokes/sample.kara.json
+    lyrics/sample.ass
+    tags/singer.tag.json
+  medias/sample.mp4
+```
+
+The `.kara.json` manifest selects the default media and subtitle by filename. The filenames can differ. Karaokous also recognizes the same folders without the `json` level and a loose manifest beside its subtitle and media.
+
+1. To browse a catalog without copying a whole library, choose **Configure → Repositories → Add catalog**. Enter a local Mugen ZIP path or an HTTPS ZIP address. The suggested address is the kara.moe catalog. Updates import metadata, tags and ASS subtitles. Startup updates are optional.
+2. Select the catalog and set **Media library** to a folder or HTTPS directory containing recordings you have permission to use, named as in the manifests. Until then, entries without a cached recording are visible only to the host.
+3. **Ctrl+D** caches an individual recording. Playing a remote song or adding it to the desktop queue, including from a phone, also prepares it. Browsing alone never fetches a recording.
+4. **Offline mode** hides uncached songs and disables catalog and Unison requests. **Collection** filters Mugen entries. Set a storage limit for recordings or type **CLEAR** in **Clear cached media** for the selected catalog. Queued songs are kept. Disconnecting a repository leaves the cache on disk.
+
+### Find synced lyrics with Unison
+
+Select a local recording and press **Ctrl+U**. The search sends the artist and title to [Unison](https://docs.betterlyrics.org/unison). Audio stays on the computer. Choose a match with **↑ / ↓** and press **Enter** to preview the timing. Press **Enter** again to save TTML or LRC beside the recording and rescan. **Esc** cancels. An existing file is never overwritten.
+
+Unison and contributor links appear with the lyrics. Credits are stored in the profile by chart path. Check [Unison’s usage terms](https://docs.betterlyrics.org/unison) before using the service. Its API excludes business use.
 
 ## Let guests request songs
 
@@ -78,7 +154,7 @@ On macOS, use **Command** in place of **Ctrl**.
 | Ctrl+F7 | Reset lyric timing for this song |
 | Ctrl+, / Ctrl+. | Adjust video delay |
 | Ctrl+R / Ctrl+Shift+R | Reload from the start / reload at the current position |
-| Ctrl+S | Toggle the guide tone |
+| Ctrl+S | Toggle the guide tone on pitched charts |
 
 In the pause menu, **Quit** returns to the browser. **Abort** also marks the song as broken. **Skip** appears during playlist playback if another song is queued or autoplay is on.
 
@@ -92,6 +168,8 @@ In the pause menu, **Quit** returns to the browser. **Abort** also marks the son
 | Page Up / Page Down | Move ten songs |
 | Tab / F5 | Change sort order / cycle filters |
 | Ctrl+F / Ctrl+B | Toggle favorite / toggle broken status |
+| Ctrl+U | Find timed lyrics on Unison |
+| Ctrl+D | Cache a selected remote recording |
 | F4 | Toggle jukebox mode. Use ↑ / ↓ to seek |
 
 **F11** or **Alt+Enter** toggles fullscreen. **Ctrl+↑ / ↓** changes music volume during a song and menu volume while browsing. **Print Screen** or **Ctrl+F12** saves a screenshot in your profile folder.
@@ -107,19 +185,26 @@ The first time you create a mix, Karaokous downloads the tools and model. Your a
 
 ## Settings and themes
 
-| Configure | Game |
+| Configure | Lyrics |
 | --- | --- |
-| ![The five settings sections](.github/images/configure.png) | ![Lyric settings in the Game menu](.github/images/game.png) |
+| ![Configure categories](.github/images/configure.png) | ![Lyrics with a preview of two singers](.github/images/lyrics.png) |
 
 Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ctrl+S** to save and look for **Settings saved**. **Ctrl+R** resets the selected option and **Esc** goes back.
 
-- **Game** changes the theme, lyrics, autoplay, playlist timing and guest access.
+- **Game** changes the theme, autoplay, playlist timing and guest access.
+- **Lyrics** previews changes using the stage renderer. Press **Enter** to open a group and **Esc** to return.
+  - **Appearance** controls font family and weight, outline thickness, shadow opacity, line spacing and zero to two upcoming lines.
+  - **Colors and singers** offers theme, custom and high-contrast colors. Set which text uses the singer color, when to show names and how shared lines look. Use arrows for swatches or **Enter** to type a color such as `#FFE080`. In the part picker, highlight a singer and press **C** to cycle a per-song override, including back to automatic.
+  - **Effects** controls instant, wipe or fade highlighting, zoom, line transitions and special notes. **Reduced motion** keeps timed highlights while disabling animation.
+  - **Languages and readings** lets you choose original, romanized or reading text, add translations or romanization underneath, customize furigana and hide or separate backing vocals. Missing alternatives fall back to the original lyrics.
+  - **Chart styling** lets you choose which suggestions to accept. High contrast takes priority over singer colors. An explicit font takes priority over a chart font.
   - **Lyric font size** adjusts both the current and upcoming lines from 50% to 200% in 10% steps. At 100%, the lyrics use the theme’s original size. The player still fits the lines to the space available for each singer.
   - **Lyric jump** defaults to **Gaps only**, which lifts the first syllable after a pause of at least 1.5 seconds. Choose **Every syllable** to lift each syllable before its cue, or **Off** to disable the jump.
   - **Lyric jump height** sets the lift from 1 to 100 pixels in one-pixel steps. The default is 5 pixels.
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
 - **Audio** has separate **Menu volume** (menu music, previews and jukebox) and **Music volume** (singing) controls. You can also configure song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.
+- **Repositories** manages [Mugen catalogs and Unison searches](#charts-and-repositories).
 - **Paths** adds or removes song folders. Saving with **Ctrl+S** scans changed folders while you stay in the menu. **Backspace** goes up one level. On Windows, press **Backspace** at the root of a drive or select **.. (Drives)** to switch drives.
 
 Karaokous keeps its settings, favorites, queue and screenshots in its own profile folder. Take a screenshot to see the full path briefly on screen. To install a custom theme, put its files in `themes/MyTheme` inside that folder, then select **MyTheme** under **Configure → Game → Theme**.

@@ -10,12 +10,37 @@ namespace Karaokous;
 /// Coordinates browser selection, search, preview playback and requests to change screen.
 /// </summary>
 internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback playback, Settings settings,
-    Playlist queue, BackgroundJobs jobs, Notifications notifications) : ScreenViewModel
+    Playlist queue, BackgroundJobs jobs, Notifications notifications, Unison unison) : ScreenViewModel, IDisposable
 {
     /// <summary>Navigation requested after the browser finishes handling input.</summary>
     public enum Result { Stay, Home, Queue, PlayQueue, Perform }
 
     PlaylistPopup? popup;
+
+    public UnisonLookup? Lookup { get; private set => SetProperty(ref field, value); }
+
+    void FindLyrics(Song song)
+    {
+        if (settings.Repositories.Offline)
+            notifications.Flash("Turn off offline mode to search Unison");
+        else if (song.Repository != null || !song.Available)
+            notifications.Flash("Select a local recording outside a Mugen catalog");
+        else
+        {
+            Lookup = new UnisonLookup(song, unison, playback, CloseLookup);
+            Lookup.Search();
+        }
+    }
+
+    void CloseLookup(bool saved = false)
+    {
+        Lookup?.Dispose();
+        Lookup = null;
+        if (saved)
+            jobs.Scan();
+    }
+
+    public void Dispose() => CloseLookup();
 
     public void ShowTitle() => playback.ShowTitle();
 
@@ -93,6 +118,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
     public void ClosePreview()
     {
+        CloseLookup();
         playback.Stop();
         Artwork = null;
         Tile = null;
@@ -103,7 +129,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// <summary>Applies committed text to the search and refreshes the matching songs.</summary>
     public void Type(string? text)
     {
-        if (Jukebox || popup != null)
+        if (Lookup != null || Jukebox || popup != null)
             return;
 
         browser.Type(text);
@@ -140,6 +166,12 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// <summary>Handles the current popup, jukebox or focused browser row in priority order.</summary>
     public Result HandleKey(Key key, bool ctrl, bool shift)
     {
+        if (Lookup != null)
+        {
+            Lookup.Handle(key);
+            return Result.Stay;
+        }
+
         if (popup != null)
         {
             if (key == Key.Enter)
@@ -152,8 +184,15 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
         var song = browser.Selected;
 
-        if (ctrl && key == Key.R)
+        if (ctrl && key == Key.U && song != null && !Jukebox)
+            FindLyrics(song);
+        else if (ctrl && key == Key.R)
             jobs.Scan();
+        else if (ctrl && key == Key.D && song != null)
+        {
+            if (CanSing(song))
+                jobs.Prepare(song);
+        }
         else if (ctrl && shift && key == Key.B && song != null)
             jobs.Separate(song);
         else if (ctrl && key == Key.B && song != null)
@@ -173,7 +212,9 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// <summary>Dismisses the innermost browser mode before allowing navigation away.</summary>
     public Result Back()
     {
-        if (popup != null)
+        if (Lookup != null)
+            CloseLookup();
+        else if (popup != null)
             ClosePopup();
         else if (Jukebox)
             Open();
@@ -191,7 +232,9 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// <summary>Moves the active control in response to a wheel step.</summary>
     public void Scroll(int direction)
     {
-        if (popup != null)
+        if (Lookup != null)
+            Lookup.Handle(direction > 0 ? Key.Down : Key.Up);
+        else if (popup != null)
             popup.Move(direction);
         else if (Jukebox)
             playback.Jump(-direction);
@@ -363,7 +406,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
             popup = PlaylistPopup.Browser();
         else if (Selected is { } song)
         {
-            queue.Add(song);
+            Enqueue(song);
             browser.FocusSongs();
         }
     }
@@ -384,7 +427,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// </summary>
     public Result ChooseSong()
     {
-        if (Selected is not { } song)
+        if (Lookup != null || Selected is not { } song || !CanSing(song))
             return Result.Stay;
         if (queue.Count == 0)
             return Result.Perform;
@@ -394,9 +437,20 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         return Result.Stay;
     }
 
+    bool CanSing(Song song)
+    {
+        if (song.NeedsLyrics)
+            notifications.Flash("Use Ctrl+U to find lyrics before singing");
+        if (song.NeedsLibrary)
+            notifications.Flash("Set the media library in Configure → Repositories");
+        return !song.NeedsLyrics && !song.NeedsLibrary;
+    }
+
     /// <summary>Measures the recording before adding it and showing the confirmation.</summary>
     void Enqueue(Song song)
     {
+        if (!CanSing(song))
+            return;
         queue.Add(song);
         notifications.Flash($"Queued {song.Title}");
     }

@@ -10,10 +10,13 @@ namespace Karaokous;
 /// <param name="Height">Source height in pixels, or zero for audio only.</param>
 internal sealed record MediaInfo(double Duration, int Width, int Height)
 {
+    public bool HasAudio { get; init; }
+
     static readonly ConcurrentDictionary<(string, long), MediaInfo> Cache = new();
 
     /// <summary>Scheduling uses the entire recording, independent of chart start and end markers.</summary>
-    public static double DurationOf(Song song) => Probe(song.Audio).Duration;
+    public static double DurationOf(Song song) =>
+        !song.Available ? song.Duration : Probe(song.Audio).Duration;
 
     /// <summary>Reads dimensions and timing once per file revision.</summary>
     /// <param name="file">Path to the recording or video. Its last write time identifies the cached revision.</param>
@@ -40,6 +43,7 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
         using var json = JsonDocument.Parse(output);
         var root = json.RootElement;
         double duration = 0, videoDuration = 0;
+        bool hasAudio = false;
         int width = 0, height = 0;
 
         foreach (var stream in root.GetProperty("streams").EnumerateArray())
@@ -48,6 +52,7 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
                 continue;
 
             string? type = codec.GetString();
+            hasAudio |= type == "audio";
             if (type == "audio" && duration == 0)
                 duration = ReadDuration(stream);
             if (type != "video" || width > 0)
@@ -65,7 +70,7 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
         if (duration == 0)
             duration = ReadDuration(root.GetProperty("format"));
 
-        return new(duration > 0 ? duration : videoDuration, width, height);
+        return new(duration > 0 ? duration : videoDuration, width, height) { HasAudio = hasAudio };
     }
 
     /// <summary>

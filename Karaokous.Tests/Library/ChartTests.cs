@@ -34,6 +34,8 @@ public sealed class ChartTests
 
         var notes = chart.Parts.Single().Lines.Single().Notes;
         Assert.Equal([false, true, false, false, false], notes.Select(note => note.Freestyle));
+        Assert.Equal([false, false, true, false, true], notes.Select(note => note.Golden));
+        Assert.Equal([false, false, false, true, true], notes.Select(note => note.Rap));
         Assert.Equal(new Syllable(.5, 1, " freely", 5, Freestyle: true), notes[1]);
     }
 

@@ -77,15 +77,15 @@ public sealed class GuestTests
             Assert.True(input.IsFocused);
             window.KeyTextInput("file:///bad");
             Press(Key.Enter);
-            Assert.True(menu.EditingAddress);
+            Assert.True(menu.EditingField);
             Assert.Equal("", settings.Url);
             Press(Key.Escape);
-            Assert.False(menu.EditingAddress);
+            Assert.False(menu.EditingField);
 
             Press(Key.Enter);
             window.KeyTextInput("https://karaoke.example/room");
             Press(Key.Enter);
-            Assert.False(menu.EditingAddress);
+            Assert.False(menu.EditingField);
             Assert.Equal("https://karaoke.example/room", guests.Address!.Url);
             Assert.Equal(guests.Address.Url, Storage.Load<Settings>("settings.json").Url);
             Assert.True(guests.Address.CanScan);

@@ -14,19 +14,38 @@ internal static class Charts
     static readonly UTF8Encoding Utf8 = new(false, true);
 
     /// <summary>Loads a chart and its catalog entry from one song file.</summary>
-    /// <param name="file">Path to an UltraStar text file, SingStar XML file or MIDI song.ini.</param>
+    /// <param name="file">Path to a chart or Mugen manifest.</param>
     /// <returns>The catalog entry and the complete chart, including vocal parts and section markers.</returns>
     public static (Song Song, Chart Chart) Read(string file)
     {
         file = Path.GetFullPath(file);
+
+        if (file.EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase))
+            return Mugen.Read(file);
+        if (file.EndsWith(".kfn", StringComparison.OrdinalIgnoreCase))
+            return KaraFun.Read(file);
 
         var folder = Path.GetDirectoryName(file)!;
         var files = Directory.GetFiles(folder).Order().ToArray();
         var tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var text = ReadText(file);
 
-        Chart chart = Path.GetExtension(file).ToLowerInvariant() switch
+        string extension = Path.GetExtension(file).ToLowerInvariant();
+        if (extension is ".ass" or ".ttml" or ".lrc" or ".kbp")
         {
+            TimedLyrics.DefaultTags(file, tags);
+            var recording = Recording(file, files);
+            tags["AUDIO"] = Path.GetFileName(recording);
+            if (IsVideo(recording))
+                tags["VIDEO"] = tags["AUDIO"];
+        }
+
+        Chart chart = extension switch
+        {
+            ".ass" => Ass.Read(text, tags),
+            ".ttml" => Ttml.Read(text, tags),
+            ".lrc" => Lrc.Read(text, tags, Duration(Path.Combine(folder, tags["AUDIO"]))),
+            ".kbp" => KaraokeBuilder.Read(text, tags),
             ".xml" => SingStar.Read(text, tags),
             ".ini" => Midi.Read(text, files, tags),
             _ => UltraStar.Read(text, tags)
@@ -37,7 +56,42 @@ internal static class Charts
 
         var song = ReadSong(file, folder, files, tags, chart.Parts.Length);
 
+        if (tags.ContainsKey("AUDIO") && extension is ".ass" or ".ttml" or ".lrc" or ".kbp")
+            song = song with { Video = tags.ContainsKey("VIDEO") ? song.Audio : null };
+
         return (song, chart);
+    }
+
+    public static bool IsVideo(string file) => Path.GetExtension(file).ToLowerInvariant() is
+        ".mp4" or ".mkv" or ".webm" or ".avi" or ".mov" or ".wmv" or ".ogv" or ".mpg" or ".mpeg";
+
+    public static bool IsRecording(string file) => IsVideo(file) || Path.GetExtension(file).ToLowerInvariant() is
+        ".ogg" or ".oga" or ".mp3" or ".opus" or ".m4a" or ".wav" or ".aac" or ".flac" or ".mka";
+
+    static string Recording(string chart, string[] files)
+    {
+        string stem = Path.GetFileNameWithoutExtension(chart);
+        var media = files.Where(IsRecording).ToArray();
+        var match = media.FirstOrDefault(m => Path.GetFileNameWithoutExtension(m)
+            .Equals(stem, StringComparison.OrdinalIgnoreCase));
+        if (match != null)
+            return match;
+
+        var originals = media.Where(m => !AudioTracks.IsAlternate(m)).ToArray();
+        return originals.Length == 1 ? originals[0] :
+            throw new InvalidDataException("Name the subtitle after its recording");
+    }
+
+    static double Duration(string recording)
+    {
+        try
+        {
+            return MediaInfo.Probe(recording).Duration;
+        }
+        catch (InvalidDataException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>Combines the chart header with files discovered beside the chart.</summary>
@@ -122,7 +176,7 @@ internal static class Charts
     /// <summary>
     /// Builds a stable identifier small enough for a JavaScript client to represent exactly.
     /// </summary>
-    static long ChartId(string file)
+    internal static long ChartId(string file)
     {
         // Translations and alternate mixes can share metadata. Use the complete
         // path and keep the result within JavaScript's exact integer range.

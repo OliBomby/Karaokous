@@ -79,6 +79,9 @@ internal static class UltraStar
         if (phrases.Count == 0)
             return;
 
+        if (active.Length > 1)
+            phrases = phrases.Select(line => line with { Shared = true }).ToList();
+
         foreach (int singer in active)
         {
             if (voices.TryGetValue(singer, out var existing))
@@ -152,7 +155,11 @@ internal static class UltraStar
             string lyric = note.Groups[4].Value;
 
             // A tempo change can fall inside the note. Convert both boundaries independently.
-            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric, pitch, Freestyle: row[0] == 'F'));
+            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric, pitch, Freestyle: row[0] == 'F')
+            {
+                Golden = row[0] is '*' or 'G',
+                Rap = row[0] is 'R' or 'G'
+            });
 
             if (relative && first)
                 shift = tick;

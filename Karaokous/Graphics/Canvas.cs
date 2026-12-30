@@ -119,6 +119,38 @@ internal sealed class Canvas : IDisposable
     // indicator keep their subpixel positions all the way to Skia.
     int Pixel(double value) => (int)(float)(value * Scale);
 
+    /// <summary>Paints the highlighted fraction over an already drawn glyph.</summary>
+    public void Wipe(Glyph glyph, double x, double y, double scale, double opacity, double progress)
+    {
+        float right = (float)((x + (progress - .5) * glyph.Width * scale) * Scale);
+        using var restore = new SKAutoCanvasRestore(target);
+        target.ClipRect(new SKRect(0, 0, right, PixelHeight));
+        Text.Draw(glyph, x, y, scale, opacity);
+    }
+
+    public void Golden(Glyph glyph, double x, double y, double scale, double opacity, double progress, bool sparkle)
+    {
+        using var gold = new SKPaint { Color = SKColors.Gold.WithAlpha((byte)(210 * opacity)), IsAntialias = true };
+        float size = (float)(scale * Scale);
+        float cx = (float)(x * Scale), cy = (float)(y * Scale);
+        if (!sparkle)
+        {
+            using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, Math.Max(.1f, 6 * size));
+            gold.MaskFilter = blur;
+            target.DrawOval(cx, cy, (float)glyph.Advance / 2 * size, (float)glyph.Height / 2 * size, gold);
+            return;
+        }
+
+        for (int i = 0; i < 5; i++)
+        {
+            float dx = (float)((i / 4d - .5) * glyph.Advance) * size;
+            float dy = (float)((i % 2 == 0 ? -.45 : .45) * glyph.Height) * size;
+            float radius = (float)(3 + 3 * Math.Cos((progress * 2 + i * .33) * Math.Tau)) * size;
+            target.DrawOval(cx + dx, cy + dy, radius / 4, radius, gold);
+            target.DrawOval(cx + dx, cy + dy, radius, radius / 4, gold);
+        }
+    }
+
     /// <summary>Draws a translucent black overlay over the entire viewport.</summary>
     public void Dim(byte alpha)
     {

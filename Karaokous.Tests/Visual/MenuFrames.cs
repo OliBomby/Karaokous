@@ -204,7 +204,7 @@ internal static class MenuFrames
                 if (name == "browser")
                     CheckBrowserChanges(host.Services, desktop);
 
-                if (name == "game")
+                if (name == "lyrics")
                 {
                     for (int i = 0; i < 4; i++)
                         desktop.KeyDown(Key.Down, KeyModifiers.None, 768);
@@ -223,7 +223,7 @@ internal static class MenuFrames
                     Assert.Equal(6, settings.LyricJumpHeight);
                 }
 
-                if (name is "options" or "game" or "graphic" or "devices" or "audio" or "paths")
+                if (name is "options" or "game" or "lyrics" or "graphic" or "devices" or "audio" or "paths")
                 {
                     window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
                     Dispatcher.UIThread.RunJobs();
@@ -232,7 +232,7 @@ internal static class MenuFrames
                         throw new InvalidOperationException($"Ctrl+S failed on {name}");
                 }
 
-                if (name == "game")
+                if (name == "lyrics")
                 {
                     var saved = Storage.Load<Settings>("settings.json");
                     Assert.Equal(110, saved.LyricSize);
@@ -264,14 +264,18 @@ internal static class MenuFrames
         await Capture("wrap", Key.Up, Key.Down);
 
         Key[] configure = [Key.Down, Key.Down, Key.Enter];
+        Key[] lyrics = [.. configure, .. Enumerable.Repeat(Key.Down, 5), Key.Enter];
         Key[] game = [.. configure, Key.Enter];
         Key[] audio = [.. configure, Key.Down, Key.Down, Key.Down, Key.Enter];
 
         await Capture("options", configure);
-        await Capture("last-option", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down]);
+        await Capture("last-option", [.. configure, .. Enumerable.Repeat(Key.Down, 6)]);
+        await Capture("lyrics", lyrics);
+        await Capture("lyric-effects", [.. lyrics, .. Enumerable.Repeat(Key.Down, 9), Key.Enter]);
+        await Capture("repositories", [.. configure, .. Enumerable.Repeat(Key.Down, 6), Key.Enter]);
         await Capture("game", game);
         await Capture("game-highlight", [.. game, Key.Down]);
-        await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 12)]);
+        await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 5)]);
         await Capture("graphic", [.. configure, Key.Down, Key.Enter]);
         await Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
         await Capture("audio", audio);

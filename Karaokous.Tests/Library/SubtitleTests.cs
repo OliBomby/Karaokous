@@ -1,0 +1,202 @@
+using System.IO.Compression;
+
+namespace Karaokous.Tests;
+
+public sealed class SubtitleTests
+{
+    [Fact]
+    public void AssUsesSourceTimingAndSkipsAutomationAndDrawings()
+    {
+        var chart = Ass.Read("""
+            [V4+ Styles]
+            Format: Name, Fontname, PrimaryColour, SecondaryColour, Bold, Italic
+            Style: [Voice 1],Arial,&H00FFFFFF,&H000055FF,-1,0
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            Comment: 0,0:00:02.30,0:00:05.00,[Voice 1],,0,0,0,karaoke,{\k50}{\kf20}青|あ{\K30}#|お{\ko50}い
+            Dialogue: 0,0:00:02.00,0:00:05.00,Default,,0,0,0,fx,ignored
+            Dialogue: 0,0:00:04.50,0:00:05.00,Default,,0,0,0,,{\p1}m 1 1 l 8 8
+            Dialogue: 0,0:00:05.00,0:00:07.00,[Voice 2],,0,0,0,,{\kt10\k50}B
+            Dialogue: 0,0:00:08.00,0:00:09.00,[Voice 1 & 2],,0,0,0,,Both
+            """, new());
+
+        Assert.Equal(["Voice 1", "Voice 2"], chart.Parts.Select(p => p.Name));
+        var lead = chart.Parts[0].Lines[0].Notes;
+        Assert.Equal(["青", "い"], lead.Select(n => n.Text));
+        Assert.Equal(["あ", "お"], lead[0].Reading.Select(n => n.Text));
+        Assert.Equal(2.8, lead[0].Start, 6);
+        Assert.Equal(3.3, lead[0].End, 6);
+        Assert.Null(lead[0].Pitch);
+        Assert.True(lead[0].Hints!.Bold);
+        Assert.Equal("#FF5500", lead[0].Hints!.Color);
+        Assert.Equal(HighlightTransition.Wipe, lead[0].Hints!.Transition);
+        Assert.Equal(HighlightTransition.Instant, lead[1].Hints!.Transition);
+        Assert.Equal(5.1, chart.Parts[1].Lines[0].Start);
+        Assert.All(chart.Parts, p => Assert.True(p.Lines[1].Shared));
+    }
+
+    [Fact]
+    public void DuetInATrioOnlyUsesTheNamedParts()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:00.00,0:00:01.00,[Voice 1 & 2],,0,0,0,,{\bord2\blur1\k100}A
+            Dialogue: 0,0:00:01.00,0:00:02.00,[Voice 3],,0,0,0,,B
+            """, new());
+        Assert.Equal(3, chart.Parts.Length);
+        Assert.True(chart.Parts[0].Lines[0].Shared);
+        Assert.False(chart.Parts[0].Lines[0].Notes[0].Hints!.Bold);
+        Assert.False(Assert.Single(chart.Parts[2].Lines).Shared);
+    }
+
+    [Fact]
+    public void TtmlRetainsReadingsTranslationsBackingAndSingers()
+    {
+        var tags = new Dictionary<string, string>();
+        var chart = Ttml.Read("""
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:m="urn:metadata" xmlns:s="urn:styling"
+                xmlns:i="urn:itunes" xml:lang="ja">
+              <head><metadata>
+                <m:agent xml:id="v1"><m:name>Lead</m:name></m:agent>
+                <m:meta key="musicName" value="Colors"/>
+                <translation xml:lang="de"><text for="L1">Blau</text></translation>
+              </metadata></head>
+              <body><div i:song-part="verse">
+                <p i:key="L1" m:agent="v1" begin="00:02.0" end="4s">
+                  <span s:ruby="container"><span s:ruby="base">青</span><span s:ruby="text" begin="2s" end="2400ms">あ</span><span s:ruby="text" begin="2.4s" end="3s">お</span></span> <span begin="3s" dur="1s">空</span>
+                  <span m:role="x-translation" xml:lang="en">Blue</span>
+                  <span m:role="x-roman">ao</span>
+                  <span m:role="x-bg" begin="2.5s" end="3.5s">Echo</span>
+                </p>
+              </div></body>
+            </tt>
+            """, tags);
+        Assert.Equal("Colors", tags["TITLE"]);
+        Assert.Equal(["Lead", "Backing"], chart.Parts.Select(p => p.Name));
+        Assert.True(chart.Parts[1].Backing);
+        Assert.Equal([2d], chart.Sections);
+        var line = Assert.Single(chart.Parts[0].Lines);
+        Assert.Equal(["青 ", "空"], line.Notes.Select(n => n.Text));
+        Assert.Equal(2.4, line.Notes[0].Reading[1].Start);
+        Assert.Equal(4, line.End);
+        var display = new LyricPreferences { Language = "de", Primary = PrimaryText.Romanization };
+        Assert.Equal("ao", Assert.Single(display.Main(line)).Text);
+        Assert.Equal("Blau", display.Alternative(line, false)!.Notes[0].Text);
+        display.Primary = PrimaryText.Reading;
+        Assert.Equal("あお 空", string.Concat(display.Main(line).Select(n => n.Text)));
+    }
+
+    [Fact]
+    public void EnhancedLrcAppliesTheOffsetToWordsAndRepeatedLines()
+    {
+        var chart = Lrc.Read("""
+            [offset:100]
+            [00:01.00]<00:01.00>One <00:01.60>two<00:02.50>
+            [00:03.00][00:04.00]Echo
+            """, new(), 6);
+
+        var rows = Assert.Single(chart.Parts).Lines;
+        Assert.Equal(3, rows.Length);
+        Assert.Equal(.9, rows[0].Start);
+        Assert.Equal(1.5, rows[0].Notes[1].Start);
+        Assert.Equal(2.4, rows[0].End);
+        Assert.Equal(5.9, rows[2].End);
+    }
+
+    [Fact]
+    public void StandaloneChartsUseMatchingVideoForBothStreams()
+    {
+        using var profile = new TestProfile();
+        string file = Path.Combine(profile.Songs, "Studio - Sample.ass");
+        string movie = Path.ChangeExtension(file, ".mp4");
+        File.WriteAllBytes(profile.Audio, []);
+        File.WriteAllBytes(movie, []);
+        File.WriteAllText(file, "[Events]\nDialogue: 0,0:00:00.50,0:00:01.80,Default,,0,0,0,,Cue");
+        var (song, chart) = Charts.Read(file);
+        Assert.Equal("Studio", song.Artist);
+        Assert.Equal(movie, song.Audio);
+        Assert.Equal(movie, song.Video);
+        Assert.Null(chart.Parts[0].Lines[0].Notes[0].Pitch);
+    }
+
+    [Fact]
+    public void KbpIgnoresStaticCaptionsAndKeepsSyncTimes()
+    {
+        var chart = KaraokeBuilder.Read("""
+            PAGEV2
+            C/a/0/0/0/0/0
+            Title/10/20/0
+            L/A/1/1/5/5/0
+            One /50/100/0
+            two/100/130/0
+            """, new());
+        var line = Assert.Single(Assert.Single(chart.Parts).Lines);
+        Assert.Equal(.5, line.Start);
+        Assert.Equal(1.3, line.End);
+        Assert.Equal("One two", string.Concat(line.Notes.Select(n => n.Text)));
+    }
+
+    [Fact]
+    public void KfnExtractsOnlyRecognizedTracksUnderTheProfile()
+    {
+        using var profile = new TestProfile();
+        string project = Path.Combine(profile.Songs, "test.kfn");
+        using (var zip = ZipFile.Open(project, ZipArchiveMode.Create))
+        {
+            using (var text = new StreamWriter(zip.CreateEntry("Song.ini").Open()))
+                text.Write("[General]\nTitle=Test\n[Eff1]\nText0=Test/ing one\nSync0=50,75,100,200");
+            using (var stream = zip.CreateEntry("../audio.mp3").Open())
+                stream.WriteByte(42);
+            zip.CreateEntry("../unknown.exe");
+        }
+        var (song, chart) = Charts.Read(project);
+        Assert.StartsWith(Path.Combine(Storage.Home, "kfn"), song.Audio);
+        Assert.Equal("Test", song.Title);
+        Assert.Equal([.5, .75, 1], chart.Parts[0].Lines[0].Notes.Select(n => n.Start));
+        Assert.False(File.Exists(Path.Combine(Storage.Home, "unknown.exe")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BinaryKfnRequiresUnprotectedEntries(bool protectedEntry)
+    {
+        using var profile = new TestProfile();
+        string path = Path.Combine(profile.Songs, "sample.kfn");
+        byte[] ini = "[Eff1]\nText0=Test\nSync0=50,100"u8.ToArray();
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            void Entry(string name, int size, int offset)
+            {
+                writer.Write(name.Length);
+                writer.Write(System.Text.Encoding.ASCII.GetBytes(name));
+                writer.Write(0);
+                writer.Write(size);
+                writer.Write(offset);
+                writer.Write(size);
+                writer.Write(protectedEntry ? 1 : 0);
+            }
+
+            writer.Write("KFNBENDH"u8);
+            writer.Write((byte)1);
+            writer.Write(0);
+            writer.Write(2);
+            Entry("Song.ini", ini.Length, 0);
+            Entry("main.mp3", 1, ini.Length);
+            writer.Write(ini);
+            writer.Write((byte)42);
+        }
+
+        if (protectedEntry)
+        {
+            Assert.Throws<InvalidDataException>(() => Charts.Read(path));
+            Assert.False(Directory.Exists(Path.Combine(Storage.Home, "kfn")));
+        }
+        else
+        {
+            var (song, chart) = Charts.Read(path);
+            Assert.Equal(42, File.ReadAllBytes(song.Audio).Single());
+            Assert.Equal(.5, chart.Parts[0].Lines[0].Start);
+        }
+    }
+}

@@ -7,7 +7,7 @@ namespace Karaokous;
 /// <summary>
 /// Lets singers select parts and previews their placement before committing a playlist turn.
 /// </summary>
-internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenViewModel
+internal sealed class VocalSelectionViewModel(SongSelection selection, Settings? settings = null) : ScreenViewModel
 {
     /// <summary>Indicates whether to keep selecting, start singing or cancel the turn.</summary>
     internal enum Result { Stay, Start, Cancel }
@@ -41,6 +41,10 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
             case Key.Enter:
                 return Choose(cursor);
 
+            case Key.C when cursor > 0 && cursor < Quit && settings != null:
+                ChangeColor(settings, cursor - 1);
+                break;
+
             case Key.Left or Key.Right:
                 int direction = key == Key.Left ? -1 : 1;
                 cursor = Math.Clamp(cursor + direction, 0, Quit);
@@ -60,6 +64,28 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
         return Result.Stay;
     }
 
+    void ChangeColor(Settings profile, int index)
+    {
+        string file = selection.Song.File;
+        if (!profile.VoiceColors.TryGetValue(file, out var saved))
+            profile.VoiceColors[file] = saved = [];
+        int key = selection.Chart.Parts[index].Index;
+        var colors = profile.Lyrics.Colors;
+        int next = Array.IndexOf(colors, saved.GetValueOrDefault(key)) + 1;
+        if (next == colors.Length)
+            saved.Remove(key);
+        else
+            saved[key] = colors[next];
+        profile.SaveSongs();
+    }
+
+    string SingerLabel(int index)
+    {
+        var part = selection.Chart.Parts[index];
+        string? value = settings?.VoiceColors.GetValueOrDefault(selection.Song.File)?.GetValueOrDefault(part.Index);
+        return value == null ? names[index] : $"{names[index]}  {value}";
+    }
+
     /// <summary>Navigates vertically using the same grid as the performance.</summary>
     public void MoveRow(int direction, double height)
     {
@@ -76,7 +102,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
     /// <summary>Describes the currently highlighted part or action.</summary>
     string Hint => cursor == 0 ? "Start performing"
         : cursor == Quit ? "Exit to song browser"
-        : "Sing this part";
+        : "Sing this part   •   C changes this singer’s color";
 
     /// <summary>Applies a part choice and determines whether the performance can begin.</summary>
     /// <remarks>Start sings all parts. Choosing a singer by name starts only that part.</remarks>
@@ -113,7 +139,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
 
         // Preserve the open space either side of each name in the original theme.
         double widest = names.Select((name, i) =>
-            theme.Label(PopupViewModel.Face(cursor == i + 1), name).Advance).Max();
+            theme.Label(PopupViewModel.Face(cursor == i + 1), SingerLabel(i)).Advance).Max();
         double cell = Math.Min(.9 * Width / grid.Columns, widest + 1.65 * step);
         double inset = Math.Min(.76 * step, .22 * cell);
         double width = Math.Max(.25 * Width, grid.Columns * cell + .04 * Width);
@@ -125,7 +151,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
         PopupRow Edge(string title, int index) =>
             new([Option(title, index, width, width - .03 * Width, .63 * step)], step);
 
-        var singers = names.Select((name, i) => Option(name, i + 1, cell, cell - 2 * inset, inset));
+        var singers = names.Select((name, i) => Option(SingerLabel(i), i + 1, cell, cell - 2 * inset, inset));
         var rows = singers.Chunk(grid.Columns).Select(parts => new PopupRow(parts, step));
         double comment = (height + panelHeight) / 2 + .04 * Width;
 

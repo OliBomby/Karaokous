@@ -12,6 +12,8 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
 
     PauseMenu? pause;
 
+    public UnisonCredit? Credit { get; private set => SetProperty(ref field, value); }
+
     public PopupViewModel? PauseOptions { get; private set => SetProperty(ref field, value); }
 
     /// <summary>Builds the pause overlay only while the performance menu is open.</summary>
@@ -34,6 +36,7 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
         pause = null;
         notifications.Clear();
 
+        Credit = UnisonCredit.For(choice.Song.File);
         return playback.TryStart(choice);
     }
 
@@ -178,6 +181,11 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
                 break;
 
             case Key.S:
+                if (!live.HasPitch)
+                {
+                    notifications.Flash("No guide pitches in this part");
+                    break;
+                }
                 audio.Guide = !audio.Guide;
                 notifications.Flash($"Guide {On(audio.Guide)}");
                 break;

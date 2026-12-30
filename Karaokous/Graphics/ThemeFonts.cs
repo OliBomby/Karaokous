@@ -12,6 +12,8 @@ internal sealed class ThemeFonts(string theme) : FontMapper, ICharacterMatcher, 
     readonly SKTypeface[] fallback = Load(Assets.Files(theme, "fallback"));
 
     int requestedWeight;
+    public IEnumerable<string> Families => faces.Concat(fallback).Select(f => f.FamilyName)
+        .Concat(SKFontManager.Default.FontFamilies).Distinct(StringComparer.OrdinalIgnoreCase).Order();
 
     static SKTypeface[] Load(IEnumerable<string> paths) =>
         paths.Select(path => SKTypeface.FromFile(path)).OfType<SKTypeface>().ToArray();
@@ -36,8 +38,11 @@ internal sealed class ThemeFonts(string theme) : FontMapper, ICharacterMatcher, 
     public override SKTypeface TypefaceFromStyle(IStyle style, bool ignoreFontVariants)
     {
         var slant = style.FontItalic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright;
-        return FromFamilyName(style.FontFamily, (SKFontStyleWeight)style.FontWeight, style.FontWidth, slant)
-            ?? SKFontManager.Default.MatchFamily(style.FontFamily)
+        if (FromFamilyName(style.FontFamily, (SKFontStyleWeight)style.FontWeight, style.FontWidth, slant) is { } themeFace)
+            return themeFace;
+
+        using var fontStyle = new SKFontStyle(style.FontWeight, (int)style.FontWidth, slant);
+        return SKFontManager.Default.MatchFamily(style.FontFamily, fontStyle)
             ?? FromFamilyName("DejaVu Sans", (SKFontStyleWeight)style.FontWeight, style.FontWidth, slant)
             ?? fallback.FirstOrDefault() ?? base.TypefaceFromStyle(style, ignoreFontVariants);
     }

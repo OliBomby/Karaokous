@@ -1,7 +1,7 @@
 namespace Karaokous;
 
 /// <summary>
-/// Tracks the current category and optional setting within the two-level Configure menu.
+/// Tracks the selected category, optional group and setting in the Configure menu.
 /// </summary>
 internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
 {
@@ -9,10 +9,14 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
     internal record Section(string Title, string Hint, Option[] Options, Action? Open = null);
 
     /// <summary>A labeled setting with functions to read, change and restore its value.</summary>
-    internal record Option(string Title, string Hint, Func<string> Value, Action<int> Step, Action Reset);
+    internal record Option(string Title, string Hint, Func<string> Value, Action<int> Step, Action Reset,
+        Option[]? Children = null, Action? Activate = null);
 
     int section;
     int? option;
+    int? parent;
+    Option[] Options => parent is int index ? Current.Options[index].Children! : Current.Options;
+    public bool PreviewLyrics => Editing && Current.Title == "Lyrics";
 
     Section Current => sections[section];
 
@@ -20,6 +24,7 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
     public void Open()
     {
         section = 0;
+        parent = null;
         option = null;
     }
 
@@ -29,7 +34,8 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
         if (option == null)
             return false;
 
-        option = null;
+        option = parent;
+        parent = null;
 
         return true;
     }
@@ -39,7 +45,9 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
     {
         Select(index);
 
-        if (Editing)
+        if (Editing && Options[index].Activate is Action action)
+            action();
+        else if (Editing)
             Step(1);
         else if (Current.Open != null)
             Current.Open();
@@ -50,8 +58,13 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
     /// <summary>Adjusts the current setting in the requested direction.</summary>
     public void Step(int direction)
     {
-        if (Editing)
-            Current.Options[Selected].Step(direction);
+        if (Editing && Options[Selected].Children != null)
+        {
+            parent = Selected;
+            option = 0;
+        }
+        else if (Editing)
+            Options[Selected].Step(direction);
         else
             Move(direction);
     }
@@ -84,7 +97,7 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
                 break;
 
             case Key.R when ctrl && Editing:
-                Current.Options[Selected].Reset();
+                Options[Selected].Reset();
                 break;
         }
     }
@@ -92,11 +105,11 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
     /// <summary>Index within the visible list, either categories or the options of one category.</summary>
     public int Selected => option ?? section;
     public bool Editing => option != null;
-    public int Count => Editing ? Current.Options.Length : sections.Length;
-    public string Hint => Editing ? Current.Options[Selected].Hint : Current.Hint;
+    public int Count => Editing ? Options.Length : sections.Length;
+    public string Hint => Editing ? Options[Selected].Hint : Current.Hint;
 
-    public string Title(int index) => Editing ? Current.Options[index].Title : sections[index].Title;
-    public string Value => Current.Options[Selected].Value();
+    public string Title(int index) => Editing ? Options[index].Title : sections[index].Title;
+    public string Value => Options[Selected].Value();
 
     /// <summary>Changes the cursor within the currently visible list.</summary>
     public void Select(int index)

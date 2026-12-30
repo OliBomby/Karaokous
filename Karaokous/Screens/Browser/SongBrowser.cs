@@ -42,9 +42,8 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     /// </summary>
     public Song? PickForAutoplay()
     {
-        var candidates = settings.Broken.Count == 0
-            ? visible
-            : visible.Where(song => !settings.Broken.Contains(song.File)).ToArray();
+        var candidates = visible.Where(song => !song.NeedsLyrics && song.Available &&
+            !settings.Broken.Contains(song.File)).ToArray();
 
         return candidates.Length == 0 ? null : candidates[Random.Shared.Next(candidates.Length)];
     }
@@ -57,7 +56,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public async Task<bool> RefreshAsync()
     {
         int request = ++revision;
-        var songs = catalog.Songs;
+        var songs = catalog.Browse;
         var sort = (Sort)order;
         var category = (Filter)filter;
         string query = search;
@@ -107,9 +106,10 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         // Keep any selection made while the worker was sorting.
         if (visible != songs)
         {
-            string? path = Selected?.File;
+            var previous = Selected;
             visible = songs;
-            Slot = path == null ? 0 : Math.Max(0, Array.FindIndex(visible, song => song.File == path));
+            Slot = previous == null ? 0 : Math.Max(0, Array.FindIndex(visible, song =>
+                song.File == previous.File || previous.NeedsLyrics && song.Audio == previous.Audio));
         }
 
         return true;
@@ -178,12 +178,18 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public string Title(Song? song)
     {
         if (song == null)
-            return catalog.Songs.Length == 0 ? "Drop your song folder here" : "No matching songs";
+            return catalog.Browse.Length == 0 ? "Drop your song folder here" : "No matching songs";
 
         string title = $"{song.Artist}: {song.Title}";
 
         if (settings.Favorites.Contains(song.File))
             title += " ★";
+        if (song.NeedsLyrics)
+            title += "  [Ctrl+U Find lyrics]";
+        if (song.NeedsLibrary)
+            title += "  [Connect media library]";
+        else if (!song.Available)
+            title += "  [Remote]";
         if (settings.Broken.Contains(song.File))
             title += "  [Broken]";
 

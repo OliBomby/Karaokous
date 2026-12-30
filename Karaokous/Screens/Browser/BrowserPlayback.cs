@@ -28,6 +28,13 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     public Song? Backdrop { get; private set; }
 
     public Song? Playing => player?.Song;
+    public double Position => player?.Position ?? 0;
+
+    public void PreviewAt(double seconds)
+    {
+        preview?.Dispose();
+        PlaySelection(seconds);
+    }
 
     /// <summary>Resets the browser playback state and schedules the current selection.</summary>
     public void OpenBrowser()
@@ -120,12 +127,12 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     /// Retires the old scene on the dispatcher and opens the selected recording on a worker.
     /// Only the request that still owns the player may start audio or report an error.
     /// </summary>
-    async void PlaySelection()
+    async void PlaySelection(double? cue = null)
     {
         CancelOpening();
         StopPlayer();
 
-        if (browser.Selected is not Song song)
+        if (browser.Selected is not Song song || !song.Available)
         {
             Jukebox = false;
             return;
@@ -146,9 +153,9 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             await previous;
             token.ThrowIfCancellationRequested();
 
-            double start = 0;
+            double start = cue ?? 0;
 
-            if (!jukebox)
+            if (!jukebox && cue == null)
                 start = song.Preview > 0
                     ? song.Preview
                     : Math.Min(30, song.PlaybackLimit(MediaInfo.DurationOf(song)) / 3);

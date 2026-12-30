@@ -23,7 +23,8 @@ internal sealed class Settings : IJsonOnDeserialized
 
     /// <summary>Extra roots for a one-off --play launch. Only the user's configured paths are saved.</summary>
     [JsonIgnore] public string[] PlaybackFolders { get; set; } = [];
-    [JsonIgnore] public string[] ScanFolders => PlaybackFolders.Length == 0
+    [JsonIgnore]
+    public string[] ScanFolders => PlaybackFolders.Length == 0
         ? Folders : Folders.Union(PlaybackFolders).ToArray();
 
     public string Output { get; set; } = "";
@@ -47,6 +48,9 @@ internal sealed class Settings : IJsonOnDeserialized
 
     /// <summary>Applies center cancellation to the backing audio during playback.</summary>
     public bool Suppress { get; set; }
+
+    public LyricPreferences Lyrics { get; set; } = new();
+    public RepositorySettings Repositories { get; set; } = new();
 
     public bool Centered { get; set; }
     public bool Wrap { get; set; } = true;
@@ -104,6 +108,7 @@ internal sealed class Settings : IJsonOnDeserialized
 
     sealed class SongData
     {
+        public Dictionary<string, Dictionary<int, string>> VoiceColors { get; set; } = [];
         public Dictionary<string, int> Gaps { get; set; } = [];
         public Dictionary<string, int> Plays { get; set; } = [];
         public HashSet<string> Broken { get; set; } = [];
@@ -112,6 +117,8 @@ internal sealed class Settings : IJsonOnDeserialized
 
     SongData songs = new();
     bool songsDirty = true;
+
+    [JsonIgnore] public Dictionary<string, Dictionary<int, string>> VoiceColors => songs.VoiceColors;
 
     /// <summary>Per-chart lyric timing adjustments in milliseconds, keyed by chart path.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]

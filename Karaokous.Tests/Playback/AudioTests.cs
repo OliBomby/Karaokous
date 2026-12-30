@@ -2,7 +2,6 @@ using System.Text.Json;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Microsoft.Extensions.DependencyInjection;
-using static SDL2.SDL;
 
 namespace Karaokous.Tests;
 
@@ -103,6 +102,38 @@ public sealed class AudioTests
         var info = MediaInfo.Probe(file);
         Assert.Equal((64, 48), (info.Width, info.Height));
         Assert.InRange(info.Duration, 1.95, 2.05);
+    }
+
+    [Fact]
+    public void MugenStageUsesTheEmbeddedAudioClockAndSkipsTheGuide()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        string movie = Path.Combine(profile.Songs, "media.mp4");
+        string manifest = Path.Combine(profile.Songs, "chart.kara.json");
+        using var encode = MediaTools.Ffmpeg("-f", "lavfi", "-i", "color=size=64x48:d=3",
+            "-f", "lavfi", "-i", "anullsrc=d=2", "-c:v", "mpeg4", "-c:a", "aac", movie);
+        encode.WaitForExit();
+        Assert.Equal(0, encode.ExitCode);
+
+        File.WriteAllText(manifest, """
+            {"medias":[{"filename":"media.mp4","lyrics":[{"filename":"words.ass"}]}],
+             "data":{"titles":{"eng":"Test"}}}
+            """);
+        File.WriteAllText(Path.Combine(profile.Songs, "words.ass"), """
+            [Events]
+            Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,{\k100}Cue
+            """);
+
+        var (song, chart) = Charts.Read(manifest);
+        var settings = new Settings { Normalize = false };
+        using var canvas = new Canvas(settings);
+        using var stage = new Stage(canvas, settings, song, chart, chart.Parts, 0);
+        Assert.Equal(movie, song.Audio);
+        Assert.Equal(movie, song.Video);
+        Assert.True(stage.HasVideo);
+        Assert.False(stage.HasPitch);
+        Assert.InRange(stage.Audio.RecordingDuration, 1.95, 2.05);
     }
 
     [AvaloniaFact]
@@ -441,19 +472,6 @@ public sealed class AudioTests
 
         Assert.Null(player.Error);
         Assert.True(player.Position > after, $"Playback did not advance beyond {after} seconds");
-    }
-
-    /// <summary>Keeps the real SDL clock and queue without sending sound to an output device.</summary>
-    sealed class DummyAudio : IDisposable
-    {
-        public DummyAudio()
-        {
-            SDL_SetMainReady();
-            SDL_SetHint("SDL_AUDIODRIVER", "dummy");
-            Assert.Equal(0, SDL_Init(SDL_INIT_AUDIO));
-        }
-
-        public void Dispose() => SDL_Quit();
     }
 
     [Fact]

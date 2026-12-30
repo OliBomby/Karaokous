@@ -7,7 +7,7 @@ namespace Karaokous;
 /// Runs scans, loudness analysis and off-vocal exports outside the UI thread for the lifetime
 /// of the host.
 /// </summary>
-internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlist queue, Notifications notifications)
+internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog, Playlist queue, Notifications notifications)
     : IHostedService
 {
     readonly CancellationTokenSource closing = new();
@@ -24,6 +24,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
     /// <summary>Starts the initial scan without blocking display of the home menu.</summary>
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        queue.Changed += PrepareQueue;
         // Show the menu while the catalog and saved guest queue load.
         InitialLoad = Task.Run(() =>
         {
@@ -32,6 +33,8 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
         });
 
         scanTask = InitialLoad;
+        if (settings.Repositories.UpdateAtStartup && !settings.Repositories.Offline)
+            UpdateRepositories();
 
         return Task.CompletedTask;
     }
@@ -39,11 +42,12 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
     /// <summary>Cancels outstanding jobs and waits for their resources to be released.</summary>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        queue.Changed -= PrepareQueue;
         closing.Cancel();
 
         try
         {
-            await Task.WhenAll(scanTask, analysis, separation).ConfigureAwait(false);
+            await Task.WhenAll(scanTask, analysis, separation, transfers, update).ConfigureAwait(false);
         }
         finally
         {
@@ -62,7 +66,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
     public void Analyze()
     {
         if (settings.Normalize && analysis.IsCompleted)
-            analysis = Task.Run(() => Loudness.Analyze(catalog.Songs, settings, closing.Token));
+            analysis = Task.Run(() => Loudness.Analyze(catalog.Songs.Where(s => s.Available).ToArray(), settings, closing.Token));
     }
 
     bool? pendingScan;
@@ -85,7 +89,7 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
         if (!scanTask.IsCompleted)
         {
             bool firstRequest = pendingScan == null;
-            pendingScan = announce;
+            pendingScan = announce || pendingScan == true;
 
             if (firstRequest)
                 _ = ScanWhenReadyAsync();
@@ -102,7 +106,8 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
         {
             try
             {
-                catalog.Scan(settings.ScanFolders, true);
+                // Explicit rescans reread edits. Filter and folder changes can reuse cached charts.
+                catalog.Scan(settings.ScanFolders, force: announce);
                 Post(() =>
                 {
                     Analyze();
@@ -125,6 +130,12 @@ internal sealed class BackgroundJobs(Settings settings, Catalog catalog, Playlis
     /// </summary>
     public void Separate(Song song)
     {
+        if (!song.Available)
+        {
+            notifications.Flash("Prepare the recording first with Ctrl+D");
+            return;
+        }
+
         if (!separation.IsCompleted)
         {
             notifications.Flash(progress);

@@ -11,17 +11,36 @@ namespace Karaokous;
 /// <param name="Text">Lyric fragment, including spaces used to identify word boundaries.</param>
 /// <param name="Pitch">Chart pitch used for the optional guide tone.</param>
 /// <param name="Freestyle">Whether the chart marks this syllable as freestyle.</param>
-internal sealed record Syllable(double Start, double End, string Text, double Pitch = 0, bool Freestyle = false);
+internal sealed record Syllable(double Start, double End, string Text, double? Pitch = null, bool Freestyle = false)
+{
+    public bool Golden { get; init; }
+    public bool Rap { get; init; }
+    public Syllable[] Reading { get; init; } = [];
+    public LyricHints? Hints { get; init; }
+}
+
+/// <summary>Optional suggestions. No embedded scripts or drawing commands reach the renderer.</summary>
+internal sealed record LyricHints(string? Font = null, string? Color = null, bool Bold = false,
+    bool Italic = false, HighlightTransition? Transition = null, bool Jump = false);
+
+internal sealed record AlternateText(string Language, bool Romanized, Syllable[] Notes);
 
 /// <summary>A chart line whose first and last syllables determine its visible time span.</summary>
 internal sealed record Phrase(Syllable[] Notes)
 {
+    public AlternateText[] Alternatives { get; init; } = [];
+    public bool Shared { get; init; }
     public double Start => Notes[0].Start;
     public double End => Notes[^1].End;
 }
 
 /// <summary>Named vocal line assigned to one singer, including any shared duet phrases.</summary>
-internal sealed record Part(string Name, Phrase[] Lines);
+internal sealed record Part(string Name, Phrase[] Lines)
+{
+    public bool Backing { get; init; }
+    public string? Color { get; init; }
+    public int Index { get; init; } = -1;
+}
 
 /// <summary>Timed vocal parts and section markers used for lyric layout and seeking.</summary>
 /// <param name="Parts">Vocal parts in singer order.</param>
@@ -43,6 +62,13 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     public string? Video { get; init; }
     public string? Vocals { get; init; }
     public string? Instrumental { get; init; }
+    public double Duration { get; init; }
+    public string Collection { get; init; } = "";
+    public string? Repository { get; init; }
+    [JsonIgnore] public bool NeedsLibrary { get; init; }
+    [JsonIgnore] public bool NeedsLyrics => File == Audio && Charts.IsRecording(File);
+    [JsonIgnore] public bool Available => Repository == null || System.IO.File.Exists(Audio);
+
     public double Bpm { get; init; }
 
     /// <summary>Offset in seconds between the backing track and the video.</summary>
@@ -76,7 +102,7 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
         if (query.Length == 0)
             return true;
 
-        var text = $"{Artist}\n{Title}\n{Genre}\n{Edition}\n{Language}\n{File}";
+        var text = $"{Artist}\n{Title}\n{Genre}\n{Edition}\n{Language}\n{Collection}\n{File}";
 
         return CultureInfo.CurrentCulture.CompareInfo.IndexOf(text, query,
             CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreWidth) >= 0;

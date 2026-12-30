@@ -21,6 +21,9 @@
             </Grid>
         </Panel>
 
+        <Image x:Name="Preview" Width="565" HorizontalAlignment="Right"
+               VerticalAlignment="Center" Margin="0,40,44,0" IsHitTestVisible="False" />
+
         <Panel Height="34" VerticalAlignment="Bottom" Margin="0,0,0,74">
             <Image Source="{Binding ShortBar}" Margin="-55,0,0,0" Width="{Binding ShortWidth}"
                    HorizontalAlignment="Left" Stretch="Fill" />
@@ -28,15 +31,15 @@
         </Panel>
         <app:FooterView DataContext="{Binding Hint}" />
 
-        <Panel IsVisible="{Binding EditingAddress}" Background="#90000000">
+        <Panel IsVisible="{Binding EditingField}" Background="#90000000">
             <Border Width="1080" Padding="36,24" Background="#F2151B20" CornerRadius="12"
                     VerticalAlignment="Center">
                 <StackPanel Spacing="16">
-                    <app:ThemeText Face="mainmenu_option_selected" Text="Webserver address" Height="44" />
+                    <app:ThemeText Face="mainmenu_option_selected" Text="{Binding FieldTitle}" Height="44" />
                     <TextBlock Foreground="White" FontSize="23"
-                               Text="Enter the link guests should open. Leave it blank to use the automatic address." />
-                    <TextBox x:Name="Address" Text="{Binding AddressText, Mode=TwoWay}" FontSize="28"
-                             Foreground="Black" AutomationProperties.Name="Webserver address">
+                               Text="{Binding FieldHint}" />
+                    <TextBox x:Name="Editor" Text="{Binding FieldText, Mode=TwoWay}" FontSize="28"
+                             Foreground="Black" AutomationProperties.Name="{Binding FieldTitle}">
                         <TextBox.Template>
                             <ControlTemplate>
                                 <Border Background="White" CornerRadius="5" Padding="12,8">
@@ -59,10 +62,10 @@
                         </TextBox.Template>
                     </TextBox>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="30">
-                        <Button Command="{Binding CancelAddress}">
+                        <Button Command="{Binding CancelField}">
                             <TextBlock Text="Cancel (Esc)" Foreground="White" FontSize="23" Padding="12" />
                         </Button>
-                        <Button Command="{Binding ApplyAddress}">
+                        <Button Command="{Binding ApplyField}">
                             <Border Background="White" Padding="20,12" CornerRadius="5">
                                 <TextBlock Text="Save (Enter)" Foreground="Black" FontSize="23" />
                             </Border>

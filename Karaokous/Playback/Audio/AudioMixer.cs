@@ -57,7 +57,7 @@ internal sealed class AudioMixer(Settings settings, Part? part, AudioMode mode =
             while (noteIndex < notes.Length && notes[noteIndex].End < time)
                 noteIndex++;
 
-            if (guide && noteIndex < notes.Length && notes[noteIndex].Start <= time)
+            if (guide && noteIndex < notes.Length && notes[noteIndex].Pitch != null && notes[noteIndex].Start <= time)
             {
                 double tone = GuideSample(notes[noteIndex], time);
                 left += tone;
@@ -75,7 +75,7 @@ internal sealed class AudioMixer(Settings settings, Part? part, AudioMode mode =
     static double GuideSample(Syllable note, double time)
     {
         // Pitch 33 is A440 in the chart. Fade for 10 ms at both ends.
-        double frequency = 440 * Math.Pow(2, (note.Pitch - 33) / 12);
+        double frequency = 440 * Math.Pow(2, (note.Pitch.GetValueOrDefault() - 33) / 12);
         double envelope = Math.Min(1, 100 * Math.Min(time - note.Start, note.End - time));
 
         return .18 * envelope * Math.Sin(Math.Tau * frequency * (time - note.Start));

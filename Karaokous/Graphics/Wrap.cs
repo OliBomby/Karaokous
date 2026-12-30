@@ -38,6 +38,7 @@ internal static class Wrap
         // of the next, or in a syllable of its own.
         yield return 0;
         bool afterSpace = false;
+        bool afterCjk = false;
 
         for (int i = 0; i < notes.Length; i++)
         {
@@ -45,10 +46,11 @@ internal static class Wrap
 
             if (!string.IsNullOrWhiteSpace(text))
             {
-                if (i > 0 && (afterSpace || char.IsWhiteSpace(text[0])))
+                if (i > 0 && (afterSpace || char.IsWhiteSpace(text[0]) || afterCjk && !char.IsPunctuation(text[0])))
                     yield return i;
 
                 afterSpace = false;
+                afterCjk = text[^1] is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿';
             }
 
             if (text.Length > 0 && char.IsWhiteSpace(text[^1]))

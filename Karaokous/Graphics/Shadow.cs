@@ -24,7 +24,7 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
     (double Current, double Next, int FadeStep) last;
 
     /// <summary>Positions the mask and adjusts its strength for the visible lines.</summary>
-    public void Draw(double x, double y, double scale, double current, double next, double alpha, double fade)
+    public void Draw(double x, double y, double scale, double current, double next, double alpha, double fade, double? span = null)
     {
         double halfWidth = Math.Max(current, next) + SideInset;
 
@@ -41,7 +41,8 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
         double left = x - halfWidth * scale;
         double top = y - TopInset * Canvas.Width * scale;
 
-        canvas.DrawShadow(texture, left, top, 2 * halfWidth * scale, MaskHeight * scale, alpha);
+        double height = span.HasValue ? MaskHeight - LyricLayout.RowSpacing + span.Value : MaskHeight;
+        canvas.DrawShadow(texture, left, top, 2 * halfWidth * scale, height * scale, alpha);
     }
 
     /// <summary>Uses two equally wide, fully visible rows for a static block of text.</summary>

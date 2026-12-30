@@ -17,6 +17,7 @@ internal sealed class Stage : IDisposable
 
     public Song Song { get; }
     public AudioPlayer Audio { get; }
+    public bool HasPitch => parts.FirstOrDefault()?.Lines.Any(p => p.Notes.Any(n => n.Pitch.HasValue)) == true;
     public bool HasVideo => view.HasVideo;
 
     /// <summary>
@@ -57,7 +58,7 @@ internal sealed class Stage : IDisposable
         view = prepared ?? new StageView(canvas, settings, song, preview: chart == null);
 
         if (chart != null)
-            lyrics = new Lyrics(canvas, parts, settings);
+            lyrics = new Lyrics(canvas, parts, settings, song.File);
 
         try
         {

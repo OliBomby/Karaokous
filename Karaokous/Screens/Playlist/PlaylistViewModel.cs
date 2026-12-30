@@ -63,6 +63,8 @@ internal sealed class PlaylistViewModel(Playlist queue) : ScreenViewModel
             var entry = row?.Entry;
             string singer = entry?.Name == null ? "" : $"[{entry.Name}] ";
             string title = entry == null ? "View more options" : $"#{i + 1}: {singer}{entry.Song.Caption}";
+            if (entry is { Song.Available: false })
+                title += "  [Remote]";
             string face = active ? "mainmenu_option_selected" : "mainmenu_option";
             double lift = active ? .02 * (i - first) * step : 0;
 

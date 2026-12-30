@@ -1,0 +1,204 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Karaokous;
+
+/// <summary>Extracts timed text from ASS without interpreting automation or layout instructions.</summary>
+internal static class Ass
+{
+    static readonly Regex Token = new(@"\{([^}]*)\}|([^{]+)", RegexOptions.NonBacktracking);
+    static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|(fn|[12]?c(?![A-Za-z])|[ibp](?![A-Za-z])|r)([^\\}]*))");
+    static readonly Regex Duo = new(@"(?:^|\[)Voice\s*(\d+(?:\s*&\s*\d+)*)\]?$", RegexOptions.IgnoreCase);
+    static readonly Regex Hex = new(@"&?H([A-Fa-f0-9]{6,8})", RegexOptions.IgnoreCase);
+
+    static string? Color(string value)
+    {
+        if (Hex.Match(value) is not { Success: true } match)
+            return null;
+        string bgr = match.Groups[1].Value;
+        return "#" + bgr[^2..] + bgr[^4..^2] + bgr[^6..^4];
+    }
+
+    sealed record Event(double Start, double End, string Style, string Actor, string Effect, string Text, bool Source);
+
+    public static Chart Read(string text, Dictionary<string, string> tags)
+    {
+        string section = "";
+        string[] fields = [];
+        var styles = new Dictionary<string, LyricHints>(StringComparer.OrdinalIgnoreCase);
+        var events = new List<Event>();
+        foreach (var row in text.Split('\n', StringSplitOptions.TrimEntries))
+        {
+            if (row.StartsWith('['))
+            {
+                section = row.ToLowerInvariant();
+                fields = [];
+                continue;
+            }
+
+            var pair = row.Split(':', 2);
+            if (pair.Length < 2)
+                continue;
+            string body = pair[1].TrimStart();
+            string type = pair[0].ToLowerInvariant();
+            if (section == "[script info]")
+            {
+                if (type is "title" or "artist" && body != "")
+                    tags[type] = body;
+                if (type == "original timing")
+                    tags["CREATOR"] = body;
+                continue;
+            }
+
+            if (type == "format")
+            {
+                fields = body.Split(',', StringSplitOptions.TrimEntries);
+                continue;
+            }
+            if (type is not ("style" or "dialogue" or "comment"))
+                continue;
+
+            string[] columns = fields.Length > 0 ? fields : ["Layer", "Start", "End", "Style", "Name",
+                "MarginL", "MarginR", "MarginV", "Effect", "Text"];
+            var values = body.Split(',', columns.Length);
+            string Field(string name)
+            {
+                int i = Array.FindIndex(columns, c => c.Equals(name, StringComparison.OrdinalIgnoreCase));
+                return i < 0 || i >= values.Length ? "" : values[i].Trim();
+            }
+
+            if (type == "style")
+            {
+                var color = Color(Field("SecondaryColour")) ?? Color(Field("PrimaryColour"));
+                styles[Field("Name")] = new(Field("Fontname"), color,
+                    Field("Bold") is "-1" or "1", Field("Italic") is "-1" or "1");
+            }
+            else if (section == "[events]")
+            {
+                string effect = Field("Effect").ToLowerInvariant();
+                bool source = type == "comment";
+                if (source && effect != "karaoke" || effect is "legend" or "credits" || effect.StartsWith("template"))
+                    continue;
+
+                events.Add(new(TimedLyrics.Time(Field("Start")), TimedLyrics.Time(Field("End")),
+                    Field("Style"), Field("Name"), effect, Field("Text"), source));
+            }
+        }
+
+        var lyrics = new TimedLyrics();
+        bool templates = events.Any(e => e.Source);
+        foreach (var cue in events.Distinct())
+        {
+            if (templates && cue.Effect == "fx" || cue.Style.EndsWith("-furigana", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var hint = styles.GetValueOrDefault(cue.Style) ?? new();
+            var notes = ParseText(cue, hint, styles);
+            var match = Duo.Match(cue.Style);
+            bool choir = cue.Style.Contains("choir", StringComparison.OrdinalIgnoreCase);
+            if (match.Success && match.Value.Contains('&'))
+            {
+                // A trio may have a line for just voices 1 and 2.
+                var duet = new Phrase(notes) { Shared = true };
+                foreach (string id in match.Groups[1].Value.Split('&', StringSplitOptions.TrimEntries).Distinct())
+                    lyrics.Add("Voice " + id, duet, color: hint.Color);
+                continue;
+            }
+
+            string voice = match.Success ? "Voice " + match.Groups[1].Value : cue.Actor;
+            if (voice.Length == 0)
+                voice = "P1";
+            lyrics.Add(choir ? "Choir" : voice, new Phrase(notes), choir, hint.Color);
+        }
+        return lyrics.Build();
+    }
+
+    static Syllable[] ParseText(Event cue, LyricHints basis, Dictionary<string, LyricHints> styles)
+    {
+        var notes = new List<Syllable>();
+        var buffer = new StringBuilder();
+        var hints = basis with { Jump = cue.Effect == "jump" };
+        double start = cue.Start, end = cue.Start;
+        bool timed = false, drawing = false;
+        foreach (Match token in Token.Matches(cue.Text))
+        {
+            if (token.Groups[2].Success)
+            {
+                if (!drawing)
+                    buffer.Append(token.Value.Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
+                continue;
+            }
+
+            foreach (Match tag in Override.Matches(token.Groups[1].Value))
+            {
+                if (tag.Groups[1].Success)
+                {
+                    Flush();
+                    string kind = tag.Groups[1].Value;
+                    double seconds = Charts.Number(tag.Groups[2].Value) / 100;
+                    timed = true;
+                    start = end;
+                    if (kind == "kt")
+                        start = end = cue.Start + seconds;
+                    else
+                    {
+                        end = start + seconds;
+                        hints = hints with { Transition = kind is "K" or "kf" ? HighlightTransition.Wipe : HighlightTransition.Instant };
+                    }
+                    continue;
+                }
+
+                string argument = tag.Groups[4].Value;
+                switch (tag.Groups[3].Value)
+                {
+                    case "p":
+                        drawing = int.TryParse(argument, out int mode) && mode > 0;
+                        break;
+                    case "r":
+                        hints = styles.GetValueOrDefault(argument) ?? basis;
+                        drawing = false;
+                        break;
+                    case "fn":
+                        hints = hints with { Font = argument };
+                        break;
+                    case "b":
+                        hints = hints with { Bold = argument != "0" };
+                        break;
+                    case "i":
+                        hints = hints with { Italic = argument != "0" };
+                        break;
+                    case "c" or "1c" or "2c":
+                        hints = hints with { Color = Color(argument) };
+                        break;
+                }
+            }
+        }
+        Flush();
+        return notes.ToArray();
+
+        void Flush()
+        {
+            string word = buffer.ToString();
+            buffer.Clear();
+            // Empty karaoke tags advance the clock, including Mugen's lead-in.
+            if (word.Length == 0 || timed && notes.Count == 0 && string.IsNullOrWhiteSpace(word))
+                return;
+            if (notes.Count >= 4096 || word.Length > 8192)
+                throw new InvalidDataException("ASS cue is too long");
+
+            double stop = timed ? end : cue.End;
+            string[] fragments = timed ? word.Split(['|', '｜'], 2) : [word];
+            bool joined = timed && fragments[0] is "#" or "＃" && notes.Count > 0;
+            var reading = fragments.Length == 2 ? fragments[1].TrimStart('!', '<') : "";
+            var note = joined ? notes[^1] with { End = stop } :
+                new Syllable(start, stop, fragments[0]) { Hints = hints };
+            if (note.Reading.Length >= 256)
+                throw new InvalidDataException("Too many readings for one syllable");
+            if (reading.Length > 0)
+                note = note with { Reading = [.. note.Reading, new(start, stop, reading)] };
+            if (joined)
+                notes[^1] = note;
+            else
+                notes.Add(note);
+        }
+    }
+}

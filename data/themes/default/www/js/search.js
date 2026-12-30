@@ -81,7 +81,7 @@ $("#search-database").click(function (e, callback) {
             clearList("searched-songs");
 
             $.each(database, function (iterator, songObject) {
-                var songMeta = "";
+                var songMeta = songObject.Available === false ? " | Remote" : "";
                 songMeta += songObject.Language.length > 0 ? " | " + escapeHtml(songObject.Language) : "";
                 songMeta += songObject.Edition.length > 0 ? " | " + escapeHtml(songObject.Edition) : "";
                 songMeta += songObject.ProvidedBy.length > 0 ? " | " + escapeHtml(songObject.ProvidedBy) : "";
@@ -114,7 +114,7 @@ $("#search-database").click(function (e, callback) {
 
             clearList("searched-songs");
             $.each(database, function (iterator, songObject) {
-                var songMeta = "";
+                var songMeta = songObject.Available === false ? " | Remote" : "";
                 songMeta += songObject.Language.length > 0 ? " | " + escapeHtml(songObject.Language) : "";
                 songMeta += songObject.Edition.length > 0 ? " | " + escapeHtml(songObject.Edition) : "";
                 songMeta += songObject.ProvidedBy.length > 0 ? " | " + escapeHtml(songObject.ProvidedBy) : "";

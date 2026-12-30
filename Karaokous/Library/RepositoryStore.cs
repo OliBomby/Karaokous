@@ -1,0 +1,160 @@
+using System.IO.Compression;
+
+namespace Karaokous;
+
+/// <summary>Imports Mugen catalog archives and stages recordings from a host-connected library.</summary>
+internal sealed class RepositoryStore(RepositorySettings settings)
+{
+    const long MaxArchive = 512_000_000;
+    const long MaxExtracted = 2_000_000_000;
+    static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromMinutes(5)
+    };
+
+    readonly SemaphoreSlim transfer = new(1);
+
+    internal static void ValidateSource(string address)
+    {
+        if (Path.IsPathFullyQualified(address) && !address.Contains("://"))
+            return;
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var url) || url.UserInfo != "" ||
+            url.Scheme != "https" && !(url.IsLoopback && url.Scheme == "http"))
+            throw new ArgumentException("Enter an absolute path or HTTPS address");
+    }
+
+    /// <summary>Download to a temporary file with a hard byte limit even for chunked responses.</summary>
+    static async Task CopyAsync(string address, string path, long limit, CancellationToken token)
+    {
+        ValidateSource(address);
+        using var remote = Path.IsPathFullyQualified(address) ? null :
+            await Client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, token);
+        if (remote != null && !remote.IsSuccessStatusCode)
+            throw new IOException($"Library returned HTTP {(int)remote.StatusCode}");
+        await using var input = remote == null ? File.OpenRead(address) : await remote.Content.ReadAsStreamAsync(token);
+        await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        byte[] buffer = new byte[65536];
+        int size;
+        while ((size = await input.ReadAsync(buffer, token)) > 0)
+        {
+            if (output.Length + size > limit)
+                throw new IOException("Storage limit reached. Increase the limit or clear cached recordings.");
+            await output.WriteAsync(buffer.AsMemory(0, size), token);
+        }
+    }
+
+    public async Task UpdateAsync(Repository source, CancellationToken token)
+    {
+        if (settings.Offline || !source.Enabled)
+            throw new InvalidOperationException("Enable the repository and turn off offline mode first");
+
+        Directory.CreateDirectory(source.Folder);
+        string temporary = Path.Combine(source.Folder, Guid.NewGuid().ToString("N"));
+        string archive = temporary + ".zip";
+        string previous = temporary + ".previous";
+        try
+        {
+            await CopyAsync(source.Catalog, archive, MaxArchive, token);
+            Extract(archive, temporary, token);
+            token.ThrowIfCancellationRequested();
+            if (Directory.Exists(source.Root))
+                Directory.Move(source.Root, previous);
+            try
+            {
+                Directory.Move(temporary, source.Root);
+            }
+            catch
+            {
+                if (Directory.Exists(previous))
+                    Directory.Move(previous, source.Root);
+                throw;
+            }
+            if (Directory.Exists(previous))
+                Directory.Delete(previous, true);
+        }
+        finally
+        {
+            File.Delete(archive);
+            if (Directory.Exists(temporary))
+                Directory.Delete(temporary, true);
+        }
+    }
+
+    // Only the two final components are used. Repository fonts, scripts and arbitrary ZIP paths are ignored.
+    static void Extract(string archive, string target, CancellationToken token)
+    {
+        using var zip = ZipFile.OpenRead(archive);
+        long total = 0;
+        int charts = 0;
+        foreach (var item in zip.Entries)
+        {
+            token.ThrowIfCancellationRequested();
+            var parts = item.FullName.Split('/');
+            if (parts.Length < 2)
+                continue;
+            string folder = parts[^2], name = parts[^1];
+            string? extension = folder switch
+            {
+                "karaokes" => ".kara.json",
+                "tags" => ".tag.json",
+                "lyrics" => ".ass",
+                _ => null
+            };
+            if (extension == null || !name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ||
+                name.IndexOfAny(['\\', ':']) >= 0)
+                continue;
+            if (item.Length > 16_000_000 || (total += item.Length) > MaxExtracted)
+                throw new InvalidDataException("Repository exceeds the catalog limit");
+            string directory = Directory.CreateDirectory(Path.Combine(target, folder)).FullName;
+            item.ExtractToFile(Path.Combine(directory, name));
+            if (folder == "karaokes")
+                charts++;
+        }
+        if (charts == 0 || !Directory.Exists(Path.Combine(target, "lyrics")))
+            throw new InvalidDataException("Expected a Mugen catalog with karaokes and lyrics folders");
+    }
+
+    public long UsedBytes() => settings.Sources.Where(r => Directory.Exists(r.MediaFolder))
+        .SelectMany(r => new DirectoryInfo(r.MediaFolder).EnumerateFiles()).Sum(f => f.Length);
+
+    /// <summary>Limit transfers to one at a time. Multiple requests for one recording reuse the first copy.</summary>
+    public async Task PrepareAsync(Song song, CancellationToken token)
+    {
+        if (song.Available)
+            return;
+        await transfer.WaitAsync(token);
+        try
+        {
+            if (song.Available)
+                return;
+            var source = settings.Sources.FirstOrDefault(r => r.Enabled && r.Id == song.Repository);
+            if (source == null || settings.Offline || source.Library.Length == 0 ||
+                Path.GetDirectoryName(song.Audio) != source.MediaFolder)
+                throw new IOException("Recording unavailable offline or library disconnected");
+
+            string name = Path.GetFileName(song.Audio);
+            string address = Path.IsPathFullyQualified(source.Library)
+                ? Path.Combine(source.Library, name)
+                : source.Library.TrimEnd('/') + "/" + Uri.EscapeDataString(name);
+            Directory.CreateDirectory(source.MediaFolder);
+            string temp = Path.Combine(source.MediaFolder, Guid.NewGuid().ToString("N") + ".part");
+            try
+            {
+                long remaining = settings.LimitGB * 1_000_000_000L - UsedBytes();
+                await CopyAsync(address, temp, remaining, token);
+                if (MediaInfo.Probe(temp) is not { Duration: > 0, HasAudio: true })
+                    throw new InvalidDataException("Library returned an invalid recording");
+                token.ThrowIfCancellationRequested();
+                File.Move(temp, song.Audio);
+            }
+            finally
+            {
+                File.Delete(temp);
+            }
+        }
+        finally
+        {
+            transfer.Release();
+        }
+    }
+}

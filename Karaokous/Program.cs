@@ -90,7 +90,7 @@ internal sealed class Program(string[] args)
     /// </summary>
     void RunServer()
     {
-        var catalog = new Catalog();
+        var catalog = new Catalog(settings);
         var queue = new Playlist(settings);
 
         catalog.Scan(settings.ScanFolders);

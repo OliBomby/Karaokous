@@ -62,6 +62,9 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | The phone API | [Remote](Karaokous/Web/Remote.cs) | `GuestTests` |
 | Phone search suggestions | [search.js](data/themes/default/www/js/search.js) | [SearchTests](Karaokous.Tests/Web/SearchTests.cs) |
 | Cyrillic lookalikes in Latin words | [LyricText](Karaokous/Graphics/LyricText.cs) | `LyricTextTests` and `RenderingTests` |
+| Subtitle timing, readings and alternate text | [TimedLyrics](Karaokous/Library/TimedLyrics.cs), [ASS](Karaokous/Library/Ass.cs) and [TTML](Karaokous/Library/Ttml.cs) | `SubtitleTests` |
+| Catalog metadata, caching and lookup | [Mugen](Karaokous/Library/Mugen.cs), [RepositoryStore](Karaokous/Library/RepositoryStore.cs) and [Unison](Karaokous/Library/Unison.cs) | `RepositoryTests` uses temporary media and a simulated service |
+| Singer colors and chart hints | [LyricPreferences](Karaokous/App/LyricPreferences.cs) and [LyricStyles](Karaokous/Graphics/LyricStyles.cs) | `LyricStyleTests` |
 | UltraStar tempo changes | [TempoMap](Karaokous/Library/TempoMap.cs) and [UltraStar](Karaokous/Library/UltraStar.cs) | `TempoTests` |
 | How a line breaks | [LyricLayout](Karaokous/Graphics/LyricLayout.cs) and [Wrap](Karaokous/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
 | How a syllable lights up | [Lyrics](Karaokous/Graphics/Lyrics.cs) | `asian`, `western` and `onset` captures |
@@ -145,7 +148,7 @@ dotnet format whitespace Karaokous.slnx --verify-no-changes
 
 ### Visual regression checks
 
-`dotnet test` renders 135 playback frames and 176 menu screenshots. The menu tests use a headless Avalonia window, the real AXAML controls and routed key events. Every platform checks the expected filenames and decodes each PNG. Linux x64 also compares every RGB pixel against the [saved hashes](Karaokous.Tests/Visual).
+`dotnet test` renders 135 playback frames and 188 menu screenshots. The menu tests use a headless Avalonia window, the real AXAML controls and routed key events. Every platform checks the expected filenames and decodes each PNG. Linux x64 also compares every RGB pixel against the [saved hashes](Karaokous.Tests/Visual).
 
 To inspect the images, choose an empty output folder. To see the pixels that changed between two builds, point `KARAOKOUS_REFERENCE` at a previous capture containing `frames/` and `menus/`.
 

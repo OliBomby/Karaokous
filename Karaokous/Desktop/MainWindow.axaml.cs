@@ -170,7 +170,7 @@ internal sealed partial class MainWindow : Window
     }
 
     bool BrowsingSongs => desktop.Current is BrowserViewModel
-        { Jukebox: false, Popup: null, Picker.Focus: SongBrowser.Row.Songs };
+    { Jukebox: false, Popup: null, Lookup: null, Picker.Focus: SongBrowser.Row.Songs };
 
     void RepeatArrow(SongRepeat held) => RequestAnimationFrame(_ =>
     {

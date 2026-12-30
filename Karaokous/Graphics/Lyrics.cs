@@ -3,20 +3,20 @@ using static Karaokous.LyricLayout;
 namespace Karaokous;
 
 /// <summary>Draws the active line and preview for each singer using the current stage clock.</summary>
-internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : IDisposable
+internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings, string file = "") : IDisposable
 {
     const double LookAheadSeconds = 4;
     const double SlideSeconds = .5;
     const double JumpLeadSeconds = 1.5;
     const double FadePerSecond = .6;
 
-    readonly LyricLayout layout = new(canvas.Text, parts, settings);
-    readonly Style highlight = canvas.Text.StyleFor("sing_lyricshighlight");
+    readonly LyricLayout layout = new(canvas.Text, parts, settings, file);
+    readonly LyricPreferences options = settings.Lyrics;
 
     // Keep each singer's mask between frames, even in a duet.
     readonly Shadow[] shadows = parts.Select(_ => new Shadow(canvas)).ToArray();
     readonly Row?[] prepared = new Row?[parts.Length];
-    Style? active;
+
 
     /// <summary>Paints all panels at the supplied lyric time in seconds.</summary>
     /// <param name="time">Playback position in seconds with the lyric offset applied.</param>
@@ -39,7 +39,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             var row = panel.Rows[index];
 
             if (row.Start < time + LookAheadSeconds)
-                DrawPair(panel, index, shadows[i], time);
+                DrawPair(panel, index, i, time);
 
             // Share one extra rasterization per frame across all singers.
             // Keep the slide itself free of work for future rows.
@@ -63,93 +63,156 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         // row may become visible on that same frame.
         var text = canvas.Text;
 
-        if (text.PrepareLyric(rows[index].Notes, layout.Current))
+        bool Current(Row row) => text.PrepareLyric(row.Notes, layout.Current, row.Current.Inks);
+        bool Preview(Row row) => text.PrepareLyric(row.Notes, layout.Preview, row.Preview.Inks);
+
+        if (Current(rows[index]))
+            return true;
+        if (index + 1 < rows.Length && (Preview(rows[index + 1]) || Current(rows[index + 1])))
             return true;
 
-        if (index + 1 < rows.Length)
-        {
-            var next = rows[index + 1].Notes;
-
-            if (text.PrepareLyric(next, layout.Preview) || text.PrepareLyric(next, layout.Current))
-                return true;
-        }
-
-        return index + 2 < rows.Length && text.PrepareLyric(rows[index + 2].Notes, layout.Preview);
+        return index + 2 < rows.Length && Preview(rows[index + 2]);
     }
 
     /// <summary>Chooses the visible rows for one singer and fades their shared shadow.</summary>
     /// <param name="panel">Layout and timed rows belonging to one singer.</param>
     /// <param name="index">Index of the current row in the panel.</param>
-    /// <param name="shadow">Reusable mask owned by that singer's panel.</param>
+    /// <param name="voice">Singer and shadow index.</param>
     /// <param name="time">Current lyric time in seconds.</param>
-    void DrawPair(Panel panel, int index, Shadow shadow, double time)
+    void DrawPair(Panel panel, int index, int voice, double time)
     {
         var (lines, x, y, scale) = panel;
         var row = lines[index];
-        Row? next = null;
+        var part = parts[voice];
+        if (part.Backing && options.Backing == BackingMode.Show)
+            scale *= .72;
 
-        if (index + 1 < lines.Length && lines[index + 1].Start < time + LookAheadSeconds)
-            next = lines[index + 1];
-
-        double spacing = RowSpacing * scale;
+        double spacing = layout.Spacing * scale;
         double gap = row.Start - row.PreviousEnd;
-
-        if (index > 0 && gap < LookAheadSeconds)
+        double remaining = 0;
+        if (index > 0 && gap < LookAheadSeconds && !options.ReducedMotion)
         {
-            // The former preview slides up, finishing before this row ends.
             double duration = Math.Clamp(row.End - row.PreviousEnd, .001, SlideSeconds);
-            double remaining = Math.Clamp(1 - (time - row.PreviousEnd) / duration, 0, 1);
-            y += spacing * remaining;
+            remaining = Math.Clamp(1 - (time - row.PreviousEnd) / duration, 0, 1);
+            if (options.Transition == LineTransition.Slide && options.Upcoming > 0)
+                y += spacing * remaining;
         }
 
-        double opacity = FadeIn(row, time);
-        double previewOpacity = next == null ? 0 : FadeIn(next, time);
+        double Opacity(Row line) => options.Transition == LineTransition.Instant || options.ReducedMotion
+            ? 1 : Math.Clamp((time - line.Start + LookAheadSeconds) * FadePerSecond, 0, 1);
+        double opacity = Opacity(row);
+        if (options.Transition == LineTransition.Fade)
+            opacity *= 1 - remaining;
+
+        int previews = part.Backing && options.Backing == BackingMode.Show ? 0 : options.Upcoming;
+        Row? Preview(int distance) => previews >= distance && index + distance < lines.Length &&
+            lines[index + distance].Start < time + LookAheadSeconds ? lines[index + distance] : null;
+        var next = Preview(1);
+        var later = Preview(2);
+        double extra = layout.ExtraHeight * scale;
+        double previewOpacity = next == null ? 0 : Opacity(next);
 
         if (settings.Shadow)
-            shadow.Draw(x, y, scale, row.Current.HalfWidth, next?.Preview.HalfWidth ?? 0, opacity, previewOpacity);
+        {
+            var shadow = shadows[voice];
+            double strength = options.ShadowOpacity / 100d;
+            if (layout.Spacing == RowSpacing && extra == 0 && later == null)
+                shadow.Draw(x, y, scale, row.Current.HalfWidth, next?.Preview.HalfWidth ?? 0, opacity * strength, previewOpacity);
+            else
+            {
+                double half = Math.Max(row.Current.HalfWidth, Math.Max(next?.Preview.HalfWidth ?? 0, later?.Preview.HalfWidth ?? 0));
+                if (row.Subtitle.Length > 0)
+                    half = Math.Max(half, Math.Min(layout.Width / 2, canvas.Text.Raster(row.Subtitle, layout.Preview, true).Advance * options.SecondarySize / 200));
+                double top = y - layout.ReadingHeight * scale;
+                double bottom = y + extra + spacing * (later != null ? 2 : next != null ? 1 : 0);
+                shadow.Draw(x, top, scale, half, half, opacity * strength, 1, (bottom - top) / scale);
+            }
+        }
 
-        DrawLine(row, row.Current, layout.Current, x, y, scale, time, opacity);
+        if (parts.Length > 1 && (options.Names == NameDisplay.Always ||
+            options.Names == NameDisplay.Changes && (index == 0 || gap >= JumpLeadSeconds || lines[index - 1].Shared != row.Shared)))
+        {
+            var label = canvas.Text.Raster(row.Shared ? "Together" : part.Name, row.Current.Inks[0].Active, true);
+            canvas.Text.Draw(label, x, y - (layout.ReadingHeight + 40) * scale,
+                Math.Min(.5, layout.Width / Math.Max(1, label.Advance)) * scale, opacity);
+        }
 
+        DrawLine(row, row.Current, x, y, scale, time, opacity);
+        if (row.Subtitle.Length > 0)
+        {
+            var subtitle = canvas.Text.Raster(row.Subtitle, layout.Preview, true);
+            double size = Math.Min(options.SecondarySize / 100d, layout.Width / Math.Max(1, subtitle.Advance));
+            canvas.Text.Draw(subtitle, x, y + (RowSpacing * scale + extra) * .5, scale * size, opacity);
+        }
         if (next != null)
-            DrawLine(next, next.Preview, layout.Preview, x, y + spacing, scale, time, previewOpacity);
+            DrawLine(next, next.Preview, x, y + spacing + extra, scale, time, previewOpacity);
+        if (later != null)
+            DrawLine(later, later.Preview, x, y + 2 * spacing + extra, scale, time, Opacity(later));
     }
 
-    /// <summary>Computes the new line's opacity across the preceding gap.</summary>
-    static double FadeIn(Row row, double time) =>
-        Math.Clamp((time - row.Start + LookAheadSeconds) * FadePerSecond, 0, 1);
-
-    /// <summary>
-    /// Draws syllables around their measured centers so independent scaling preserves word
-    /// spacing.
-    /// </summary>
-    void DrawLine(Row row, Shape shape, Style style, double x, double y,
-        double scale, double time, double opacity)
+    void DrawLine(Row row, Shape shape, double x, double y, double scale, double time, double opacity)
     {
         scale *= shape.Scale;
-        var notes = row.Notes;
-        int jumpingNotes = settings.LyricJump switch
+        for (int i = 0; i < row.Notes.Length; i++)
         {
-            LyricJumpMode.EverySyllable => notes.Length,
-            LyricJumpMode.GapsOnly when row.Start - row.PreviousEnd >= JumpLeadSeconds => 1,
-            _ => 0
-        };
-
-        for (int i = 0; i < notes.Length; i++)
-        {
-            var note = notes[i];
-
+            var note = row.Notes[i];
             if (string.IsNullOrWhiteSpace(note.Text))
                 continue;
 
-            double zoom = Zoom(note, time, settings.Progressive);
-            active ??= layout.Current with { Fill = highlight.Fill, Stroke = highlight.Stroke };
-
-            var glyph = canvas.Text.Raster(note.Text, zoom > 1 ? active : style, lyric: true, italic: note.Freestyle);
-            double lift = i < jumpingNotes ? Lift(note.Start - time, settings.LyricJumpHeight) / canvas.Scale : 0;
+            bool jump = settings.LyricJump == LyricJumpMode.EverySyllable ||
+                settings.LyricJump == LyricJumpMode.GapsOnly && i == 0 && row.Start - row.PreviousEnd >= JumpLeadSeconds ||
+                options.ChartAnimations && note.Hints?.Jump == true;
+            double lift = jump && !options.ReducedMotion ? Lift(note.Start - time, settings.LyricJumpHeight) / canvas.Scale : 0;
             double center = x + shape.Centers[i] * scale;
+            double zoom = options.ReducedMotion || options.Zoom == 100 ? 1 :
+                1 + (Zoom(note, time, settings.Progressive) - 1) * ((options.Zoom - 100) / 10d);
 
-            canvas.Text.Draw(glyph, center, y - lift, scale * zoom, opacity);
+            var ink = shape.Inks[i];
+            DrawNote(note, note.Text, ink, center, y - lift, scale * zoom, time, opacity);
+
+            if (shape.Readings[i] is not { } positions)
+                continue;
+            double size = scale * options.ReadingSize / 100d;
+            if (options.Scheme != ColorScheme.HighContrast && LyricStyles.Parse(options.ReadingColor) is { } color)
+                ink = ink with { Normal = ink.Normal with { Fill = color } };
+            for (int j = 0; j < note.Reading.Length; j++)
+            {
+                var kana = note.Reading[j];
+                var timing = options.ReadingHighlight == ReadingMode.FollowParent ? note : kana;
+                double clock = options.ReadingHighlight == ReadingMode.Static ? double.NegativeInfinity : time;
+                DrawNote(timing, kana.Text, ink, center + positions[j] * size,
+                    y - lift - (ink.Normal.Size * zoom + layout.ReadingHeight) * scale / 2, size, clock, opacity);
+            }
         }
+    }
+
+    // Highlight state is independent of motion, including when zoom is 100%.
+    void DrawNote(Syllable note, string value, LyricStyles.Ink ink, double x, double y,
+        double scale, double time, double opacity)
+    {
+        bool active = time >= note.Start && note.End > note.Start && (settings.Progressive || time < note.End);
+        var transition = options.ChartHighlight ? note.Hints?.Transition ?? options.Highlighting : options.Highlighting;
+        double progress = active ? Math.Clamp((time - note.Start) / (note.End - note.Start), 0, 1) : 0;
+        if (options.ReducedMotion || transition == HighlightTransition.Instant)
+            progress = active ? 1 : 0;
+        else if (transition == HighlightTransition.Fade && active)
+            progress = Math.Min(1, (time - note.Start) / Math.Min(.18, note.End - note.Start));
+
+        var text = canvas.Text;
+        if (progress < 1)
+            text.Draw(text.Raster(value, ink.Normal, true, ink.Italic), x, y, scale, opacity);
+        if (progress <= 0)
+            return;
+
+        var glyph = text.Raster(value, ink.Active, true, ink.Italic);
+        if (note.Golden && options.Golden != GoldenEffect.Off && time <= note.End && !options.ReducedMotion)
+            canvas.Golden(glyph, x, y, scale, opacity, (time - note.Start) / (note.End - note.Start),
+                options.Golden == GoldenEffect.Sparkle);
+
+        if (progress < 1 && transition == HighlightTransition.Wipe)
+            canvas.Wipe(glyph, x, y, scale, opacity, progress);
+        else
+            text.Draw(glyph, x, y, scale, opacity * progress);
     }
 
     /// <summary>

@@ -20,7 +20,7 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     readonly FolderPickerViewModel folders = new(settings);
     ConfigurationMenu? menu;
 
-    ConfigurationMenu Menu => menu ??= new SettingsOptions(settings, display, guests, EditAddress)
+    ConfigurationMenu Menu => menu ??= new SettingsOptions(settings, display, guests, EditAddress, EditField, jobs)
         .CreateMenu(OpenDevices, OpenFolders);
 
     SettingsPage Current => page ?? Menu;
@@ -38,10 +38,15 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     public ICommand? Previous { get; private set => SetProperty(ref field, value); }
     public ICommand? Next { get; private set => SetProperty(ref field, value); }
 
-    public bool EditingAddress { get; private set => SetProperty(ref field, value); }
-    public string AddressText { get; set => SetProperty(ref field, value); } = "";
-    public ICommand? ApplyAddress { get; private set => SetProperty(ref field, value); }
-    public ICommand? CancelAddress { get; private set => SetProperty(ref field, value); }
+    public Settings? Sample => Menu.PreviewLyrics ? settings : null;
+    public string FieldTitle { get; private set => SetProperty(ref field, value); } = "";
+    public string FieldHint { get; private set => SetProperty(ref field, value); } = "";
+    Action<string>? applyField;
+
+    public bool EditingField { get; private set => SetProperty(ref field, value); }
+    public string FieldText { get; set => SetProperty(ref field, value); } = "";
+    public ICommand? ApplyField { get; private set => SetProperty(ref field, value); }
+    public ICommand? CancelField { get; private set => SetProperty(ref field, value); }
 
     public double Opacity { get; set => SetProperty(ref field, value); } = 1;
     public double ValueY { get; set => SetProperty(ref field, value); }
@@ -59,15 +64,17 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     {
         Highlight = theme.Picture("mainmenu_back_highlight.svg");
         Editing = menu.Editing;
+        OnPropertyChanged(nameof(Sample));
         Background = Editing ? null : theme.Picture("intro_configure.svg");
         ShortBar = theme.Picture("mainmenu_scomment_bg.svg");
         ShortWidth = theme.Label("mainmenu_short_comment", Shortcut).Advance + 89;
         Hint = new Footer(theme, menu.Hint);
-        Value = Editing ? $"  {menu.Value}  >" : null;
+        string value = Editing ? menu.Value : "";
+        Value = Editing ? $"  {(value.Length <= 28 ? value : value[..26] + "…")}  >" : null;
         Previous = actions.Run(() => menu.Step(-1));
         Next = actions.Run(() => menu.Step(1));
-        ApplyAddress = actions.Run(SaveAddress);
-        CancelAddress = actions.Run(CloseAddress);
+        ApplyField = actions.Run(SaveField);
+        CancelField = actions.Run(CloseField);
 
         // Fit five lines between the logo and help bar. The value occupies
         // the line directly below the current option.
@@ -112,19 +119,42 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
 
     void EditAddress()
     {
-        AddressText = settings.Url;
-        EditingAddress = true;
+        EditField("Webserver address", "Enter the link guests should open. Leave it blank for automatic detection.",
+            settings.Url, ApplyWebAddress);
     }
 
-    void CloseAddress()
+    void EditField(string title, string hint, string current, Action<string> save)
+    {
+        FieldTitle = title;
+        FieldHint = hint;
+        applyField = save;
+        FieldText = current;
+        EditingField = true;
+    }
+
+    void CloseField()
     {
         notifications.Clear();
-        EditingAddress = false;
+        EditingField = false;
+        applyField = null;
     }
 
-    void SaveAddress()
+    void SaveField()
     {
-        string url = AddressText?.Trim() ?? "";
+        try
+        {
+            applyField?.Invoke(FieldText?.Trim() ?? "");
+            settings.Save();
+            CloseField();
+        }
+        catch (ArgumentException error)
+        {
+            notifications.Flash(error.Message);
+        }
+    }
+
+    void ApplyWebAddress(string url)
+    {
         if (url.Length > 0)
         {
             if (!url.Contains("://"))
@@ -133,14 +163,11 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
                 || uri.Host.Length == 0 || uri.UserInfo.Length != 0 || url.Any(char.IsWhiteSpace))
             {
-                notifications.Flash("Enter an HTTP or HTTPS address, or leave it blank for automatic detection.");
-                return;
+                throw new ArgumentException("Enter an HTTP or HTTPS address, or leave it blank for automatic detection.");
             }
         }
 
         guests.SetUrl(url);
-        settings.Save();
-        CloseAddress();
     }
 
     /// <summary>Applies the selected device to the current profile.</summary>
@@ -156,9 +183,9 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     /// <returns>False at the category list, where navigation takes the user home.</returns>
     public bool TryGoBack()
     {
-        if (EditingAddress)
+        if (EditingField)
         {
-            CloseAddress();
+            CloseField();
             return true;
         }
 
@@ -194,7 +221,7 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     /// <summary>Applies a navigation step to the active settings page.</summary>
     public void Move(int direction)
     {
-        if (EditingAddress)
+        if (EditingField)
             return;
 
         switch (Current)
@@ -226,12 +253,12 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     /// </summary>
     public void HandleKey(Key key, bool ctrl)
     {
-        if (EditingAddress)
+        if (EditingField)
         {
             if (key == Key.Enter || ctrl && key == Key.S)
-                SaveAddress();
+                SaveField();
             else if (ctrl && key == Key.R)
-                AddressText = "";
+                FieldText = "";
 
             return;
         }

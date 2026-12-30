@@ -227,6 +227,7 @@ internal static class Remote
         song.Language,
         song.Creator,
         song.ProvidedBy,
+        song.Available,
         song.Comment,
         ChartId = song.Id,
         HasError = false,
