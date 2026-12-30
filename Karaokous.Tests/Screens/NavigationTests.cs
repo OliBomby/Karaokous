@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Karaokous.Tests;
 
@@ -41,6 +43,49 @@ public sealed class NavigationTests
 
         home.HandleKey(Key.Escape);
         Assert.True(action == "quit", "Escape exits from any home item");
+    }
+
+    [AvaloniaFact]
+    public void DeviceListScrollsOnlyAtTheEdgesAndKeepsDefaultSeparate()
+    {
+        using var profile = new TestProfile();
+        using var host = DesktopHost.Create(new Settings());
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        var devices = new AudioDevicesViewModel();
+        void Refresh(double height = 768) => devices.RefreshView(theme, actions, height, devices.Select);
+
+        devices.Open("", []);
+        Refresh();
+        Assert.Null(devices.Scroll);
+        Assert.Empty(devices.Rows);
+
+        devices.Open("", ["A", "B", "C"]);
+        Refresh();
+        Assert.Null(devices.Scroll);
+        Assert.All(devices.Rows, row => Assert.True(row.Height < 60));
+
+        devices.Open("", Enumerable.Range(0, 30).Select(i => $"Output {i}"));
+        Refresh();
+        int count = devices.Rows.Length;
+        Assert.Equal(0, devices.Scroll!.Top);
+        Assert.Equal(count / 30d, devices.Scroll.Thumb / devices.Scroll.Height, 6);
+        devices.Move(-1);
+        Refresh();
+        Assert.Equal("Output 29", devices.Rows[^1].Name);
+        Assert.Equal(devices.Scroll!.Height, devices.Scroll.Top + devices.Scroll.Thumb, 6);
+        devices.Move(-1);
+        Refresh();
+        Assert.Equal("Output 29", devices.Rows[^1].Name);
+        Refresh(585);
+        Assert.True(devices.Rows.Length < count);
+        Assert.Contains(devices.Rows, row => row.Name == devices.Output);
+
+        devices.HandleKey(Key.R, ctrl: true);
+        devices.Move(1);
+        Refresh();
+        Assert.Equal("Output 0", devices.Rows[0].Name);
+        Assert.Equal(0, devices.Scroll!.Top);
     }
 
     [Fact]

@@ -4,26 +4,37 @@
              x:Class="Karaokous.AudioDevicesView" x:ClassModifier="internal"
              x:DataType="app:AudioDevicesViewModel" x:CompileBindings="True">
     <Grid>
+        <!-- Compact rows take priority over the extra click area around Default. -->
+        <Button Command="{Binding UseDefault}" AutomationProperties.Name="Default" VerticalAlignment="Bottom"
+                Height="60" Margin="22,0,22,129">
+            <app:ThemeText Text="Default" Margin="115,0,0,0" />
+        </Button>
         <ItemsControl ItemsSource="{Binding Rows}" Margin="{Binding Offset}" VerticalAlignment="Top">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="app:DeviceRow">
                     <Button Height="{Binding Height}" Command="{Binding Command}" AutomationProperties.Name="{Binding Name}">
                         <Panel>
-                            <Image Source="{Binding Strip}" Height="40" Stretch="Fill" />
+                            <Image Source="{Binding Strip}" Height="{Binding StripHeight}" Stretch="Fill" />
                             <app:ThemeText Text="{Binding Name}" Alignment="Center" Margin="248,0,24,0" />
                         </Panel>
                     </Button>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button Command="{Binding UseDefault}" AutomationProperties.Name="Default" VerticalAlignment="Bottom"
-                Height="60" Margin="22,0,22,129">
-            <app:ThemeText Text="Default" Margin="115,0,0,0" />
-        </Button>
-        <Panel Width="68" Height="68" HorizontalAlignment="Left" VerticalAlignment="Top"
+        <Panel Width="7" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"
+               Margin="{Binding Scroll.Margin}" Height="{Binding Scroll.Height}"
+               IsVisible="{Binding Scroll, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Border Background="#33FFFFFF" />
+            <Border Background="#B3FFFFFF" VerticalAlignment="Top" Height="{Binding Scroll.Thumb}">
+                <Border.RenderTransform>
+                    <TranslateTransform Y="{Binding Scroll.Top}" />
+                </Border.RenderTransform>
+            </Border>
+        </Panel>
+        <Panel Width="{Binding SelectorSize}" Height="{Binding SelectorSize}" HorizontalAlignment="Left" VerticalAlignment="Top"
                Margin="{Binding Cursor}" IsHitTestVisible="False">
             <Image Source="{Binding Selector}" Stretch="Fill" />
-            <Image Source="{Binding Speaker}" Width="42" Height="42" Stretch="Fill" />
+            <Image Source="{Binding Speaker}" Width="{Binding SpeakerSize}" Height="{Binding SpeakerSize}" Stretch="Fill" />
         </Panel>
         <StackPanel VerticalAlignment="Bottom" Margin="0,0,0,14" Spacing="26">
             <Panel Height="34">

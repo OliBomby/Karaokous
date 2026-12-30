@@ -11,6 +11,7 @@ internal sealed class AudioDevicesViewModel : ScreenViewModel
 {
     string[] outputs = [];
     int selected;
+    int first;
 
     // SDL uses the empty preference for the system default. Keep the choice
     // local until Enter so Escape can leave the saved output untouched.
@@ -21,7 +22,13 @@ internal sealed class AudioDevicesViewModel : ScreenViewModel
     public void Open(string current)
     {
         int count = Math.Max(0, SDL_GetNumAudioDevices(0));
-        outputs = [.. Enumerable.Range(0, count).Select(i => SDL_GetAudioDeviceName(i, 0)), ""];
+        Open(current, Enumerable.Range(0, count).Select(i => SDL_GetAudioDeviceName(i, 0)));
+    }
+
+    internal void Open(string current, IEnumerable<string> names)
+    {
+        first = 0;
+        outputs = [.. names, ""];
         selected = Array.IndexOf(outputs, current);
 
         if (selected < 0)
@@ -58,6 +65,9 @@ internal sealed class AudioDevicesViewModel : ScreenViewModel
     public Bitmap? Bar { get; private set => SetProperty(ref field, value); }
     public Thickness Offset { get; private set => SetProperty(ref field, value); }
     public Thickness Cursor { get; private set => SetProperty(ref field, value); }
+    public double SelectorSize { get; private set => SetProperty(ref field, value); }
+    public double SpeakerSize { get; private set => SetProperty(ref field, value); }
+    public DeviceScroll? Scroll { get; private set => SetProperty(ref field, value); }
     public DeviceRow[] Rows { get; private set => SetProperty(ref field, value); } = [];
     public ICommand? UseDefault { get; private set => SetProperty(ref field, value); }
 
@@ -74,16 +84,30 @@ internal sealed class AudioDevicesViewModel : ScreenViewModel
         // The last output is always the system default, in its own row.
         int last = Default;
         double bottom = height - 159;
-        double top = Math.Min(201, bottom - 60);
-        int count = Math.Min(last, Math.Max(1, (int)((bottom - top) / 60)));
-        int first = Math.Clamp(selected - count + 1, 0, last - count);
-        double step = (bottom - top) / Math.Max(1, count);
+
+        // Fit whole rows between the logo and the fixed Default line. Tighten
+        // the selector as well as the strips when the normal pitch won't fit.
+        bool compact = last * 56 > bottom - 201;
+        SelectorSize = compact ? 36 : 68;
+        SpeakerSize = compact ? 27 : 42;
+        double step = compact ? 35 : 56;
+        double top = Math.Min(compact ? 180 : 201, bottom - step);
+        int count = Math.Min(last, Math.Max(1, (int)((bottom - top) / step)));
+
+        first = Math.Min(first, last - count);
+        if (selected != last)
+            first = Math.Clamp(first, Math.Max(0, selected - count + 1), selected);
+
         double y = selected == last ? bottom : top + (selected - first) * step;
+        double stripHeight = compact ? 26 : 40;
+        double track = (count - 1) * step + stripHeight;
+        Scroll = count < last ? new DeviceScroll(new Thickness(0, top - stripHeight / 2, 10, 0),
+            track, track * first / last, track * count / last) : null;
 
         Offset = new Thickness(22, top - step / 2, 22, 0);
-        Cursor = new Thickness(57, y - 34, 0, 0);
+        Cursor = new Thickness(91 - SelectorSize / 2, y - SelectorSize / 2, 0, 0);
         Rows = Enumerable.Range(first, count).Select(i => new DeviceRow(outputs[i], strip,
-            step, actions.Run(() => useDevice(i)))).ToArray();
+            step, stripHeight, actions.Run(() => useDevice(i)))).ToArray();
         UseDefault = actions.Run(() => useDevice(last));
 
         return this;
@@ -91,4 +115,7 @@ internal sealed class AudioDevicesViewModel : ScreenViewModel
 }
 
 /// <summary>A selectable audio output with its display position and command.</summary>
-internal sealed record DeviceRow(string Name, Bitmap? Strip, double Height, ICommand Command);
+internal sealed record DeviceRow(string Name, Bitmap? Strip, double Height, double StripHeight, ICommand Command);
+
+/// <summary>Proportional indicator along the right edge of the visible device strips.</summary>
+internal sealed record DeviceScroll(Thickness Margin, double Height, double Top, double Thumb);
