@@ -3,6 +3,15 @@
 */
 "use strict";
 
+function databaseSource() {
+    return $("#database-source").val() || "both";
+}
+
+function remoteLabel(song) {
+    if (!song.IsRemote) return "";
+    return song.Available ? translations.source_cached || "Remote · cached" : translations.source_remote || "Remote";
+}
+
 function requesterName(submitting) {
     var field = $("#requester-name");
     var name = (field.val() || "").trim();

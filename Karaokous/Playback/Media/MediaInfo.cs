@@ -4,13 +4,14 @@ using System.Text.Json;
 
 namespace Karaokous;
 
-/// <summary>Playback metadata for the recording and first video stream, excluding embedded covers and tags.</summary>
+/// <summary>Playback metadata with embedded covers kept separate from playable video.</summary>
 /// <param name="Duration">Audio length in seconds, falling back to the container or video stream.</param>
 /// <param name="Width">Source width in pixels, or zero for audio only.</param>
 /// <param name="Height">Source height in pixels, or zero for audio only.</param>
 internal sealed record MediaInfo(double Duration, int Width, int Height)
 {
     public bool HasAudio { get; init; }
+    public int? CoverStream { get; init; }
 
     static readonly ConcurrentDictionary<(string, long), MediaInfo> Cache = new();
 
@@ -24,14 +25,14 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
         Cache.GetOrAdd((file, File.GetLastWriteTimeUtc(file).Ticks), _ => Read(file));
 
     /// <summary>
-    /// Reads stream dimensions and timing while ignoring embedded artwork and metadata tags.
+    /// Reads stream dimensions, timing and the index of the first attached picture.
     /// </summary>
     static MediaInfo Read(string file)
     {
         // Metadata can contain repeated keys (e.g. DATE). Only ask for
-        // playback fields, skipping tags and embedded album covers entirely.
+        // stream fields and skip arbitrary tags.
         using var probe = MediaTools.Start("ffprobe", ["-v", "error", "-show_entries",
-            "format=duration:stream=codec_type,width,height,duration:stream_disposition=attached_pic,timed_thumbnails,still_image",
+            "format=duration:stream=index,codec_type,width,height,duration:stream_disposition=attached_pic,timed_thumbnails,still_image",
             "-of", "json", file]);
         var output = probe.StandardOutput.ReadToEnd();
 
@@ -45,6 +46,7 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
         double duration = 0, videoDuration = 0;
         bool hasAudio = false;
         int width = 0, height = 0;
+        int? coverStream = null;
 
         foreach (var stream in root.GetProperty("streams").EnumerateArray())
         {
@@ -55,11 +57,17 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
             hasAudio |= type == "audio";
             if (type == "audio" && duration == 0)
                 duration = ReadDuration(stream);
-            if (type != "video" || width > 0)
+            if (type != "video")
                 continue;
 
             if (stream.TryGetProperty("disposition", out var flags) &&
                 flags.EnumerateObject().Any(flag => flag.Value.GetInt32() != 0))
+            {
+                if (flags.TryGetProperty("attached_pic", out var cover) && cover.GetInt32() != 0)
+                    coverStream ??= stream.GetProperty("index").GetInt32();
+                continue;
+            }
+            if (width > 0)
                 continue;
 
             width = stream.GetProperty("width").GetInt32();
@@ -70,7 +78,11 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
         if (duration == 0)
             duration = ReadDuration(root.GetProperty("format"));
 
-        return new(duration > 0 ? duration : videoDuration, width, height) { HasAudio = hasAudio };
+        return new(duration > 0 ? duration : videoDuration, width, height)
+        {
+            HasAudio = hasAudio,
+            CoverStream = coverStream
+        };
     }
 
     /// <summary>

@@ -140,7 +140,7 @@ internal sealed class AudioTracks
             yield return original;
 
         // A repository can have tens of thousands of unrelated media in the same folder.
-        if (song.Repository != null)
+        if (Charts.IsManifest(song.File))
         {
             string mix = Path.ChangeExtension(song.Audio, ".off-vocal.ogg");
             if (File.Exists(mix))

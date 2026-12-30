@@ -106,6 +106,30 @@ public sealed class BrowserTests
     }
 
     [AvaloniaFact]
+    public async Task CachedAudioUsesItsAttachedPictureWithoutTreatingItAsVideo()
+    {
+        using var profile = new TestProfile();
+        string path = Path.Combine(profile.Songs, "cached.mp3");
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=1", "-f", "lavfi", "-i",
+            "color=red:s=64x64:d=0.1", "-map", "0:a", "-map", "1:v", "-c:a", "libmp3lame",
+            "-c:v", "mjpeg", "-frames:v", "1", "-disposition:v", "attached_pic", path);
+        await encoder.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, encoder.ExitCode);
+        Assert.Equal(0, MediaInfo.Probe(path).Width);
+        var song = new Song("test.kara.json", "Artist", "Title", path) { Repository = "test" };
+        using var theme = new MenuTheme("default");
+        theme.Songs.BeginFrame(Canvas.Width);
+        var placeholder = Cover.Artwork(theme, song);
+        await theme.Songs.LoadVisibleAsync()!;
+        var cover = Cover.Artwork(theme, song);
+        Assert.NotNull(cover);
+        Assert.NotSame(placeholder?.Image, cover.Value.Image);
+        Assert.Equal(1, cover.Value.Aspect);
+        File.Delete(path);
+        Assert.Same(placeholder?.Image, Cover.Artwork(theme, song)?.Image);
+    }
+
+    [AvaloniaFact]
     public void VocalIconShowsOneSingerPerPart()
     {
         using var theme = new MenuTheme("default");
@@ -249,8 +273,10 @@ public sealed class BrowserTests
         Press(Key.Up, SongBrowser.Row.Songs);
         Press(Key.Up, SongBrowser.Row.Sort);
         Press(Key.Up, SongBrowser.Row.Filter);
+        Press(Key.Up, SongBrowser.Row.Source);
         Press(Key.Up, SongBrowser.Row.Details);
         Press(Key.Up, SongBrowser.Row.Details);
+        Press(Key.Down, SongBrowser.Row.Source);
         Press(Key.Down, SongBrowser.Row.Filter);
     }
 
@@ -330,6 +356,54 @@ public sealed class BrowserTests
             var selected = Assert.Single(browser.Songs, c => c.Index == browser.Picker.Index);
             Assert.Equal(center, selected.Offset);
         }
+    }
+
+    [AvaloniaFact]
+    public async Task TwoSongsKeepTheirPositionsWhileTheSelectionMoves()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        string second = Path.Combine(profile.Songs, "second.txt");
+        File.WriteAllText(second, File.ReadAllText(profile.Main).Replace("Été", "Winter"));
+        using var host = DesktopHost.Create(new Settings { Preview = false, Normalize = false, Port = 0 });
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        await desktop.OpenAsync(openBrowser: true, play: null);
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(desktop);
+        var motion = new BrowserAnimation();
+        Song? chosen = null;
+        void Refresh() => browser.RefreshView(theme, actions, 768, () => chosen = browser.Selected);
+        Refresh();
+        motion.Tick(browser, 0);
+        var positions = browser.Songs.Select(c => c.Offset).ToArray();
+        Assert.True(positions[0].Left < positions[1].Left);
+
+        void Check(int selected, double time)
+        {
+            Refresh();
+            foreach (double frame in new[] { time, time + .11, time + .25 })
+            {
+                motion.Tick(browser, frame);
+                Assert.Equal(positions, browser.Songs.Select(c => c.Offset));
+                Assert.All(browser.Songs, cover => Assert.Equal(1, cover.Opacity));
+                Assert.Equal(selected, Assert.Single(browser.Songs, c => c.Shade == 0).Index);
+            }
+            Assert.Equal(selected, browser.Picker.Index);
+        }
+
+        browser.HandleKey(Key.Right, false, false);
+        Check(1, 1);
+        browser.Scroll(-1);
+        Check(0, 2);
+        browser.Songs[1].Command.Execute(null);
+        Check(1, 3);
+        Assert.Null(chosen);
+        browser.Songs[1].Command.Execute(null);
+        Assert.Equal(browser.Picker.Visible[1], chosen);
+        browser.HandleKey(Key.Right, false, false);
+        Check(0, 4);
     }
 
     [AvaloniaFact]

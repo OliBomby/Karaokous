@@ -14,6 +14,11 @@ $(document).on("click", ".menu a[role=tab]", function (event) {
     $(this).attr("aria-selected", "true").parent().addClass("active");
     $(".tab-content > .tab-pane").removeClass("active in");
     $(panel).addClass("active in");
+
+    // Both ways of browsing share the same source selection.
+    if (panel.id === "database" || panel.id === "search") {
+        $("#source-picker").prependTo($(panel).find(".col-sm-12").first());
+    }
 });
 
 $(document).on("click", "#dynamic-modal", function (event) {

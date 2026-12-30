@@ -106,13 +106,15 @@ repos/kara.moe/
   medias/sample.mp4
 ```
 
-The `.kara.json` manifest selects the default media and subtitle by filename. The filenames can differ. Karaokous also recognizes the same folders without the `json` level and a loose manifest beside its subtitle and media.
+The `.kara.json` manifest selects the default media and subtitle by filename. The filenames can differ. Karaokous also recognizes the same folders without the `json` level and a loose manifest beside its subtitle and media. Keep the `tags` folder for artist names and other metadata. Karaokous checks the full tag ID inside files with short names such as `Singer.072da98b.tag.json`.
 
 ### Connect a repository
 
 Open **Configure → Repositories → Add repository**. Press **Enter** to accept `kara.moe` or enter another compatible Karaoke Mugen server name. Only connect libraries you have permission to use.
 
 Karaokous downloads the catalog, tags and timed subtitles first. The initial scan can take a few minutes. The host and guests can then browse the same charted songs. When someone queues or plays a song, Karaokous downloads its recording and checks for playable audio before adding it to the cache. Browsing alone leaves the recordings on the server. Press **Ctrl+D** in the browser to download a song ahead of time.
+
+In the song browser, press **↑** three times from the song row to reach **Source**, then use **← / →** to choose **Both** (default), **Local** or **Remote**. Local includes charts added through **Paths**, including local Mugen folders. Songs from connected repositories stay under Remote after download. Cached songs use embedded artwork or a video frame for their cover when available.
 
 - **Update catalogs** refreshes the charts from enabled repositories.
 - **Manage repositories** lets you disable or remove a repository and clear its cached recordings. Clearing keeps queued recordings. Removing a repository leaves its cache on disk.
@@ -123,6 +125,8 @@ Karaokous downloads the catalog, tags and timed subtitles first. The initial sca
 1. Connect the computer and phones to the same trusted network.
 2. Set **Configure → Game → Webserver access** to **Local network**.
 3. Return to the home screen. Guests can scan the QR code, enter a name, search for a song and add it to the playlist.
+
+Guests can use the **Source** dropdown in **View database** or **Search and add**. The choice applies to both tabs and search suggestions on that device. It leaves the host’s view and other guests’ filters unchanged.
 
 Anyone who can reach the guest page can edit the queue. Choose **This computer** for local access only or **Off** to stop sharing. The default local address is [localhost:8000](http://127.0.0.1:8000).
 
@@ -161,7 +165,7 @@ In the pause menu, **Quit** returns to the browser. **Abort** also marks the son
 
 | In the song browser | Action |
 | --- | --- |
-| ↑ / ↓ | Choose a row (songs, playlist, sort, filter or details) |
+| ↑ / ↓ | Choose a row (songs, playlist, sort, type filter, source or details) |
 | ← / → | Change the selection on the current row |
 | Backspace | Delete the last character of your search |
 | Esc | Press repeatedly to clear the search, clear the filter and return home |

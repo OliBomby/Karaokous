@@ -1,3 +1,45 @@
+.database-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+}
+
+#source-picker {
+    flex: 1 1 160px;
+    margin-bottom: 15px;
+}
+
+.database-controls #refresh-database {
+    flex: 1 1 130px;
+    width: auto;
+    margin-bottom: 15px;
+}
+
+#refresh-database:focus {
+    color: inherit;
+}
+
+#database-songs td {
+    line-height: 1.5;
+}
+
+#database-songs td:nth-child(-n+2) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#database-songs th:last-child, #database-songs .fixed-pixel-glyphicon {
+    width: 34px;
+    max-width: 34px;
+    text-overflow: clip;
+}
+
+#database-songs .source-label {
+    font-weight: normal;
+    font-size: 85%;
+}
+
 .requester {
     display: flex;
     align-items: center;

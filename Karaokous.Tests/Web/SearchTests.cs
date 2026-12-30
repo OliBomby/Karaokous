@@ -13,21 +13,32 @@ public sealed class SearchTests : IDisposable
         // Stand in for jQuery and the typeahead plugin. The real search.js
         // registers the handlers and decides which songs to suggest.
         client.Execute("""
-            var openTab, suggest, reply;
+            var openTab, suggest, reply, changeSource, requestedSource;
+            var source = "both", translations = {};
 
             function $(selector) {
                 return {
                     click(handler) {
                         if (selector === "#search-tab") openTab = handler;
                     },
-                    typeahead(options) { suggest = options.source; },
+                    typeahead(options) {
+                        if (typeof options === "object") suggest = options.source;
+                    },
                     is() { return false; },
+                    hasClass() { return selector === "#search"; },
+                    val() { return selector === "#database-source" ? source : ""; },
                     keypress() {},
-                    on() {}
+                    on(event, handler) {
+                        if (selector === "#database-source") changeSource = handler;
+                    }
                 };
             }
 
-            $.get = (url, callback) => { reply = callback; };
+            function clearList() {}
+            $.get = (url, options, callback) => {
+                requestedSource = options.source;
+                reply = callback;
+            };
 
             function lookup(query) {
                 let hits;
@@ -36,8 +47,11 @@ public sealed class SearchTests : IDisposable
             }
             """);
 
-        string script = Path.Combine(AppContext.BaseDirectory, "data", "themes", "default", "www", "js", "search.js");
-        client.Execute(File.ReadAllText(script), script);
+        foreach (string name in new[] { "songs.js", "search.js" })
+        {
+            string script = Path.Combine(AppContext.BaseDirectory, "data", "themes", "default", "www", "js", name);
+            client.Execute(File.ReadAllText(script), script);
+        }
     }
 
     [Fact]
@@ -53,6 +67,27 @@ public sealed class SearchTests : IDisposable
         Assert.Equal([songs[2], songs[3], songs[1], songs[0]], hits);
         Assert.Same(songs[3], hits[1]);
         Assert.Empty(Lookup("winter"));
+    }
+
+    [Fact]
+    public void SwitchingSourcesClearsSuggestionsAndRejectsLateResponses()
+    {
+        var old = OpenSearchTab();
+        Assert.Equal("both", client.GetValue("requestedSource").AsString());
+        client.Execute("source = 'remote'; changeSource();");
+        Assert.Equal("remote", client.GetValue("requestedSource").AsString());
+
+        var cached = Song("Artist");
+        cached.AsObject()["IsRemote"] = true;
+        cached.AsObject()["Available"] = true;
+        client.Invoke("reply", new JsArray(client, [cached]));
+        old([Song("Artist from local library")]);
+        var suggestion = Assert.Single(Lookup("artist"));
+        Assert.Equal("Artist [Remote · cached]", suggestion.AsObject()["name"].AsString());
+
+        client.Execute("source = 'local'; changeSource();");
+        Assert.Equal("local", client.GetValue("requestedSource").AsString());
+        Assert.Empty(Lookup("artist"));
     }
 
     [Fact]

@@ -18,6 +18,9 @@ function buildTable(database) {
         r[++j] = escapeHtml(database[key].Artist);
         r[++j] = "</td><td>";
         r[++j] = escapeHtml(database[key].Title);
+        if (database[key].IsRemote) {
+            r[++j] = "<br><span class='source-label'>" + escapeHtml(remoteLabel(database[key])) + "</span>";
+        }
         r[++j] = "</td><td class='hidden-xs'>";
         r[++j] = escapeHtml(database[key].Language);
         r[++j] = "</td><td class='hidden-xs hidden-sm'>";

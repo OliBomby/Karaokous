@@ -373,7 +373,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// <summary>Advances the focused information row from a pointer command.</summary>
     void AdvanceCaption()
     {
-        if (browser.Focus is SongBrowser.Row.Sort or SongBrowser.Row.Filter)
+        if (browser.Focus is SongBrowser.Row.Sort or SongBrowser.Row.Filter or SongBrowser.Row.Source)
             MoveAcross(1);
         else if (browser.Focus == SongBrowser.Row.Details)
             browser.FocusPlaylist();
@@ -414,6 +414,11 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
             case SongBrowser.Row.Filter:
                 ChangeFilter(direction);
+                break;
+
+            case SongBrowser.Row.Source:
+                browser.ChangeSource(direction);
+                RefreshSongs();
                 break;
 
             default:

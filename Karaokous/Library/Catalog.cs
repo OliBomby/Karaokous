@@ -9,7 +9,7 @@ namespace Karaokous;
 internal sealed class Catalog(Settings? settings = null)
 {
     // Bump when new metadata cannot be inferred from previously cached songs.
-    const int CacheVersion = 3;
+    const int CacheVersion = 4;
 
     /// <summary>
     /// Stored chart metadata and the file revision used to decide whether it can be reused.
@@ -37,7 +37,7 @@ internal sealed class Catalog(Settings? settings = null)
         var paths = new HashSet<string>();
         Collect(folders, paths);
         Collect(config?.Roots ?? [], paths);
-        var manifests = paths.Where(IsManifest).ToArray();
+        var manifests = paths.Where(Charts.IsManifest).ToArray();
         var index = new Mugen.Index(manifests, config);
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = 4 };
 
@@ -68,7 +68,7 @@ internal sealed class Catalog(Settings? settings = null)
                 {
                     fresh[path] = item;
                 }
-                else if (IsManifest(path))
+                else if (Charts.IsManifest(path))
                 {
                     var (song, subtitle) = index.Lookup(path);
                     fresh[path] = new(stamp, dir, song, CacheVersion, subtitle, File.GetLastWriteTimeUtc(subtitle).Ticks);
@@ -97,7 +97,7 @@ internal sealed class Catalog(Settings? settings = null)
             foreach (string path in Directory.EnumerateFiles(Path.GetFullPath(folder), "*", options))
             {
                 if (Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".xml" or ".ass" or ".ttml" or
-                    ".kbp" or ".kfn" or ".lrc" || IsManifest(path) ||
+                    ".kbp" or ".kfn" or ".lrc" || Charts.IsManifest(path) ||
                     Path.GetFileName(path).Equals("song.ini", StringComparison.OrdinalIgnoreCase))
                     paths.Add(path);
             }
@@ -115,16 +115,12 @@ internal sealed class Catalog(Settings? settings = null)
 
         bool Include(Song song)
         {
-            if (song.Repository == null)
-                return File.Exists(song.Audio);
-            if (config?.Collection is { Length: > 0 } filter &&
+            if (config?.Collection is { Length: > 0 } filter && Charts.IsManifest(song.File) &&
                 !song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase))
                 return false;
-            return song.Available || online.Contains(song.Repository);
+            return (song.Repository is { } id && online.Contains(id)) || File.Exists(song.Audio);
         }
 
         songs = charts.Where(Include).OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
     }
-
-    static bool IsManifest(string path) => path.EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase);
 }

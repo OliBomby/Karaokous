@@ -60,7 +60,7 @@ internal static class BrowserArtwork
         // Keep the trailing edge covered while the row catches up at full repeat speed.
         int side = Cover.SlotsPerSide(size.Width) + 3;
         int count = Math.Min(picker.Count, 2 * side);
-        int first = picker.Index - (count - 1) / 2;
+        int first = count == 2 ? 0 : picker.Index - (count - 1) / 2;
 
         for (int i = first; i < first + count; i++)
         {

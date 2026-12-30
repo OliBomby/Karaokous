@@ -78,7 +78,7 @@ internal static class Mugen
         var song = new Song(file, artist, title, audio)
         {
             Id = Charts.ChartId(file),
-            Repository = repository?.Id ?? root,
+            Repository = repository?.Id,
             Video = Charts.IsVideo(recording) ? audio : null,
             Duration = Charts.Number(Field(media, "duration")),
             Year = Field(data, "year"),
@@ -93,36 +93,55 @@ internal static class Mugen
         return (song, lyrics);
     }
 
-    /// <summary>Resolve tag UUIDs once per scan. Older repositories prefix IDs with readable names.</summary>
+    /// <summary>Index tag filenames once per scan and only open tags referenced by a chart.</summary>
     sealed class Tags(string root)
     {
-        readonly ConcurrentDictionary<string, string> names = new();
-        readonly Lazy<Dictionary<string, string>> paths = new(() =>
+        readonly ConcurrentDictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
+        readonly Lazy<ILookup<string, string>> paths = new(() =>
         {
-            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string folder = Path.Combine(root, "tags");
-            if (Directory.Exists(folder))
-                foreach (string path in Directory.EnumerateFiles(folder, "*.tag.json"))
-                {
-                    string stem = Path.GetFileName(path)[..^9];
-                    result[stem.Length > 36 ? stem[^36..] : stem] = path;
-                }
-            return result;
+            var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.tag.json") : [];
+            return files.ToLookup(TagKey, StringComparer.OrdinalIgnoreCase);
         });
 
-        public string Label(string id) => names.GetOrAdd(id, key =>
+        // kara.moe uses Name.12345678.tag.json. Other catalogs use a full UUID, sometimes
+        // preceded by a name. The short form is only a hint, as two tags can share a prefix.
+        static string TagKey(string path)
         {
-            // A direct UUID lookup avoids indexing the whole tag directory on play.
-            if (string.IsNullOrWhiteSpace(key) || key.IndexOfAny(['/', '\\', ':']) >= 0)
-                return "";
-            string? file = Path.Combine(root, "tags", key + ".tag.json");
-            if (!File.Exists(file) && !paths.Value.TryGetValue(key, out file))
-                return "";
-            using var json = JsonDocument.Parse(Charts.ReadText(file));
-            var tag = json.RootElement.GetProperty("tag");
-            tag.TryGetProperty("i18n", out var translations);
-            return First(Field(translations, "eng"), Field(tag, "name"));
-        });
+            string stem = Path.GetFileName(path)[..^".tag.json".Length];
+            if (stem.Length >= 36 && Guid.TryParseExact(stem.AsSpan(^36), "D", out _))
+                return stem[^36..];
+            return stem[(stem.LastIndexOf('.') + 1)..];
+        }
+
+        public string Label(string id) => names.GetOrAdd(id, ResolveName);
+
+        string ResolveName(string id)
+        {
+            var candidates = paths.Value[id];
+            if (Guid.TryParseExact(id, "D", out _))
+                candidates = candidates.Concat(paths.Value[id[..8]]);
+
+            foreach (string file in candidates)
+            {
+                try
+                {
+                    using var json = JsonDocument.Parse(Charts.ReadText(file));
+                    if (!json.RootElement.TryGetProperty("tag", out var tag))
+                        continue;
+                    string tid = Field(tag, "tid");
+                    if (!id.Equals(tid.Length == 0 ? TagKey(file) : tid, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    tag.TryGetProperty("i18n", out var translations);
+                    return First(Field(translations, "eng"), Field(tag, "name"));
+                }
+                catch (Exception error) when (error is JsonException or IOException or InvalidOperationException)
+                {
+                    Console.Error.WriteLine($"Skipping tag {file}: {error.Message}");
+                }
+            }
+            return "";
+        }
     }
 
     internal sealed class Index

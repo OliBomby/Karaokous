@@ -39,11 +39,113 @@ public sealed class RepositoryTests
         catalog.Scan([profile.Songs]);
         Assert.Equal(path, Assert.Single(catalog.Songs).File);
         var (song, chart) = Charts.Read(path);
+        Assert.False(song.IsRemote);
         Assert.Equal("Essai", song.Title);
         Assert.Equal(1.5, chart.Parts[0].Lines[0].End);
 
         File.WriteAllText(path, Manifest.Replace("back.ogg", "../back.ogg"));
         Assert.Throws<InvalidDataException>(() => Charts.Read(path));
+    }
+
+    [Fact]
+    public void NamedTagsMatchTheFullIdEvenWhenTwoNamesShareAPrefix()
+    {
+        using var profile = new TestProfile();
+        const string first = "072da98b-4893-439f-81e4-7d3f322b48bc";
+        const string second = "072da98b-1111-2222-3333-444444444444";
+        const string group = "735de14b-9be5-49b2-bd0a-351950a75935";
+        string folder = Directory.CreateDirectory(Path.Combine(profile.Songs, "tags")).FullName;
+        File.WriteAllText(Path.Combine(folder, "- Hei Lu Yuan -.072da98b.tag.json"),
+            JsonSerializer.Serialize(new { tag = new { name = "Fallback", tid = first, i18n = new { eng = "- Hēi Lù Yuán -" } } }));
+        File.WriteAllText(Path.Combine(folder, "A.very.long.name.with.periods.for.another.singer.072DA98B.tag.json"),
+            JsonSerializer.Serialize(new { tag = new { name = "Another", tid = second } }));
+        File.WriteAllText(Path.Combine(folder, $"Group.{group}.tag.json"), """{"tag":{"name":"Full ID"}}""");
+        File.WriteAllText(Path.Combine(profile.Songs, "sample.ass"), Subtitle);
+        File.WriteAllBytes(profile.Audio, []);
+        string path = Path.Combine(profile.Songs, "sample.kara.json");
+        File.WriteAllText(path, Manifest.Replace("artist", $"{first}\",\"{second}").Replace("theme", group));
+
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs]);
+        var song = Assert.Single(catalog.Songs);
+        Assert.Equal("- Hēi Lù Yuán -, Another", song.Artist);
+        Assert.Equal("Full ID", song.Collection);
+        Assert.Equal(song.Artist, Charts.Read(path).Song.Artist);
+
+        File.WriteAllText(path, Manifest.Replace("artist", "072da98b-1111-2222-3333-555555555555"));
+        Assert.Equal("Unknown artist", Charts.Read(path).Song.Artist);
+    }
+
+    [AvaloniaFact]
+    public async Task DesktopAndGuestFiltersUseChartOriginEvenAfterCaching()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        var settings = new Settings { Port = 0, Preview = false };
+        settings.Repositories.Connect("kara.moe");
+        var source = Assert.Single(settings.Repositories.Sources);
+        using var client = new HttpClient(new MugenServer([]));
+        var token = TestContext.Current.CancellationToken;
+        await new RepositoryStore(settings.Repositories, client).UpdateAsync(source, token);
+
+        using var host = DesktopHost.Create(settings);
+        var catalog = host.Services.GetRequiredService<Catalog>();
+        catalog.Scan([profile.Songs]);
+        var local = Assert.Single(catalog.Songs, song => !song.IsRemote);
+        var remote = Assert.Single(catalog.Songs, song => song.IsRemote);
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        var picker = browser.Picker;
+        await picker.RefreshAsync();
+        Assert.Equal(2, picker.Count);
+        for (int i = 0; i < 3; i++)
+            browser.HandleKey(Key.Up, false, false);
+        Assert.Equal(SongBrowser.Row.Source, picker.Focus);
+
+        async Task ChangeSource(Key key)
+        {
+            var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Changed() => applied.TrySetResult();
+            browser.SongsChanged += Changed;
+            browser.HandleKey(key, false, false);
+            await applied.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            browser.SongsChanged -= Changed;
+        }
+
+        await ChangeSource(Key.Right);
+        Assert.Equal(local, Assert.Single(picker.Visible));
+        await ChangeSource(Key.Right);
+        Assert.Equal(remote, Assert.Single(picker.Visible));
+        Assert.Contains("Remote", picker.Caption(remote, 0));
+        Directory.CreateDirectory(source.MediaFolder);
+        File.Copy(profile.Audio, remote.Audio);
+        Assert.Contains("cached", picker.Title(remote));
+        await ChangeSource(Key.Right);
+        Assert.Equal(2, picker.Count);
+        Assert.Equal(remote, picker.Selected);
+        await ChangeSource(Key.Left);
+        picker.ChangeSort(1);
+        picker.ChangeFilter(1);
+        picker.Type(local.Title);
+        await picker.RefreshAsync();
+        Assert.Empty(picker.Visible);
+        Assert.True(picker.ClearSearchOrFilter());
+        await picker.RefreshAsync();
+        Assert.Equal(remote, Assert.Single(picker.Visible));
+
+        await using var app = Remote.Start(settings, catalog, new Playlist(settings));
+        using var phone = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        async Task<JsonElement[]> List(string filter) =>
+            (await phone.GetFromJsonAsync<JsonElement[]>("/api/getDataBase.json?sort=title&order=descending" + filter, token))!;
+
+        Assert.Equal(2, (await List("")).Length);
+        Assert.Equal(local.Id, Assert.Single(await List("&source=local")).GetProperty("ChartId").GetInt64());
+        var item = Assert.Single(await List("&source=remote"));
+        Assert.Equal(remote.Id, item.GetProperty("ChartId").GetInt64());
+        Assert.True(item.GetProperty("IsRemote").GetBoolean());
+        Assert.True(item.GetProperty("Available").GetBoolean());
+        Assert.DoesNotContain(profile.Temp.FullName, item.GetRawText());
+        using var search = await phone.PostAsJsonAsync("/api/search", new { query = remote.Title, source = "local" }, token);
+        Assert.Empty((await search.Content.ReadFromJsonAsync<JsonElement[]>(token))!);
     }
 
     [Fact]
@@ -203,6 +305,10 @@ public sealed class RepositoryTests
             Assert.Equal(source.Id, song.Repository);
             Assert.False(song.Available);
             Assert.Equal(song.Audio, song.Video);
+            using var pictures = new SongPictures("default");
+            pictures.BeginFrame(Canvas.Width);
+            Assert.Null(pictures.GetCover(song));
+            Assert.Null(pictures.LoadVisibleAsync());
 
             await using var app = Remote.Start(settings, catalog, queue);
             using var phone = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
@@ -222,6 +328,11 @@ public sealed class RepositoryTests
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
 
             Assert.True(song.Available);
+            Assert.Null(pictures.GetCover(song));
+            await pictures.LoadVisibleAsync()!;
+            var cover = Assert.IsType<SongPictures.Picture>(pictures.GetCover(song));
+            Assert.Equal(16d / 9, cover.Aspect, 2);
+            Assert.Null(pictures.LoadVisibleAsync());
             Assert.Equal(song.Audio, Charts.Read(song.File).Song.Audio);
             Assert.True(MediaInfo.Probe(song.Audio).HasAudio);
             settings.Repositories.Offline = true;

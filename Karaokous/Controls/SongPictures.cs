@@ -13,7 +13,7 @@ internal sealed class SongPictures(string theme) : IDisposable
     internal sealed record Picture(Bitmap Cover, double Aspect, Bitmap? Background = null, SKImage? Tile = null);
 
     /// <summary>Identifies a file at the rounded screen width used to size its cached images.</summary>
-    readonly record struct Key(string File, int ScreenWidth);
+    readonly record struct Key(string File, int ScreenWidth, long? RecordingStamp = null);
 
     const int Capacity = 24;
     readonly Dictionary<Key, Picture?> cache = [];
@@ -35,6 +35,23 @@ internal sealed class SongPictures(string theme) : IDisposable
 
     /// <summary>Marks a picture as visible and returns its cached image if available.</summary>
     public Picture? Get(string? file) => TryGet(file, out var picture) ? picture : null;
+
+    /// <summary>Generate thumbnails only for visible recordings already in the repository cache.</summary>
+    public Picture? GetCover(Song song)
+    {
+        if (song.Cover != null || song.Background != null)
+            return Get(song.Cover ?? song.Background);
+        if (!song.IsRemote)
+            return null;
+
+        var recording = new FileInfo(song.Audio);
+        if (!recording.Exists)
+            return null;
+
+        var key = new Key(song.Audio, 512, recording.LastWriteTimeUtc.Ticks);
+        visible.Add(key);
+        return cache.GetValueOrDefault(key);
+    }
 
     /// <summary>Only a pending decode returns false. Missing files use the normal fallback.</summary>
     public bool TryGet(string? file, out Picture? picture)
@@ -127,7 +144,7 @@ internal sealed class SongPictures(string theme) : IDisposable
     /// </summary>
     Picture? Decode(Key key)
     {
-        using var bitmap = Load(key.File);
+        using var bitmap = key.RecordingStamp == null ? Load(key.File) : CoverArt.FromRecording(key.File);
 
         if (bitmap == null)
             return null;
@@ -136,6 +153,9 @@ internal sealed class SongPictures(string theme) : IDisposable
         bool tile = bitmap.Width <= 512 || bitmap.Width <= bitmap.Height * 1.1;
         double aspect = (double)bitmap.Width / bitmap.Height;
         var cover = ScaledCopy(bitmap, .15 * Math.Max(Canvas.Width, key.ScreenWidth));
+
+        if (key.RecordingStamp != null)
+            return new Picture(cover, aspect);
 
         if (!tile)
             return new Picture(cover, aspect, Background: MenuTheme.Copy(bitmap));

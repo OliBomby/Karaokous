@@ -46,6 +46,8 @@ internal sealed record Part(string Name, Phrase[] Lines)
 /// <param name="Sections">Section start times in seconds, used by the skip shortcuts.</param>
 internal sealed record Chart(Part[] Parts, double[] Sections);
 
+internal enum SongSource { Both, Local, Remote }
+
 /// <summary>Catalog metadata and resolved media paths for one playable chart.</summary>
 internal sealed record Song(string File, string Artist, string Title, string Audio)
 {
@@ -63,8 +65,11 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     public string? Instrumental { get; init; }
     public double Duration { get; init; }
     public string Collection { get; init; } = "";
+
+    /// <summary>Connected catalog identity. A cached recording still belongs to its remote catalog.</summary>
     public string? Repository { get; init; }
-    [JsonIgnore] public bool Available => Repository == null || System.IO.File.Exists(Audio);
+    [JsonIgnore] public bool IsRemote => Repository != null;
+    [JsonIgnore] public bool Available => !IsRemote || System.IO.File.Exists(Audio);
 
     public double Bpm { get; init; }
 
@@ -90,6 +95,13 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     public long Id { get; init; }
 
     [JsonIgnore] public string Caption => $"{Artist} - {Title}";
+
+    public bool Matches(SongSource source) => source switch
+    {
+        SongSource.Local => !IsRemote,
+        SongSource.Remote => IsRemote,
+        _ => true
+    };
 
     /// <summary>
     /// Tests the searchable song metadata against a query without requiring exact accent marks.

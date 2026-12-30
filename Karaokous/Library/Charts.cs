@@ -20,7 +20,7 @@ internal static class Charts
     {
         file = Path.GetFullPath(file);
 
-        if (file.EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase))
+        if (IsManifest(file))
             return Mugen.Read(file);
         if (file.EndsWith(".kfn", StringComparison.OrdinalIgnoreCase))
             return KaraFun.Read(file);
@@ -61,6 +61,8 @@ internal static class Charts
 
         return (song, chart);
     }
+
+    public static bool IsManifest(string file) => file.EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsVideo(string file) => Path.GetExtension(file).ToLowerInvariant() is
         ".mp4" or ".mkv" or ".webm" or ".avi" or ".mov" or ".wmv" or ".ogv" or ".mpg" or ".mpeg";
