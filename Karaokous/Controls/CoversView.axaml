@@ -8,7 +8,7 @@
     </ItemsControl.ItemsPanel>
     <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="app:Cover">
-            <StackPanel Margin="{Binding Offset}" Width="{Binding ImageWidth}" VerticalAlignment="Top"
+            <StackPanel Margin="{Binding Offset}" Width="{Binding ImageWidth}" Opacity="{Binding Opacity}" VerticalAlignment="Top"
                         HorizontalAlignment="Left" RenderTransformOrigin="50%,50%" RenderTransform="{Binding Projection}">
                 <Button Height="{Binding ImageHeight}" Command="{Binding Command}" AutomationProperties.Name="{Binding Name}">
                     <Panel>

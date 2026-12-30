@@ -268,6 +268,102 @@ public sealed class BrowserTests
     }
 
     [AvaloniaFact]
+    public async Task HeldArrowsScrollContinuouslyAcrossWrapsAndSettleOnRelease()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        for (int i = 0; i < 20; i++)
+            File.Copy(profile.Main, Path.Combine(profile.Songs, $"song{i}.txt"));
+
+        using var host = DesktopHost.Create(new Settings());
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        await browser.Picker.RefreshAsync();
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+
+        foreach (int hz in new[] { 30, 60, 144 })
+        foreach (var key in new[] { Key.Left, Key.Right })
+        {
+            int direction = key == Key.Left ? -1 : 1;
+            var repeat = new SongRepeat(key);
+            var motion = new BrowserAnimation();
+            browser.RefreshView(theme, actions, 768, () => { });
+            motion.Tick(browser, 0);
+            var center = browser.Songs.Single(c => c.Index == browser.Picker.Index).Offset;
+
+            for (int frame = 0; frame <= 10 * hz; frame++)
+            {
+                double now = (double)frame / hz;
+                double previous = motion.Cursor;
+                if (frame == 0 || repeat.Due(now))
+                {
+                    var old = browser.Songs.Single(c => c.Index == browser.Picker.Index);
+                    browser.HandleKey(key, ctrl: false, shift: false);
+                    browser.RefreshView(theme, actions, 768, () => { });
+                    motion.RefreshCovers(browser);
+                    Assert.Equal(old.Offset, browser.Songs.Single(c => c.Index == old.Index).Offset);
+                }
+
+                motion.Tick(browser, now);
+                double travel = direction * (motion.Cursor - previous);
+                Assert.InRange(travel, 0, 1.2);
+                Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
+                if (now > 8)
+                    Assert.Equal(1, travel, 4);
+            }
+
+            // A delayed frame should not turn fast repeats back into slow single taps.
+            for (int frame = 0; frame < hz; frame++)
+            {
+                double now = 10.3 + (double)frame / hz;
+                Assert.True(repeat.Due(now));
+                browser.HandleKey(key, ctrl: false, shift: false);
+                motion.Tick(browser, now);
+                Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
+            }
+
+            browser.RefreshView(theme, actions, 768, () => { });
+            motion.RefreshCovers(browser);
+            motion.Tick(browser, 11.3 + 4d / hz);
+            Assert.Equal(browser.Picker.Slot, motion.Cursor);
+            var selected = Assert.Single(browser.Songs, c => c.Index == browser.Picker.Index);
+            Assert.Equal(center, selected.Offset);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ShortListsWrapOneCoverAtATimeWithoutDuplicates()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        File.Copy(profile.Main, Path.Combine(profile.Songs, "second.txt"));
+        File.Copy(profile.Main, Path.Combine(profile.Songs, "third.txt"));
+
+        using var host = DesktopHost.Create(new Settings());
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        await browser.Picker.RefreshAsync();
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        var motion = new BrowserAnimation();
+        browser.RefreshView(theme, actions, 768, () => { });
+        motion.Tick(browser, 0);
+        Assert.Equal([2, 0, 1], browser.Songs.Select(c => c.Index));
+
+        browser.HandleKey(Key.Left, ctrl: false, shift: false);
+        browser.RefreshView(theme, actions, 768, () => { });
+        motion.Tick(browser, 0);
+        motion.Tick(browser, .11);
+        Assert.Equal(-.5, motion.Cursor, 6);
+        Assert.Equal(0, browser.Songs.Single(c => c.Index == 1).Opacity, 6);
+
+        motion.Tick(browser, .22);
+        Assert.Equal([1, 2, 0], browser.Songs.Select(c => c.Index));
+        Assert.All(browser.Songs, cover => Assert.Equal(1, cover.Opacity));
+    }
+
+    [AvaloniaFact]
     public async Task BrowserWrapsAndDefersPhotosEvenWithoutAudioPreviews()
     {
         using var profile = new TestProfile();

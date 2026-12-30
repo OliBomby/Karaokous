@@ -27,8 +27,11 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     int filter;
 
     public Row Focus { get; private set; } = Row.Songs;
-    public int Index { get; private set; }
+    public int Index => Wrap(Slot);
     public int Count => visible.Length;
+
+    /// <summary>Continuous cover position so crossing either end still moves one slot.</summary>
+    public int Slot { get; private set; }
 
     /// <summary>Highlighted song, or null when the current search has no matches.</summary>
     public Song? Selected => visible.ElementAtOrDefault(Index);
@@ -102,19 +105,24 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
             return false;
 
         // Keep any selection made while the worker was sorting.
-        string? path = Selected?.File;
-        visible = songs;
-        Index = path == null ? 0 : Math.Max(0, Array.FindIndex(visible, song => song.File == path));
+        if (visible != songs)
+        {
+            string? path = Selected?.File;
+            visible = songs;
+            Slot = path == null ? 0 : Math.Max(0, Array.FindIndex(visible, song => song.File == path));
+        }
 
         return true;
     }
 
     /// <summary>Wrap relative moves in either direction, including ten-song page steps.</summary>
-    public void Select(int index)
+    public void Select(int index) => Slot = Count <= 1 ? 0 : Slot + (index - Index);
+
+    /// <summary>Maps a carousel slot to its song, including slots before the first song.</summary>
+    public int Wrap(int slot)
     {
-        Index = Count == 0 ? 0 : index % Count;
-        if (Index < 0)
-            Index += Count;
+        int index = Count == 0 ? 0 : slot % Count;
+        return index < 0 ? index + Count : index;
     }
 
     public void FocusSongs() => Focus = Row.Songs;

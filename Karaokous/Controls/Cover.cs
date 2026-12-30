@@ -11,7 +11,7 @@ namespace Karaokous;
 /// Positions a selectable cover and its optional reflection in the carousel or playlist.
 /// </summary>
 internal sealed class Cover(Bitmap image, string name, ICommand command, double width, double height,
-    int index, bool reflect = false) : ObservableObject
+    int index, int carouselLength = 0) : ObservableObject
 {
     const double Camera = 1.5;
     const double Slot = .2;
@@ -24,7 +24,8 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
     public double ImageHeight { get; } = height;
     public int Index { get; } = index;
     public bool Reflect => Projection != null;
-    public MatrixTransform? Projection { get; } = reflect ? new MatrixTransform() : null;
+    public MatrixTransform? Projection { get; } = carouselLength > 0 ? new MatrixTransform() : null;
+    public double Opacity { get; private set => SetProperty(ref field, value); } = 1;
     public Thickness Offset { get; private set => SetProperty(ref field, value); }
     public double Pulse { get; set => SetProperty(ref field, value); }
 
@@ -110,7 +111,12 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
     /// <param name="focused">Whether the song row currently has keyboard focus.</param>
     public void Place(double cursor, Size size, bool focused)
     {
-        double position = Index - cursor + .5;
+        // Use the nearest occurrence of each song. In a short list the ends are
+        // on screen, so fade the outer cover as it crosses to the other side.
+        double center = carouselLength % 2 == 0 ? .5 : 0;
+        double offset = Math.IEEERemainder(Index - cursor - center, carouselLength);
+        Opacity = Math.Min(1, carouselLength - 2 * Math.Abs(offset));
+        double position = offset + center + .5;
         double light = focused ? 1 : .4 + .6 * Highlight(position);
         Shade = 1 - Math.Sqrt(light);
 

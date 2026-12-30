@@ -16,6 +16,7 @@ internal sealed class SongRepeat(Key key)
     /// <summary>Repeat at most once per frame, preserving the fractional remainder.</summary>
     internal bool Due(double elapsed)
     {
+        // Match performous-rs up to one song per rendered frame.
         double delay = 2d / (10 + repeats);
         if (elapsed - last < delay)
             return false;

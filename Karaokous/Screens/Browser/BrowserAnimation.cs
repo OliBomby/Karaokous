@@ -8,11 +8,16 @@ namespace Karaokous;
 /// </summary>
 internal sealed class BrowserAnimation
 {
+    const double TapSeconds = .22;
+    readonly Queue<(double Start, double Duration, int Distance)> steps = [];
+    double lastStep;
+    double duration;
     Song[]? songs;
     double entered;
-    double moved;
-    double from;
+    double pulse;
     int target;
+
+    internal double Cursor { get; private set; }
 
     public void Reset() => songs = null;
 
@@ -29,37 +34,34 @@ internal sealed class BrowserAnimation
         if (songs == null)
             entered = now;
 
-        if (songs != picker.Visible)
+        int distance = picker.Slot - target;
+        if (Jumped(picker))
         {
-            // Search and sort can replace every cover at once.
+            // Only a new list or a deliberate jump (e.g. Page Down) skips the transition.
             songs = picker.Visible;
-            from = target = picker.Index;
+            steps.Clear();
         }
-        else if (target != picker.Index)
+        else if (distance != 0)
         {
-            from = Position(now);
-            target = picker.Index;
-            moved = now;
+            // Blend about four repeats at a time. Smooth out frame timing variations
+            // and leave steps already in flight on their original easing curves.
+            // Ignore a stalled frame that outlasted the active steps.
+            double interval = now - lastStep;
+            if (steps.Count == 0)
+                duration = TapSeconds;
+            else if (interval < duration)
+                duration = Math.Min(TapSeconds, .8 * duration + .2 * (4 * interval));
 
-            if (Math.Abs(target - from) > 2)
-                from = target;
+            steps.Enqueue((now, duration, distance));
+            lastStep = now;
         }
 
-        double cursor = Position(now);
-        double pulse = PulseOpacity(now - entered);
+        target = picker.Slot;
+        bool moving = steps.Count > 0;
+        Cursor = Position(now);
+        pulse = PulseOpacity(now - entered);
 
-        foreach (var cover in browser.Songs)
-        {
-            bool selected = picker.Focus == SongBrowser.Row.Songs && cover.Index == target;
-
-            if (from != target)
-                cover.Place(cursor, browser.CarouselSize, selected);
-
-            cover.Pulse = selected ? pulse : 0;
-        }
-
-        if (cursor == target)
-            from = target;
+        UpdateCovers(browser, moving);
 
         foreach (var cover in browser.Requests)
             cover.Pulse = picker.Focus == SongBrowser.Row.Playlist ? pulse : 0;
@@ -70,20 +72,51 @@ internal sealed class BrowserAnimation
             browser.TileTime = now - entered;
 
         // A search with no results and a stationary list need no more frames.
-        return browser.Artwork != null || browser.Tile != null || from != target
+        return browser.Artwork != null || browser.Tile != null || steps.Count > 0
             || picker.Focus == SongBrowser.Row.Songs && browser.Songs.Length > 0
             || picker.Focus == SongBrowser.Row.Playlist && browser.Requests.Length > 0;
     }
 
     /// <summary>
-    /// Interpolates the carousel cursor from the previous position to the selected cover.
+    /// Keep each step's easing curve running when another begins. Subtracting the
+    /// unfinished distances gives continuous motion and settles exactly on the target.
     /// </summary>
     double Position(double now)
     {
-        const double seconds = .22;
-        double progress = Math.Clamp((now - moved) / seconds, 0, 1);
+        while (steps.TryPeek(out var oldest) && now - oldest.Start >= oldest.Duration)
+            steps.Dequeue();
 
-        return from + (target - from) * progress * progress * (3 - 2 * progress);
+        double position = target;
+        foreach (var step in steps)
+        {
+            // A faster step can finish before an older one.
+            double remaining = Math.Max(0, 1 - (now - step.Start) / step.Duration);
+            position -= step.Distance * remaining * remaining * (3 - 2 * remaining);
+        }
+
+        return position;
+    }
+
+    bool Jumped(SongBrowser picker) => songs != picker.Visible || Math.Abs(picker.Slot - target) > 2;
+
+    /// <summary>Newly bound artwork can arrive between animation frames.</summary>
+    public void RefreshCovers(BrowserViewModel browser)
+    {
+        if (!Jumped(browser.Picker))
+            UpdateCovers(browser, place: true);
+    }
+
+    void UpdateCovers(BrowserViewModel browser, bool place)
+    {
+        var picker = browser.Picker;
+        foreach (var cover in browser.Songs)
+        {
+            bool selected = picker.Focus == SongBrowser.Row.Songs && cover.Index == picker.Index;
+            if (place)
+                cover.Place(Cursor, browser.CarouselSize, selected);
+
+            cover.Pulse = selected ? pulse : 0;
+        }
     }
 
     /// <summary>Pulse at 1.5 Hz on the animation clock, including while previews are paused.</summary>

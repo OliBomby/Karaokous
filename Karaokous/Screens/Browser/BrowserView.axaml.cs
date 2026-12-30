@@ -42,9 +42,12 @@ internal sealed partial class BrowserView : UserControl
         base.OnUnloaded(e);
     }
 
-    /// <summary>Resets animation state when the bound browser changes.</summary>
+    /// <summary>Keep refreshed artwork at the current position between frames.</summary>
     void OnBrowserChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(BrowserViewModel.Songs) && browser != null)
+            animation.RefreshCovers(browser);
+
         if (e.PropertyName is nameof(BrowserViewModel.Songs) or nameof(BrowserViewModel.Requests)
             or nameof(BrowserViewModel.Artwork) or nameof(BrowserViewModel.Tile))
             RequestFrame();

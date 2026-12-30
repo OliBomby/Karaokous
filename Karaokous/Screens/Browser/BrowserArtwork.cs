@@ -57,21 +57,23 @@ internal static class BrowserArtwork
     public static Cover[] Carousel(MenuTheme theme, Size size, SongBrowser picker, Func<int, ICommand> choose)
     {
         List<Cover> covers = [];
-        int side = Cover.SlotsPerSide(size.Width);
-        int first = Math.Max(0, picker.Index + 1 - side);
-        int last = Math.Min(picker.Count - 1, picker.Index + side);
+        // Keep the trailing edge covered while the row catches up at full repeat speed.
+        int side = Cover.SlotsPerSide(size.Width) + 3;
+        int count = Math.Min(picker.Count, 2 * side);
+        int first = picker.Index - (count - 1) / 2;
 
-        for (int i = first; i <= last; i++)
+        for (int i = first; i < first + count; i++)
         {
-            var song = picker.Visible[i];
+            int index = picker.Wrap(i);
+            var song = picker.Visible[index];
 
             if (Cover.Artwork(theme, song) is not (var image, var aspect))
                 continue;
 
             double w = .17 * Canvas.Width * Math.Min(1, aspect);
-            var cover = new Cover(image, song.Caption, choose(i), w, w / aspect, i, reflect: true);
+            var cover = new Cover(image, song.Caption, choose(i), w, w / aspect, index, picker.Count);
 
-            cover.Place(picker.Index, size, picker.Focus == SongBrowser.Row.Songs && i == picker.Index);
+            cover.Place(picker.Slot, size, picker.Focus == SongBrowser.Row.Songs && index == picker.Index);
             covers.Add(cover);
         }
 
