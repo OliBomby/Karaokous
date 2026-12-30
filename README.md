@@ -34,7 +34,7 @@ Windows and Mac builds are unsigned, so you may see a warning when opening the i
 **Prefer a portable copy?** On Linux x64, make `Karaokous-1.0.2-linux-x64.AppImage` executable and run it. You can also extract the entire Windows `.zip` or Mac or Linux `.tar.gz` for your architecture. Open `Karaokous.exe` on Windows, `Karaokous.command` on Mac or `./Karaokous` on Linux inside the extracted folder. Keep Karaokous and Performous in separate folders.
 
 1. **Add songs.** Drag a song folder onto the window. Or open **Configure → Paths**, navigate into the folder, choose **Add this folder**, and press **Esc** to save and scan.
-2. **Find a song.** Choose **Perform**. Type to search, then use **← / →** to select a song.
+2. **Find a song.** Choose **Perform**. Type to search, then use **← / →** to select a song. Hold either arrow to scroll faster. The list wraps at both ends, and the preview switches when you stop scrolling.
 3. **Press Enter** to sing. For a duet or group song, choose **Start** for all voices or highlight a singer and press **Enter** for just that part. In a duet, use **↑ / ↓** to move between the two names. After five seconds without input, all voices start automatically. Moving the cursor stops the timer.
 
 ![Karaokous highlighting the current lyric with the next line underneath](.github/images/stage.png)

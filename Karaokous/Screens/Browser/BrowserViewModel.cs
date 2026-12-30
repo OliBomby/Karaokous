@@ -53,11 +53,17 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action chooseSong)
     {
         var song = Selected;
-        var picture = ShowVideo ? null : BrowserArtwork.Background(theme, song);
 
-        Tile = picture?.Tile;
-        Artwork = BrowserArtwork.Photo(picture?.Background, Artwork);
-        Background = ShowVideo || picture != null ? null : theme.Picture("songs_bg_default.svg");
+        // Update the title and controls immediately, but never flash a placeholder
+        // between a settled photo and the next one while it decodes.
+        var backdrop = ShowVideo ? null : playback.Backdrop ?? song;
+        if (BrowserArtwork.TryBackground(theme, backdrop, out var picture) || Artwork == null && Tile == null)
+        {
+            Tile = picture?.Tile;
+            Artwork = BrowserArtwork.Photo(picture?.Background, Artwork);
+            Background = ShowVideo || picture != null ? null : theme.Picture("songs_bg_default.svg");
+        }
+
         Ground = theme.Picture("songs_bg_ground.svg");
         Mask = theme.Picture("songs_bg.svg");
         Title = browser.Title(song);
@@ -85,7 +91,13 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         browser.FocusSongs();
     }
 
-    public void ClosePreview() => playback.Stop();
+    public void ClosePreview()
+    {
+        playback.Stop();
+        Artwork = null;
+        Tile = null;
+    }
+
     public void TogglePause() => playback.TogglePause();
 
     /// <summary>Applies committed text to the search and refreshes the matching songs.</summary>

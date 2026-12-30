@@ -144,10 +144,11 @@ public sealed class BrowserTests
         }
 
         theme.Songs.BeginFrame(Canvas.Width);
-        Assert.Null(BrowserArtwork.Background(theme, song));
+        Assert.False(BrowserArtwork.TryBackground(theme, song, out _));
         await theme.Songs.LoadVisibleAsync()!;
 
-        var tile = BrowserArtwork.Background(theme, song)?.Tile;
+        Assert.True(BrowserArtwork.TryBackground(theme, song, out var pictureData));
+        var tile = pictureData?.Tile;
         Assert.NotNull(tile);
         Assert.Equal(tile.Width, tile.Height);
 
@@ -230,6 +231,96 @@ public sealed class BrowserTests
         Assert.Contains("Language", browser.Caption(browser.Selected, 0));
     }
 
+    [Fact]
+    public void HeldArrowsAccelerateOnTheGameClockWithoutBurstingAfterAStall()
+    {
+        var repeat = new SongRepeat(Key.Right);
+        Assert.False(repeat.Due(.199));
+        Assert.True(repeat.Due(.201));
+        Assert.False(repeat.Due(.38));
+        Assert.True(repeat.Due(.382));
+        Assert.True(repeat.Due(.549));
+        Assert.True(repeat.Due(2));
+        Assert.False(repeat.Due(2.001));
+    }
+
+    [AvaloniaFact]
+    public async Task BrowserWrapsAndDefersPhotosEvenWithoutAudioPreviews()
+    {
+        using var profile = new TestProfile();
+        using var image = new SKBitmap(800, 450);
+        File.WriteAllBytes(profile.Audio, []);
+        for (int i = 0; i < 3; i++)
+        {
+            using var file = File.Create(Path.Combine(profile.Songs, $"{i}.png"));
+            image.Erase(new SKColor((byte)(80 * i), 0, 0));
+            image.Encode(file, SKEncodedImageFormat.Png, 100);
+            File.WriteAllText(Path.Combine(profile.Songs, $"{i}.txt"), $"""
+                #TITLE:Title {i}
+                #ARTIST:Artist
+                #AUDIO:back.ogg
+                #BACKGROUND:{i}.png
+                #BPM:120
+                : 0 4 3 Test
+                E
+                """);
+        }
+
+        using var host = DesktopHost.Create(new Settings { Preview = false, Normalize = false, Port = 0 });
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        var playback = host.Services.GetRequiredService<BrowserPlayback>();
+        var menus = host.Services.GetRequiredService<MenuPresenter>();
+        await desktop.OpenAsync(openBrowser: true, play: null);
+        var window = host.Services.GetRequiredService<MainWindow>();
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            await menus.ArtworkReady;
+            Dispatcher.UIThread.RunJobs();
+            var original = Assert.IsType<ImageBrush>(browser.Artwork);
+            var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int changes = 0;
+            playback.PlayerChanged += () =>
+            {
+                changes++;
+                settled.TrySetResult();
+            };
+
+            // A second native key-down for the same press must not add another step.
+            Assert.Equal(3, browser.Picker.Count);
+            window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Left });
+            Assert.Equal(2, browser.Picker.Index);
+            window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Left });
+            window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.Left });
+            Assert.Equal(2, browser.Picker.Index);
+            desktop.KeyDown(Key.Right, KeyModifiers.None, 768);
+            Assert.Equal(0, browser.Picker.Index);
+            desktop.KeyDown(Key.PageUp, KeyModifiers.None, 768);
+            Assert.Equal(2, browser.Picker.Index);
+            desktop.KeyDown(Key.Left, KeyModifiers.None, 768);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, browser.Picker.Index);
+            Assert.Contains("Title 1", browser.Title);
+            Assert.Same(original, browser.Artwork);
+            Assert.Equal(0, changes);
+
+            await settled.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, changes);
+            Assert.Equal(browser.Selected, playback.Backdrop);
+            Assert.NotNull(browser.Artwork);
+            Assert.NotSame(original, browser.Artwork);
+            Assert.Null(playback.Playing);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task BrowserNavigationKeepsThePlayingVideoAndClosingCancelsASwitch()
     {
@@ -271,7 +362,7 @@ public sealed class BrowserTests
             {
                 changes++;
 
-                if (preview.PreviewTime != null)
+                if (preview.Playing != null)
                     active.TrySetResult();
             };
 
@@ -293,8 +384,27 @@ public sealed class BrowserTests
             var scene = preview.CreateScene();
             Assert.NotNull(scene);
             await CheckPausedVideoResize(scene);
+            preview.Select(0);
+            Assert.NotEqual(song, browser.Selected);
+            Assert.Same(song, preview.Playing);
+            Assert.Same(song, preview.Backdrop);
+            Assert.True(preview.ShowVideo);
+            Assert.Same(scene, preview.CreateScene());
+            preview.Select(1);
+            Assert.Equal(song, browser.Selected);
+            Assert.Equal(before, changes);
             preview.TogglePause();
             CheckQueuedBrowserFrames(desktop);
+
+            active = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            preview.Select(0);
+            preview.Select(1);
+            preview.Select(0);
+            Assert.Same(song, preview.Playing);
+            await active.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.Same(browser.Selected, preview.Playing);
+            Assert.Same(browser.Selected, preview.Backdrop);
+            Assert.Equal(before + 2, changes); // One stop and one start.
 
             active = new(TaskCreationOptions.RunContinuationsAsynchronously);
             preview.StartJukebox();
@@ -306,12 +416,12 @@ public sealed class BrowserTests
             desktop.KeyDown(Key.Pause, KeyModifiers.None, 768);
             Assert.Same(jukebox, desktop.CreateScene());
 
-            preview.Select(0);
+            preview.Select(1);
             preview.Stop();
             Dispatcher.UIThread.RunJobs();
 
             Assert.False(preview.ShowVideo);
-            Assert.Null(preview.PreviewTime);
+            Assert.Null(preview.Playing);
             Assert.Null(messages.Message);
         }
         finally

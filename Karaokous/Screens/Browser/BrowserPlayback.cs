@@ -8,7 +8,6 @@ namespace Karaokous;
 /// </summary>
 internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Display display, Notifications notifications) : IDisposable
 {
-    const double RefreshDelay = .35;
     const double SelectionDelay = .30;
     const double JukeboxTitleSeconds = 4;
 
@@ -25,8 +24,10 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
 
     public bool Jukebox { get; private set; }
 
-    /// <summary>Playback position when the selected preview is active.</summary>
-    public double? PreviewTime => player?.Song == browser.Selected ? player?.Position : null;
+    /// <summary>Keep the last settled background while the carousel moves, even with audio disabled.</summary>
+    public Song? Backdrop { get; private set; }
+
+    public Song? Playing => player?.Song;
 
     /// <summary>Resets the browser playback state and schedules the current selection.</summary>
     public void OpenBrowser()
@@ -38,23 +39,47 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
 
     /// <summary>Restarts the delay so a rapid scroll opens only the last selected preview.</summary>
     /// <param name="delay">Seconds to wait for further selection changes before opening a decoder.</param>
-    public void SchedulePreview(double delay = RefreshDelay)
+    public void SchedulePreview(double delay = SelectionDelay)
     {
         preview?.Dispose();
         preview = null;
 
-        if (!open || Jukebox || !settings.Preview)
+        if (!open || Jukebox)
             return;
 
-        if (requested != browser.Selected)
+        var song = browser.Selected;
+        if (requested != song)
             CancelOpening();
+
+        // The first result and an empty search need no transition.
+        if (song == null)
+        {
+            Backdrop = null;
+            StopPlayer();
+            return;
+        }
+
+        Backdrop ??= song;
+        if (!settings.Preview && Backdrop == song)
+            return;
 
         // A sort or rescan often leaves the same recording under the cursor.
         // Keep its playback position and video buffers intact.
-        if (opening != null || player != null && player.Song == browser.Selected)
+        if (opening != null || Playing == song)
             return;
 
-        preview = DispatcherTimer.RunOnce(PlaySelection, TimeSpan.FromSeconds(delay));
+        preview = DispatcherTimer.RunOnce(Settle, TimeSpan.FromSeconds(delay));
+    }
+
+    void Settle()
+    {
+        preview = null;
+        Backdrop = browser.Selected;
+
+        if (settings.Preview)
+            PlaySelection();
+        else
+            PlayerChanged?.Invoke();
     }
 
     /// <summary>Changes the highlighted song and schedules playback for that selection.</summary>
@@ -65,7 +90,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
         if (Jukebox)
             PlaySelection();
         else
-            SchedulePreview(SelectionDelay);
+            SchedulePreview();
     }
 
     /// <summary>Switches from short previews to continuous full-track playback.</summary>
@@ -86,7 +111,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             StopPlayer();
         }
         else if (Jukebox && browser.Count > 0)
-            Select((browser.Index + 1) % browser.Count);
+            Select(browser.Index + 1);
         else
             StopPlayer();
     }
@@ -209,8 +234,8 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     /// <summary>Seeks within the active browser recording, if one is open.</summary>
     public void Jump(int direction) => player?.Jump(direction);
 
-    /// <summary>Whether the stage belongs behind the current selection or the jukebox.</summary>
-    public bool ShowVideo => Jukebox || player is { HasVideo: true } && player.Song == browser.Selected;
+    /// <summary>The playing video remains on screen until the next preview starts opening.</summary>
+    public bool ShowVideo => Jukebox || player is { HasVideo: true };
 
     /// <summary>Shows the track caption temporarily, including while playback is paused.</summary>
     public void ShowTitle()
@@ -267,6 +292,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
     public void Stop()
     {
         open = false;
+        Backdrop = null;
         Jukebox = false;
         title?.Dispose();
         title = null;

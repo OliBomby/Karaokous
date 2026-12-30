@@ -18,6 +18,7 @@ internal sealed partial class MainWindow : Window
     readonly MenuPresenter menus;
     readonly Notifications notifications;
     int monitor = -1;
+    SongRepeat? repeat;
 
     /// <summary>Connects the host services to the window and its input and display events.</summary>
     public MainWindow(Desktop desktop, Display display, Notifications notifications, MenuPresenter menus)
@@ -33,6 +34,7 @@ internal sealed partial class MainWindow : Window
         DragDrop.AddDropHandler(this, DropFiles);
         DragDrop.AddDragOverHandler(this, DragOver);
         desktop.ScreenshotRequested += RequestScreenshot;
+        Deactivated += (_, _) => repeat = null;
         SizeChanged += OnSizeChanged;
         ScalingChanged += OnScalingChanged;
         display.Changed += ApplyDisplay;
@@ -146,14 +148,53 @@ internal sealed partial class MainWindow : Window
         if (e.Handled)
             return;
 
+        if (e.Key is Key.Left or Key.Right && BrowsingSongs)
+        {
+            e.Handled = true;
+            if (repeat?.Key == e.Key)
+                return;
+
+            // The press moves immediately. Ignore native repeats from here to key-up.
+            repeat = new SongRepeat(e.Key);
+            RepeatArrow(repeat);
+        }
+
         double height = Canvas.Width * ClientSize.Height / Math.Max(1, ClientSize.Width);
 
         desktop.KeyDown(e.Key, e.KeyModifiers, height);
 
         // Avalonia generates TextInput only for unhandled keys. Consume
         // shortcuts and navigation, leaving printable text to the IME.
-        e.Handled = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0
+        e.Handled |= (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0
             || e.Key is Key.Enter or Key.Tab or Key.Escape or Key.Back;
+    }
+
+    bool BrowsingSongs => desktop.Current is BrowserViewModel
+        { Jukebox: false, Popup: null, Picker.Focus: SongBrowser.Row.Songs };
+
+    void RepeatArrow(SongRepeat held) => RequestAnimationFrame(_ =>
+    {
+        if (repeat != held)
+            return;
+
+        if (!BrowsingSongs)
+        {
+            repeat = null;
+            return;
+        }
+
+        if (held.Due())
+            desktop.KeyDown(held.Key, KeyModifiers.None, menus.Height);
+
+        RepeatArrow(held);
+    });
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (repeat?.Key == e.Key)
+            repeat = null;
+
+        base.OnKeyUp(e);
     }
 
     protected override void OnTextInput(TextInputEventArgs e)
@@ -194,6 +235,7 @@ internal sealed partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        repeat = null;
         desktop.ScreenshotRequested -= RequestScreenshot;
         SizeChanged -= OnSizeChanged;
         ScalingChanged -= OnScalingChanged;

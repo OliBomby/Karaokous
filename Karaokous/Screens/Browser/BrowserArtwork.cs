@@ -9,8 +9,8 @@ namespace Karaokous;
 internal static class BrowserArtwork
 {
     /// <summary>Falls back to the cover for songs without a separate backdrop.</summary>
-    public static SongPictures.Picture? Background(MenuTheme theme, Song? song) =>
-        theme.Songs.Get(song?.Background ?? song?.Cover);
+    public static bool TryBackground(MenuTheme theme, Song? song, out SongPictures.Picture? picture) =>
+        theme.Songs.TryGet(song?.Background ?? song?.Cover, out picture);
 
     /// <summary>Retains the zoom position when neighboring covers finish loading.</summary>
     public static ImageBrush? Photo(Bitmap? image, ImageBrush? current)

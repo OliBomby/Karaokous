@@ -109,7 +109,13 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         return true;
     }
 
-    public void Select(int index) => Index = Math.Clamp(index, 0, Math.Max(0, Count - 1));
+    /// <summary>Wrap relative moves in either direction, including ten-song page steps.</summary>
+    public void Select(int index)
+    {
+        Index = Count == 0 ? 0 : index % Count;
+        if (Index < 0)
+            Index += Count;
+    }
 
     public void FocusSongs() => Focus = Row.Songs;
 

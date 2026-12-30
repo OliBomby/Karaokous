@@ -34,15 +34,21 @@ internal sealed class SongPictures(string theme) : IDisposable
     }
 
     /// <summary>Marks a picture as visible and returns its cached image if available.</summary>
-    public Picture? Get(string? file)
+    public Picture? Get(string? file) => TryGet(file, out var picture) ? picture : null;
+
+    /// <summary>Only a pending decode returns false. Missing files use the normal fallback.</summary>
+    public bool TryGet(string? file, out Picture? picture)
     {
         if (file == null)
-            return null;
+        {
+            picture = null;
+            return true;
+        }
 
         var key = new Key(file, width);
         visible.Add(key);
 
-        return cache.GetValueOrDefault(key);
+        return cache.TryGetValue(key, out picture);
     }
 
     /// <summary>Shares pending reads across selections so the menu can refresh once per batch.</summary>
