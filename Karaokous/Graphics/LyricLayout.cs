@@ -22,16 +22,19 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     public Style Current { get => field ??= styles.Theme(false); }
     public Style Preview { get => field ??= styles.Theme(true); }
 
-    readonly bool ruby = settings.Lyrics.Furigana && settings.Lyrics.Primary != PrimaryText.Reading &&
-        parts.Any(p => p.Lines.Any(l => l.Notes.Any(n => n.Reading.Length > 0)));
+    readonly bool[] hasReadings = parts.Select(p => settings.Lyrics.Furigana &&
+        settings.Lyrics.Primary != PrimaryText.Reading &&
+        p.Lines.Any(l => settings.Lyrics.Main(l).Any(n => n.Reading.Length > 0))).ToArray();
     readonly bool secondary = settings.Lyrics.Secondary != SecondaryText.Off && parts.Any(p =>
         p.Lines.Any(l => settings.Lyrics.Alternative(l, settings.Lyrics.Secondary == SecondaryText.Romanization) != null));
 
-    public double ReadingHeight => ruby ? Current.Size * (options.ReadingSize / 100d + .12) : 0;
+    public double ReadingHeight => hasReadings.Contains(true)
+        ? Current.Size * (options.ReadingSize / 100d + .12) : 0;
     public double ExtraHeight => secondary ? Current.Size * (options.SecondarySize / 100d + .18) : 0;
-    public double Spacing => RowSpacing * options.Spacing / 100 + ReadingHeight;
-    double BlockHeight => Spacing * (options.Upcoming + 2) + ExtraHeight;
+    public double Spacing => RowSpacing * options.Spacing / 100;
 
+    // Reserve room for the tallest slide, but only add space above lines that show readings.
+    double BlockHeight(double readingHeight) => (Spacing + readingHeight) * (options.Upcoming + 2) + ExtraHeight;
 
     /// <summary>Horizontal syllable centers, fitted scale and half-width for one text style.</summary>
     internal record Shape(double[] Centers, double Scale, double HalfWidth)
@@ -44,6 +47,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     internal record Row(Syllable[] Notes, Shape Current, Shape Preview, double PreviousEnd)
     {
         public string Subtitle { get; init; } = "";
+        public double ReadingHeight { get; init; }
         public double Start => Notes[0].Start;
         public double End => Notes[^1].End;
     }
@@ -74,8 +78,9 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             _ => Math.Min(size * grid.Scale, grid.CellHeight / SlidingHeight)
         };
 
-        if (BlockHeight > SlidingHeight)
-            scale = Math.Min(scale, grid.CellHeight / (BlockHeight + ReadingHeight + 20));
+        double tallest = BlockHeight(ReadingHeight);
+        if (tallest > SlidingHeight)
+            scale = Math.Min(scale, grid.CellHeight / (tallest + ReadingHeight + 20));
 
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
 
@@ -87,7 +92,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
 
         for (int i = 0; i < parts.Length; i++)
         {
-            var (x, y) = PanelCenter(grid, i, scale, height);
+            var (x, y) = PanelCenter(grid, i, scale, height, tallest);
             panels[i] = new Panel(rows[i], x, y, scale);
         }
 
@@ -95,20 +100,22 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     }
 
     /// <summary>Converts a singer's grid cell to the anchor of the two lyric rows.</summary>
-    (double X, double Y) PanelCenter(VoiceGrid grid, int index, double scale, double height)
+    (double X, double Y) PanelCenter(VoiceGrid grid, int index, double scale, double height, double tallest)
     {
         double middle = height / 2;
+        double reading = hasReadings[index] ? ReadingHeight : 0;
+        double block = BlockHeight(reading);
 
         if (parts.Length <= 2)
         {
             // Let enlarged rows grow upward, keeping the slide clear of the song title.
             double margin = scale <= 1 ? BottomMargin * scale : BottomMargin + SlidingHeight * (scale - 1);
-            double baseline = height - margin - Math.Max(0, BlockHeight - SlidingHeight) * scale;
+            double baseline = height - margin - Math.Max(0, block - SlidingHeight) * scale;
 
             if (parts.Length == 1 && settings.Centered)
                 baseline = Math.Min(baseline, middle);
             else if (parts.Length == 2 && index == 0)
-                baseline = Math.Min(middle, baseline - Math.Max(SlidingHeight, BlockHeight) * scale);
+                baseline = Math.Min(middle, baseline - Math.Max(SlidingHeight, tallest) * scale);
 
             return (Canvas.Width / 2d, baseline);
         }
@@ -116,7 +123,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         var (x, y) = grid.Offset(index, (double)Canvas.Width / grid.Columns, grid.CellHeight);
 
         // Place the current and preview lines on opposite sides of the center.
-        return (Canvas.Width / 2d + x, middle + y - (Spacing * options.Upcoming + ExtraHeight - ReadingHeight) / 2 * scale);
+        double span = (Spacing + reading) * options.Upcoming + ExtraHeight - reading;
+        return (Canvas.Width / 2d + x, middle + y - span / 2 * scale);
     }
 
     /// <summary>Wraps one vocal part and records the preceding end time for row transitions.</summary>
@@ -148,7 +156,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
                     Fit(line == notes ? full : Metrics(line, style, part, phrase.Shared));
                 var row = new Row(line, Measure(Current, current), Measure(Preview, preview), previousEnd)
                 {
-                    Subtitle = subtitle
+                    Subtitle = subtitle,
+                    ReadingHeight = line.Any(n => n.Reading.Length > 0) ? ReadingHeight : 0
                 };
                 result.Add(row);
                 previousEnd = row.End;
@@ -180,7 +189,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
                 advance = text.Measure([notes[i]], font)[0].Width;
 
             var reading = notes[i].Reading;
-            if (ruby && reading.Length > 0)
+            if (reading.Length > 0 && ReadingHeight > 0)
             {
                 var kana = text.Measure(reading, font);
                 double span = kana.Max(k => k.X + k.Width);

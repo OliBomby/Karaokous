@@ -74,7 +74,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         return index + 2 < rows.Length && Preview(rows[index + 2]);
     }
 
-    /// <summary>Chooses the visible rows for one singer and fades their shared shadow.</summary>
+    /// <summary>Positions the visible rows for one singer and fades their shadows with the text.</summary>
     /// <param name="panel">Layout and timed rows belonging to one singer.</param>
     /// <param name="index">Index of the current row in the panel.</param>
     /// <param name="voice">Singer and shadow index.</param>
@@ -87,7 +87,6 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         if (part.Backing && options.Backing == BackingMode.Show)
             scale *= .72;
 
-        double spacing = layout.Spacing * scale;
         double gap = row.Start - row.PreviousEnd;
         double remaining = 0;
         if (index > 0 && gap < LookAheadSeconds && options.Transition != LineTransition.Instant)
@@ -95,7 +94,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             double duration = Math.Clamp(row.End - row.PreviousEnd, .001, SlideSeconds);
             remaining = Math.Clamp(1 - (time - row.PreviousEnd) / duration, 0, 1);
             if (options.Transition == LineTransition.Slide && options.Upcoming > 0)
-                y += spacing * remaining;
+                y += (layout.Spacing + row.ReadingHeight) * scale * remaining;
         }
 
         double Opacity(Row line) => options.Transition == LineTransition.Instant
@@ -109,36 +108,36 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             lines[index + distance].Start < time + LookAheadSeconds ? lines[index + distance] : null;
         var next = Preview(1);
         var later = Preview(2);
-        double extra = layout.ExtraHeight * scale;
+        var subtitle = row.Subtitle.Length > 0 ? canvas.Text.Raster(row.Subtitle, layout.Preview, true) : null;
+        double extra = subtitle == null ? 0 : layout.ExtraHeight;
+        double subtitleSize = subtitle == null ? 0 : Math.Min(options.SecondarySize / 100d,
+            layout.Width / Math.Max(1, subtitle.Advance));
+        double subtitleOffset = subtitle == null ? 0 : (RowSpacing + extra) / 2;
+
+        double nextOffset = extra + layout.Spacing + (next?.ReadingHeight ?? 0);
+        double laterOffset = nextOffset + layout.Spacing + (later?.ReadingHeight ?? 0);
         double previewOpacity = next == null ? 0 : Opacity(next);
+        double laterOpacity = later == null ? 0 : Opacity(later);
 
         if (settings.Shadow && options.ShadowOpacity > 0)
         {
-            var shadow = shadows[voice];
-            if (layout.Spacing == RowSpacing && extra == 0 && later == null)
-                shadow.Draw(x, y, scale, row.Current.HalfWidth, next?.Preview.HalfWidth ?? 0, opacity, previewOpacity);
-            else
-            {
-                double half = Math.Max(row.Current.HalfWidth, Math.Max(next?.Preview.HalfWidth ?? 0, later?.Preview.HalfWidth ?? 0));
-                if (row.Subtitle.Length > 0)
-                    half = Math.Max(half, Math.Min(layout.Width / 2, canvas.Text.Raster(row.Subtitle, layout.Preview, true).Advance * options.SecondarySize / 200));
-                double top = y - layout.ReadingHeight * scale;
-                double bottom = y + extra + spacing * (later != null ? 2 : next != null ? 1 : 0);
-                shadow.Draw(x, top, scale, half, half, opacity, 1, (bottom - top) / scale);
-            }
+            static Shadow.Band Upcoming(Row? line, double offset, double fade) => line == null ? default :
+                new(line.Preview.HalfWidth, offset - line.ReadingHeight, offset, fade);
+
+            double half = Math.Max(row.Current.HalfWidth, (subtitle?.Advance ?? 0) * subtitleSize / 2);
+            shadows[voice].Draw(x, y, scale, opacity,
+                new(half, -row.ReadingHeight, subtitleOffset),
+                Upcoming(next, nextOffset, previewOpacity),
+                Upcoming(later, laterOffset, laterOpacity));
         }
 
         DrawLine(row, row.Current, x, y, scale, time, opacity);
-        if (row.Subtitle.Length > 0)
-        {
-            var subtitle = canvas.Text.Raster(row.Subtitle, layout.Preview, true);
-            double size = Math.Min(options.SecondarySize / 100d, layout.Width / Math.Max(1, subtitle.Advance));
-            canvas.Text.Draw(subtitle, x, y + (RowSpacing * scale + extra) * .5, scale * size, opacity);
-        }
+        if (subtitle != null)
+            canvas.Text.Draw(subtitle, x, y + subtitleOffset * scale, scale * subtitleSize, opacity);
         if (next != null)
-            DrawLine(next, next.Preview, x, y + spacing + extra, scale, time, previewOpacity);
+            DrawLine(next, next.Preview, x, y + nextOffset * scale, scale, time, previewOpacity);
         if (later != null)
-            DrawLine(later, later.Preview, x, y + 2 * spacing + extra, scale, time, Opacity(later));
+            DrawLine(later, later.Preview, x, y + laterOffset * scale, scale, time, laterOpacity);
     }
 
     void DrawLine(Row row, Shape shape, double x, double y, double scale, double time, double opacity)
@@ -172,7 +171,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
                 var timing = options.ReadingHighlight == ReadingMode.FollowParent ? note : kana;
                 double clock = options.ReadingHighlight == ReadingMode.Static ? double.NegativeInfinity : time;
                 DrawNote(timing, kana.Text, ink, center + positions[j] * size,
-                    y - lift - (ink.Normal.Size * zoom + layout.ReadingHeight) * scale / 2, size, clock, opacity);
+                    y - lift - (ink.Normal.Size * zoom + row.ReadingHeight) * scale / 2, size, clock, opacity);
             }
         }
     }

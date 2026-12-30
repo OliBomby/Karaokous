@@ -187,7 +187,7 @@ public sealed class LyricStyleTests
         {
             options.ShadowOpacity = percent;
             surface.Begin(SkiaSharp.SKColors.White);
-            shadow.Draw(500, 300, 1, 200, 200, 1, 1);
+            shadow.Draw(500, 300, 1, 1, new(200, 0, 0), new(200, LyricLayout.RowSpacing, LyricLayout.RowSpacing));
             canvas.End();
             return surface.Bitmap.GetPixel(500, 300).Red;
         }
@@ -197,6 +197,89 @@ public sealed class LyricStyleTests
         Assert.Equal(255, Draw(0));
         Assert.Equal(0, Draw(100));
         Assert.Equal(255, surface.Bitmap.GetPixel(0, 0).Red);
+    }
+
+    [Fact]
+    public void ReadingsOnTheFirstSingerLeaveTheSecondSingersLyricsAndShadowUnchanged()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        var word = new Syllable(0, 3, "空") { Reading = [new(0, 3, "そら")] };
+        Part[] duet = [
+            new("First", [new([word])]),
+            new("Second", [new([new(0, 3, "One two three")]), new([new(4.1, 5, "Together")])])
+        ];
+
+        byte[] LowerPanel(bool furigana)
+        {
+            settings.Lyrics.Furigana = furigana;
+            using var lyrics = new Lyrics(canvas, duet, settings);
+            surface.Begin(SkiaSharp.SKColors.White);
+            lyrics.Draw(.55);
+            canvas.End();
+            int start = surface.Bitmap.Height * 2 / 3 * surface.Bitmap.RowBytes;
+            return surface.Bitmap.GetPixelSpan()[start..].ToArray();
+        }
+
+        Assert.Equal(LowerPanel(false), LowerPanel(true));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void FuriganaShadowFitsEachLineAndFadesWithItsPreview(int upcoming)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = true, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.Upcoming = upcoming;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        var word = new Syllable(0, 3, "空") { Reading = [new(0, 3, "そら")] };
+        var lines = new List<Phrase> { new([word]) };
+        if (upcoming == 2)
+            lines.Add(new([new(3, 4, "A")]));
+        lines.Add(new([new(4, 5, "A much wider upcoming line")]));
+        using var lyrics = new Lyrics(canvas, [new Part("Singer", lines.ToArray())], settings);
+
+        int x = surface.Bitmap.Width / 2, y = surface.Bitmap.Height / 2;
+        byte Shade(double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.White);
+            lyrics.Draw(time);
+            canvas.End();
+            // Sample outside the short current line and below the preview's letters.
+            int bottom = y + (int)(upcoming * LyricLayout.RowSpacing) + 30;
+            return surface.Bitmap.GetPixel(x + 160, bottom).Red;
+        }
+
+        byte early = Shade(.1);
+        byte fading = Shade(.8);
+        byte full = Shade(2);
+        Assert.True(early > fading && fading > full);
+        Assert.True(surface.Bitmap.GetPixel(x, y - 60).Red < 230);
+        Assert.Equal(255, surface.Bitmap.GetPixel(x + 160, y - 40).Red);
+    }
+
+    [Fact]
+    public void WrappedRowsOnlyReserveFuriganaSpaceWhereReadingsAreVisible()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { LyricSize = 200 };
+        using var canvas = new Canvas(settings);
+        var word = new Syllable(0, 1, "空") { Reading = [new(0, 1, "そら")] };
+        var line = new Phrase([word, new(1, 2, " Long enough"), new(2, 3, " to wrap the lyrics")]);
+        Part[] parts = [new("Singer", [line])];
+        var layout = new LyricLayout(canvas.Text, parts, settings);
+        var rows = layout.Panels(768)[0].Rows;
+        Assert.True(rows.Length > 1);
+        Assert.True(rows[0].ReadingHeight > 0);
+        Assert.All(rows.Skip(1), row => Assert.Equal(0, row.ReadingHeight));
+
+        settings.Lyrics.Furigana = false;
+        var plain = new LyricLayout(canvas.Text, parts, settings);
+        Assert.All(plain.Panels(768)[0].Rows, row => Assert.Equal(0, row.ReadingHeight));
     }
 
     [Fact]
@@ -482,7 +565,8 @@ public sealed class LyricStyleTests
             Assert.Equal(2, row.Current.Readings[0].Length);
             Assert.Equal("Sky", row.Subtitle);
             Assert.InRange(panel.Y - layout.ReadingHeight * panel.Scale, 0, 768);
-            Assert.InRange(panel.Y + (2 * layout.Spacing + layout.ExtraHeight) * panel.Scale, 0, 768);
+            double spacing = layout.Spacing + row.ReadingHeight;
+            Assert.InRange(panel.Y + (2 * spacing + layout.ExtraHeight) * panel.Scale, 0, 768);
         }
     }
 }
