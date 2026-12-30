@@ -16,6 +16,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public enum Result { Stay, Home, Queue, PlayQueue, Perform }
 
     PlaylistPopup? popup;
+    string? titleTheme;
 
     public void ShowTitle() => playback.ShowTitle();
 
@@ -41,6 +42,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public Bitmap? Mask { get; private set => SetProperty(ref field, value); }
     public DrawingImage? Icon { get; private set => SetProperty(ref field, value); }
     public string Title { get; private set => SetProperty(ref field, value); } = "";
+    public string[] WrappedTitle { get; private set => SetProperty(ref field, value); } = [];
     public string Caption { get; private set => SetProperty(ref field, value); } = "";
     public Size CarouselSize { get; private set => SetProperty(ref field, value); }
     public Cover[] Songs { get; private set => SetProperty(ref field, value); } = [];
@@ -66,7 +68,14 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
         Ground = theme.Picture("songs_bg_ground.svg");
         Mask = theme.Picture("songs_bg.svg");
-        Title = song == null && !jobs.InitialLoad.IsCompleted ? "Scanning songs…" : browser.Title(song);
+        var title = song == null && !jobs.InitialLoad.IsCompleted ? "Scanning songs…" : browser.Title(song);
+        var size = BrowserArtwork.CarouselSize(height);
+        if (Title != title || CarouselSize.Width != size.Width || titleTheme != theme.Name)
+        {
+            titleTheme = theme.Name;
+            Title = title;
+            WrappedTitle = WrapTitle(theme, title, size.Width - 44 - 72);
+        }
         Caption = browser.Caption(song, queue.Count);
 
         Icon = BrowserArtwork.VocalIcon(theme, song);
@@ -74,13 +83,27 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         var playlist = actions.Run(OpenPlaylist);
         CaptionCommand = browser.Focus == SongBrowser.Row.Playlist ? playlist : actions.Run(AdvanceCaption);
 
-        CarouselSize = BrowserArtwork.CarouselSize(height);
+        CarouselSize = size;
         Songs = BrowserArtwork.Carousel(theme, CarouselSize, browser, i => i == browser.Index
             ? actions.Run(chooseSong)
             : actions.Run(() => Select(i)));
         Requests = Cover.Requests(theme, CarouselSize.Height, queue.Snapshot(9), stacked: true, _ => playlist);
 
         return this;
+    }
+
+    static string[] WrapTitle(MenuTheme theme, string title, double width)
+    {
+        var lines = theme.WrapLabel("songs_song", title, width);
+        if (lines.Length == 1)
+            return [];
+        if (lines.Length <= 3)
+            return lines;
+
+        // The title band will scale down tall blocks. Reflow at that smaller
+        // size to use the full width and keep the song name after a long artist list.
+        lines = theme.WrapLabel("songs_song", title, width * 1.6);
+        return lines.Length <= 4 ? lines : [lines[0], lines[1] + " …", lines[^1]];
     }
 
     /// <summary>Refreshes the list and enables previews when the browser becomes active.</summary>

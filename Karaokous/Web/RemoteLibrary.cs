@@ -1,0 +1,135 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+
+namespace Karaokous;
+
+internal static partial class Remote
+{
+    const int PageSize = 50;
+    const int SuggestionLimit = 10;
+
+    static bool TrySource(string? value, out SongSource source) =>
+        Enum.TryParse(value ?? nameof(SongSource.Both), ignoreCase: true, out source) && Enum.IsDefined(source);
+
+    /// <summary>Use the catalog's stable artist order unless a guest requests another column.</summary>
+    static async Task<IResult> Library(Catalog catalog, string? sort, string? order, string? source,
+        int? page, CancellationToken token)
+    {
+        if (!TrySource(source, out var selected) || page < 1)
+            return Results.BadRequest();
+
+        await catalog.ReadyFor(selected).WaitAsync(token);
+        var songs = Browse(catalog, selected, fallbackToLocal: page.HasValue);
+        var ordered = sort?.ToLowerInvariant() switch
+        {
+            "title" => songs.OrderBy(song => song.Title).ToArray(),
+            "edition" => songs.OrderBy(song => song.Edition).ToArray(),
+            "language" => songs.OrderBy(song => song.Language).ToArray(),
+            "creator" => songs.OrderBy(song => song.Creator).ToArray(),
+            _ => songs
+        };
+        return ListSongs(catalog, ordered, page, search: false, descending: order == "descending");
+    }
+
+    static async Task<IResult> Search(Catalog catalog, JsonElement body, bool suggest, CancellationToken token)
+    {
+        if (Text(body, "query") is not string query || !TrySource(Text(body, "source"), out var source))
+            return Results.BadRequest();
+
+        int? page = null;
+        if (body.TryGetProperty("page", out _))
+        {
+            if (Number(body, "page") is not long value || value is < 1 or > int.MaxValue)
+                return Results.BadRequest();
+            page = (int)value;
+        }
+
+        await catalog.ReadyFor(source).WaitAsync(token);
+        var songs = Browse(catalog, source, fallbackToLocal: suggest || page.HasValue);
+        if (suggest)
+            return Results.Json(Suggestions(songs, query).Select(song => Listing(song, search: false)), Json);
+
+        var matches = query.Length == 0 ? songs : songs.Where(song => song.Matches(query)).ToArray();
+        return ListSongs(catalog, matches, page, search: true);
+    }
+
+    // A guest may have saved Remote on a previous visit. Fall back to the local
+    // library if the host has since disconnected the last repository.
+    static Song[] Browse(Catalog catalog, SongSource source, bool fallbackToLocal) =>
+        catalog.ForSource(fallbackToLocal && !catalog.HasRemoteSongs ? SongSource.Local : source);
+
+    static IResult ListSongs(Catalog catalog, Song[] songs, int? page, bool search, bool descending = false)
+    {
+        // Older themes expect the full array when they omit the page parameter.
+        if (page == null)
+        {
+            var ordered = descending ? songs.Reverse() : songs;
+            return Results.Json(ordered.Select(song => Listing(song, search)), Json);
+        }
+
+        // Clamp after a rescan removes songs. Slice before checking recording
+        // availability so only the visible page needs to touch the filesystem.
+        int pages = Math.Max(1, (int)Math.Ceiling(songs.Length / (double)PageSize));
+        int current = Math.Min(page.Value, pages);
+        int start = (current - 1) * PageSize;
+        int count = Math.Min(PageSize, songs.Length - start);
+        var rows = Enumerable.Range(start, count)
+            .Select(i => Listing(songs[descending ? songs.Length - 1 - i : i], search));
+        return Results.Json(new
+        {
+            songs = rows,
+            page = current,
+            pages,
+            total = songs.Length,
+            indexing = !catalog.ReadyFor(SongSource.Remote).IsCompleted,
+            hasRemote = catalog.HasRemoteSongs
+        }, Json);
+    }
+
+    // Keep the typeahead ranking stable without sorting or sending the entire catalog.
+    internal static IEnumerable<Song> Suggestions(Song[] songs, string query)
+    {
+        if (query.Length == 0)
+            return [];
+
+        var prefixes = new List<Song>();
+        var exactCase = new List<Song>();
+        var other = new List<Song>();
+        foreach (var song in songs)
+        {
+            string name = $"{song.Artist} {song.Title}";
+            int position = name.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+            if (position == 0)
+            {
+                prefixes.Add(song);
+                if (prefixes.Count == SuggestionLimit)
+                    break;
+            }
+            else if (position > 0 && exactCase.Count < SuggestionLimit)
+            {
+                if (name.Contains(query, StringComparison.Ordinal))
+                    exactCase.Add(song);
+                else if (other.Count < SuggestionLimit)
+                    other.Add(song);
+            }
+        }
+        return prefixes.Concat(exactCase).Concat(other).Take(SuggestionLimit);
+    }
+
+    /// <summary>Formats a song for the phone API without exposing its local file paths.</summary>
+    static object Listing(Song song, bool search) => new
+    {
+        song.Artist,
+        song.Title,
+        song.Edition,
+        song.Language,
+        song.Creator,
+        song.ProvidedBy,
+        song.IsRemote,
+        song.Available,
+        song.Comment,
+        ChartId = song.Id,
+        HasError = false,
+        name = search ? null : $"{song.Artist} {song.Title}"
+    };
+}

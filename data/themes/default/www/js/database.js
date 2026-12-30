@@ -4,33 +4,24 @@
     var table = $("#database-songs");
     var sort = "artist";
     var order = "ascending";
-    var latestRequest = 0;
     var songs = [];
-
-    function refresh() {
-        var request = ++latestRequest;
-        var options = { source: databaseSource(), sort: sort, order: order };
-        $.get("api/getDataBase.json", options, function (data) {
-            if (request !== latestRequest) return;
-            songs = data;
-            clearTable("database-songs");
-            table.find("tbody").append(buildTable(songs));
-            if (!songs.length) {
-                buildAlertMessage("no_songs_found_with_current_filter.", "warning");
-            }
+    var pages = songPager(table.closest(".table-responsive"), function (page) {
+        return $.get("api/getDataBase.json", {
+            source: databaseSource(), sort: sort, order: order, page: page
         });
-    }
-
-    $("#refresh-database").click(refresh);
-    $("#database-source").on("change", function () {
-        // A source change in Search also invalidates the hidden database.
-        ++latestRequest;
+    }, function (rows) {
+        songs = rows;
         clearTable("database-songs");
-        songs = [];
-        if ($("#database").hasClass("active")) refresh();
+        table.find("tbody").append(buildTable(rows));
+    });
+
+    $("#refresh-database").click(pages.refresh);
+    $("#database-source").on("change", function () {
+        pages.clear();
+        if ($("#database").hasClass("active")) pages.first();
     });
     $("a[href='#database']").click(function () {
-        if (!songs.length) refresh();
+        if (!songs.length || databaseSource() === "localcached") pages.refresh();
     });
 
     table.on("click", "a[id^='sort-by-']", function (event) {
@@ -42,7 +33,7 @@
         if (order === "descending") {
             $(this).find("span").removeClass("glyphicon-menu-down").addClass("glyphicon-menu-up");
         }
-        refresh();
+        pages.first();
     });
 
     table.on("click", "tr[id^='database-songs-']", function () {
@@ -50,5 +41,5 @@
         addSong(JSON.stringify(songs[index]));
     });
 
-    refresh();
+    pages.first();
 })();

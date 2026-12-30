@@ -124,7 +124,16 @@ Open **Configure → Repositories → Add repository**. Press **Enter** to accep
 
 Karaokous downloads the catalog, tags and timed subtitles first. You can use the menus while the library scans in the background. Local songs and saved requests become available before the remaining repository charts finish loading.
 
-In the song browser, press **↑** three times from the song row to reach **Source**, then use **← / →** to choose **Local** (default), **Remote** or **Both**. Karaokous remembers your choice in your profile. Local includes charts added through **Paths**, including local Mugen folders. Songs from connected repositories stay under Remote after download. Cached songs use embedded artwork or a video frame for their cover when available.
+When an enabled repository has songs to browse, press **↑** three times from the song row to reach **Source**. Use **← / →** to switch views. Karaokous remembers your choice in your profile.
+
+| Source | Songs shown |
+|---|---|
+| **Local** (default) | Charts added through **Paths**, including local Mugen folders |
+| **Local + cached** | Local songs and repository songs whose recordings are already on disk |
+| **Remote** | All songs from connected repositories, including cached songs |
+| **Both** | The entire library |
+
+Cached songs use embedded artwork or a video frame for their cover when available. If no repository songs are available, the browser hides **Source** and shows local songs without overwriting your preference.
 
 When someone queues or plays a remote song, Karaokous downloads its recording and checks for playable audio before caching it. With volume normalization enabled, playback waits for a valid loudness reading. Karaokous reuses saved readings for unchanged recordings. Browsing alone leaves recordings on the server. Press **Ctrl+D** to prepare a song ahead of time.
 
@@ -138,7 +147,9 @@ When someone queues or plays a remote song, Karaokous downloads its recording an
 2. Set **Configure → Game → Webserver access** to **Local network**.
 3. Return to the home screen. Guests can scan the QR code, enter a name, search for a song and add it to the playlist.
 
-Guests can use the **Source** dropdown in **View database** or **Search and add**. Each web browser starts on **Local** and remembers its own choice for both tabs and search suggestions. The host and other guests keep their own filters.
+**View database** and **Search and add** show up to 50 songs per page. Use the arrows above or below the results, or enter a page number to jump ahead. Sorting and searching cover the full selected source.
+
+When repository songs are available, both tabs share a **Source** dropdown with the same four choices as the desktop. Each web browser starts on **Local** and remembers its choice for both tabs and search suggestions. The host and other guests keep their own filters.
 
 Anyone who can reach the guest page can edit the queue. Choose **This computer** for local access only or **Off** to stop sharing. The default local address is [localhost:8000](http://127.0.0.1:8000).
 

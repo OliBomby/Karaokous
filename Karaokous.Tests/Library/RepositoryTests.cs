@@ -135,6 +135,10 @@ public sealed class RepositoryTests
         }
 
         await ChangeSource(Key.Right);
+        Assert.Equal(local, Assert.Single(picker.Visible));
+        Assert.Contains("Local + cached", picker.Caption(local, 0));
+        Assert.Equal(SongSource.LocalCached, Settings.Load().BrowserSource);
+        await ChangeSource(Key.Right);
         Assert.Equal(remote, Assert.Single(picker.Visible));
         Assert.Contains("Remote", picker.Caption(remote, 0));
         var reopened = new SongBrowser(catalog, Settings.Load());
@@ -146,6 +150,9 @@ public sealed class RepositoryTests
         Directory.CreateDirectory(source.MediaFolder);
         File.Copy(profile.Audio, remote.Audio);
         Assert.Contains("cached", picker.Title(remote));
+        await ChangeSource(Key.Left);
+        Assert.Equal(catalog.Songs, picker.Visible);
+        await ChangeSource(Key.Right);
         await ChangeSource(Key.Right);
         Assert.Equal(2, picker.Count);
         Assert.Equal(SongSource.Both, Settings.Load().BrowserSource);
@@ -174,6 +181,35 @@ public sealed class RepositoryTests
         Assert.DoesNotContain(profile.Temp.FullName, item.GetRawText());
         using var search = await phone.PostAsJsonAsync("/api/search", new { query = remote.Title, source = "local" }, token);
         Assert.Empty((await search.Content.ReadFromJsonAsync<JsonElement[]>(token))!);
+
+        async Task<JsonElement> Page(string view) =>
+            await phone.GetFromJsonAsync<JsonElement>("/api/getDataBase.json?page=1&source=" + view, token);
+
+        var cached = await Page("localcached");
+        Assert.True(cached.GetProperty("hasRemote").GetBoolean());
+        Assert.Equal(2, cached.GetProperty("total").GetInt32());
+        using var hits = await phone.PostAsJsonAsync("/api/search", new { query = remote.Title, source = "localcached", page = 1 }, token);
+        var first = await hits.Content.ReadFromJsonAsync<JsonElement>(token);
+        Assert.Equal(remote.Id, first.GetProperty("songs")[0].GetProperty("ChartId").GetInt64());
+
+        File.Delete(remote.Audio);
+        Assert.Equal(1, (await Page("localcached")).GetProperty("total").GetInt32());
+        using var suggestions = await phone.PostAsJsonAsync("/api/suggest", new { query = remote.Title, source = "localcached" }, token);
+        Assert.Empty((await suggestions.Content.ReadFromJsonAsync<JsonElement[]>(token))!);
+        Assert.Equal(1, (await Page("remote")).GetProperty("total").GetInt32());
+
+        source.Enabled = false;
+        catalog.Scan([profile.Songs], token: token);
+        await picker.RefreshAsync();
+        Assert.Equal(local, Assert.Single(picker.Visible));
+        Assert.Equal(SongSource.Remote, settings.BrowserSource);
+        var fallback = await Page("remote");
+        Assert.False(fallback.GetProperty("hasRemote").GetBoolean());
+        Assert.Equal(local.Id, fallback.GetProperty("songs")[0].GetProperty("ChartId").GetInt64());
+        source.Enabled = true;
+        catalog.Scan([profile.Songs], token: token);
+        await picker.RefreshAsync();
+        Assert.Equal(remote, Assert.Single(picker.Visible));
     }
 
     [Fact]

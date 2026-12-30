@@ -60,7 +60,7 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Web server access and restarts | [GuestServer](Karaokous/Web/GuestServer.cs) | Change access in Game while a phone is connected |
 | Scan, loudness and export jobs | [BackgroundJobs](Karaokous/App/BackgroundJobs.cs) | Rescan with Ctrl+R and [export an off-vocal mix](#off-vocal-mixes) |
 | The phone API | [Remote](Karaokous/Web/Remote.cs) | `GuestTests` |
-| Phone search suggestions | [search.js](data/themes/default/www/js/search.js) | [SearchTests](Karaokous.Tests/Web/SearchTests.cs) |
+| Phone pagination and search suggestions | [RemoteLibrary](Karaokous/Web/RemoteLibrary.cs), [songs.js](data/themes/default/www/js/songs.js) and [search.js](data/themes/default/www/js/search.js) | `GuestTests` and [SearchTests](Karaokous.Tests/Web/SearchTests.cs) |
 | Cyrillic lookalikes in Latin words | [LyricText](Karaokous/Graphics/LyricText.cs) | `LyricTextTests` and `RenderingTests` |
 | Subtitle timing, readings and alternate text | [TimedLyrics](Karaokous/Library/TimedLyrics.cs), [ASS](Karaokous/Library/Ass.cs) and [TTML](Karaokous/Library/Ttml.cs) | `SubtitleTests` |
 | Catalog metadata, caching and downloads | [Mugen](Karaokous/Library/Mugen.cs), [RepositoryStore](Karaokous/Library/RepositoryStore.cs) and [MediaDownloads](Karaokous/App/MediaDownloads.cs) | `RepositoryTests` uses temporary media and a simulated service |

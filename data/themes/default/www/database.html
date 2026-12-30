@@ -1,10 +1,11 @@
 <!-- Database tab. This shows our whole collection of songs. -->
 <div class="container-fluid">
 	<div class="col-sm-12 database-controls">
-		<div id="source-picker" class="input-group">
+		<div id="source-picker" class="input-group" hidden>
 			<label for="database-source" class="input-group-addon">song_source</label>
 			<select id="database-source" class="form-control">
 				<option value="local">source_local</option>
+				<option value="localcached">source_local_cached</option>
 				<option value="remote">source_remote</option>
 				<option value="both">source_both</option>
 			</select>

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Avalonia.Controls;
@@ -132,6 +133,70 @@ public sealed class GuestTests
 
         foreach (string url in new[] { "", "http://localhost:8000", "http://[::1]/", "bad url", "file:///songs" })
             Assert.True(!new GuestAddress(local, url).CanScan, $"text only for '{url}'");
+    }
+
+    [Fact]
+    public async Task DatabaseAndSearchPageAfterSortingAndFiltering()
+    {
+        using var profile = new TestProfile();
+        File.WriteAllBytes(profile.Audio, []);
+        for (int i = 0; i < 116; i++)
+        {
+            string title = i % 2 == 0 ? "Été" : "Winter";
+            File.WriteAllText(Path.Combine(profile.Songs, $"{i}.txt"), $"""
+                #TITLE:{title} {115 - i:000}
+                #ARTIST:Band {i:000}
+                #AUDIO:back.ogg
+                #BPM:120
+                : 0 4 3 Test
+                E
+                """);
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs], token: token);
+        var settings = new Settings { Port = 0 };
+        await using var app = Remote.Start(settings, catalog, new Playlist(settings));
+        using var phone = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        const string url = "/api/getDataBase.json?sort=title&order=descending";
+
+        var ids = new List<long>();
+        for (int page = 1; page <= 3; page++)
+        {
+            var data = await phone.GetFromJsonAsync<JsonElement>($"{url}&page={page}", token);
+            Assert.Equal(116, data.GetProperty("total").GetInt32());
+            Assert.Equal(3, data.GetProperty("pages").GetInt32());
+            Assert.Equal(page, data.GetProperty("page").GetInt32());
+            Assert.False(data.GetProperty("hasRemote").GetBoolean());
+            var rows = data.GetProperty("songs");
+            Assert.Equal(page == 3 ? 16 : 50, rows.GetArrayLength());
+            ids.AddRange(rows.EnumerateArray().Select(s => s.GetProperty("ChartId").GetInt64()));
+        }
+        Assert.Equal(catalog.Songs.OrderByDescending(s => s.Title).Select(s => s.Id), ids);
+
+        async Task<JsonElement> Search(string query, int page)
+        {
+            using var response = await phone.PostAsJsonAsync("/api/search", new { query, page }, token);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>(token);
+        }
+
+        var matches = await Search("ete", 2);
+        Assert.Equal(58, matches.GetProperty("total").GetInt32());
+        Assert.Equal(8, matches.GetProperty("songs").GetArrayLength());
+        Assert.Equal("Band 100", matches.GetProperty("songs")[0].GetProperty("Artist").GetString());
+        Assert.Equal(3, (await Search("", int.MaxValue)).GetProperty("page").GetInt32());
+        Assert.Equal(0, (await Search("missing song", 1)).GetProperty("songs").GetArrayLength());
+        using var invalid = await phone.GetAsync(url + "&page=0", token);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var badPage = await phone.PostAsJsonAsync("/api/search", new { query = "", page = -1 }, token);
+        Assert.Equal(HttpStatusCode.BadRequest, badPage.StatusCode);
+        using var suggestions = await phone.PostAsJsonAsync("/api/suggest", new { query = "Band" }, token);
+        var hits = await suggestions.Content.ReadFromJsonAsync<JsonElement[]>(token);
+        Assert.Equal(10, hits!.Length);
+        Assert.Equal(catalog.Songs[0].Id, hits[0].GetProperty("ChartId").GetInt64());
+        Assert.DoesNotContain(profile.Songs, hits[0].GetRawText());
     }
 
     [Fact]

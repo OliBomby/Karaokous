@@ -17,7 +17,19 @@
                Margin="0,27,68,0" MaxWidth="600" Stretch="Uniform" StretchDirection="DownOnly" />
         <Viewbox>
             <Grid Width="{Binding CarouselSize.Width}" Height="{Binding CarouselSize.Height}">
-                <app:ThemeText Face="songs_song" Text="{Binding Title}" Margin="44,142,72,0" />
+                <app:ThemeText Face="songs_song" Text="{Binding Title}" Margin="44,142,72,0"
+                               IsVisible="{Binding !WrappedTitle.Length}" />
+                <Viewbox Margin="44,142,72,0" MaxHeight="78" HorizontalAlignment="Left"
+                         VerticalAlignment="Center" StretchDirection="DownOnly" IsVisible="{Binding !!WrappedTitle.Length}"
+                         AutomationProperties.Name="{Binding Title}">
+                    <ItemsControl ItemsSource="{Binding WrappedTitle}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <app:ThemeText Face="songs_song" Text="{Binding}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Viewbox>
 
                 <app:CoversView ItemsSource="{Binding Songs}" />
                 <app:CoversView ItemsSource="{Binding Requests}" />

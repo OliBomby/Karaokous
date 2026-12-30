@@ -44,7 +44,7 @@ internal sealed class Typography(string theme) : IDisposable
     }
 
     /// <summary>Builds a shaped text layout using the active theme and fallback fonts.</summary>
-    TextBlock Layout(string text, Style style, bool lyric)
+    TextBlock Layout(string text, Style style, bool lyric, float? maxWidth = null)
     {
         var font = new FontStyle
         {
@@ -54,7 +54,7 @@ internal sealed class Typography(string theme) : IDisposable
             FontItalic = style.Slant != 0
         };
 
-        var layout = new TextBlock { FontMapper = Fonts };
+        var layout = new TextBlock { FontMapper = Fonts, MaxWidth = maxWidth };
 
         if (lyric && text.Contains(' '))
         {
@@ -82,6 +82,23 @@ internal sealed class Typography(string theme) : IDisposable
         Fonts.Shape(layout, style.Weight);
 
         return layout;
+    }
+
+    /// <summary>Break at shaped word boundaries before allocating any label bitmaps.</summary>
+    public string[] WrapLabel(string text, Style style, double width)
+    {
+        float available = (float)Math.Min(width * Quality, MaxTextureWidth * .9);
+        var layout = Layout(text, style, lyric: false, available);
+        if (layout.LineCount <= 1)
+            return [text];
+
+        // RichTextKit counts code points, whereas string ranges use UTF-16 offsets.
+        return layout.Lines.Select(line =>
+        {
+            int start = layout.CodePointToCharacterIndex(line.Start);
+            int end = layout.CodePointToCharacterIndex(line.End);
+            return text[start..end].Trim();
+        }).ToArray();
     }
 
     /// <summary>
@@ -169,6 +186,13 @@ internal sealed class Typography(string theme) : IDisposable
     public Raster Render(string text, Style style, bool lyric, bool italic = false)
     {
         var layout = Layout(text, style, lyric);
+        // Single-line surfaces such as the queue and stage also show song metadata.
+        // Keep both ends of exceptionally long labels and leave room for stroke and padding.
+        if (!lyric && layout.MeasuredWidth > MaxTextureWidth * .9)
+        {
+            var lines = WrapLabel(text, style, MaxTextureWidth * .4 / Quality);
+            layout = Layout($"{lines[0]} … {lines[^1]}", style, lyric: false);
+        }
         using var outlinePath = Outline(layout, italic, out int height);
 
         // Bold outlines can overlap. Simplify the finished path so its even-odd

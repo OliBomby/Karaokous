@@ -13,11 +13,12 @@ function databaseSource() {
     var key = "karaokous.songSource";
     try {
         var saved = localStorage.getItem(key);
-        if (saved === "local" || saved === "remote" || saved === "both") picker.val(saved);
+        if (["local", "localcached", "remote", "both"].includes(saved)) picker.val(saved);
     } catch (error) {
         // The dropdown still works if browser storage is disabled.
     }
-    picker.on("change", function () {
+    picker.on("change", function (event, temporary) {
+        if (temporary) return;
         try {
             localStorage.setItem(key, databaseSource());
         } catch (error) {
@@ -25,6 +26,97 @@ function databaseSource() {
         }
     });
 })();
+
+// Local results can arrive before repository indexing finishes. Reveal the
+// source picker as soon as the host has a usable remote catalog.
+var sourceCheck;
+function updateSources(data) {
+    function show(available) {
+        $("#source-picker").prop("hidden", !available);
+        if (!available && databaseSource() !== "local") {
+            $("#database-source").val("local").trigger("change", [true]);
+        }
+    }
+
+    if (!data.indexing) {
+        if (sourceCheck) sourceCheck.abort();
+        show(data.hasRemote);
+    } else if (!sourceCheck) {
+        sourceCheck = $.get("api/hasRemote").done(show).always(function () {
+            sourceCheck = null;
+        });
+    }
+}
+
+// Both tabs keep their own page and cancel superseded requests. The two
+// controls share the same state so long lists can be paged from either end.
+function songPager(list, request, render) {
+    var current = 1;
+    var pending;
+    var top = $(
+        '<nav class="song-pages" hidden>' +
+        '<button type="button" class="btn btn-secondary previous"><i class="glyphicon glyphicon-chevron-left"></i> <span></span></button>' +
+        '<label><span></span> <input type="number" min="1" inputmode="numeric" class="form-control"> / <output></output></label>' +
+        '<button type="button" class="btn btn-secondary next"><span></span> <i class="glyphicon glyphicon-chevron-right"></i></button>' +
+        '</nav>'
+    );
+    top.find(".previous span").text(translations.previous_page || "Previous");
+    top.find(".next span").text(translations.next_page || "Next");
+    top.find("label span").text(translations.page || "Page");
+    var bottom = top.clone();
+    var bars = top.add(bottom);
+    list.before(top).after(bottom);
+
+    function load(page, scroll) {
+        if (pending) pending.abort();
+        list.attr("aria-busy", "true");
+        pending = request(page);
+        pending.always(function () {
+            // A source fallback in the success handler may start another request.
+            list.attr("aria-busy", "false");
+            pending = null;
+        }).done(function (data) {
+            current = data.page;
+            render(data.songs);
+            bars.prop("hidden", data.pages <= 1);
+            bars.find(".previous").prop("disabled", current === 1);
+            bars.find(".next").prop("disabled", current === data.pages);
+            bars.find("input").attr("max", data.pages).val(current);
+            bars.find("output").text(data.pages);
+            if (!data.total) buildAlertMessage("no_songs_found_with_current_filter.", "warning");
+            if (scroll && top.is(":visible")) top[0].scrollIntoView({ block: "start" });
+            updateSources(data);
+        }).fail(function (_, status) {
+            if (status !== "abort") buildAlertMessage("failed_loading_songs", "danger");
+        });
+    }
+
+    bars.find("button").click(function () {
+        var step = $(this).hasClass("next") ? 1 : -1;
+        load(current + step, bottom[0].contains(this));
+    });
+    bars.find("input").on("change", function () {
+        var page = Number(this.value);
+        if (this.value && this.validity.valid && page !== current) {
+            load(page, bottom[0].contains(this));
+        } else {
+            this.value = current;
+        }
+    }).on("keydown", function (event) {
+        if (event.key === "Enter") this.blur();
+    });
+
+    return {
+        first: function () { load(1); },
+        refresh: function () { load(current); },
+        clear: function () {
+            if (pending) pending.abort();
+            current = 1;
+            render([]);
+            bars.prop("hidden", true);
+        }
+    };
+}
 
 function remoteLabel(song) {
     if (!song.IsRemote) return "";

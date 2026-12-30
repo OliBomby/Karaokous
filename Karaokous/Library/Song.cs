@@ -48,7 +48,8 @@ internal sealed record Part(string Name, Phrase[] Lines)
 /// <param name="Sections">Section start times in seconds, used by the skip shortcuts.</param>
 internal sealed record Chart(Part[] Parts, double[] Sections);
 
-internal enum SongSource { Both, Local, Remote }
+// Values are persisted in the host profile. The browser has its own display order.
+internal enum SongSource { Both, Local, Remote, LocalCached }
 
 /// <summary>Catalog metadata and resolved media paths for one playable chart.</summary>
 internal sealed record Song(string File, string Artist, string Title, string Audio)

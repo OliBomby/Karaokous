@@ -15,6 +15,65 @@ namespace Karaokous.Tests;
 public sealed class BrowserTests
 {
     [AvaloniaFact]
+    public async Task BrowserWrapsArtistCreditsBeforeRasterizingAndReflowsOnResize()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        using var host = DesktopHost.Create(new Settings());
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        var catalog = host.Services.GetRequiredService<Catalog>();
+        var window = host.Services.GetRequiredService<MainWindow>();
+        var view = new BrowserView { DataContext = browser };
+        ThemeText.SetPalette(view, theme);
+        window.Content = view;
+        window.Show();
+
+        async Task Show(string artist)
+        {
+            File.WriteAllText(profile.Main, $"""
+                #TITLE:Sunny Afternoon
+                #ARTIST:{artist}
+                #BPM:120
+                #AUDIO:back.ogg
+                : 0 4 3 Test
+                E
+                """);
+            catalog.Scan([profile.Songs], force: true, token: TestContext.Current.CancellationToken);
+            await browser.Picker.RefreshAsync();
+            browser.RefreshView(theme, actions, 768, () => { });
+            Dispatcher.UIThread.RunJobs();
+            view.UpdateLayout();
+        }
+
+        string artists = string.Join(", ", Enumerable.Repeat("Mira and Leo", 10));
+        await Show(artists);
+        Assert.Equal(2, browser.WrappedTitle.Length);
+        Assert.Equal(browser.Title, string.Join(" ", browser.WrappedTitle));
+        browser.RefreshView(theme, actions, 384, () => { });
+        Assert.Empty(browser.WrappedTitle);
+
+        // A single bitmap of these credits would exceed the 16,384 pixel texture limit.
+        await Show(string.Join(", ", Enumerable.Repeat(artists, 12)));
+        Assert.StartsWith("Mira", browser.WrappedTitle[0]);
+        Assert.EndsWith("Sunny Afternoon", browser.WrappedTitle[^1]);
+        var lines = view.GetVisualDescendants().OfType<ThemeText>()
+            .Where(t => t.Face == "songs_song" && t.IsVisible).ToArray();
+        Assert.Equal(browser.WrappedTitle, lines.Select(t => t.Text));
+        Assert.All(lines, line =>
+            Assert.InRange(line.TranslatePoint(new Point(0, line.Bounds.Height), view)!.Value.Y, 0, 500));
+        Assert.True(theme.Label("mainmenu_option", browser.Title).Image.PixelSize.Width <= 16384);
+        Assert.True(theme.Label("sing-songinfo", browser.Title).Image.PixelSize.Width <= 16384);
+        string unspaced = string.Concat(Enumerable.Repeat("星空🎤", 300));
+        var wrapped = theme.WrapLabel("songs_song", unspaced, 1250);
+        Assert.True(wrapped.Length > 1);
+        Assert.Equal(unspaced, string.Concat(wrapped));
+        Assert.All(wrapped, line => Assert.True(theme.Label("songs_song", line).Image.PixelSize.Width <= 16384));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task WiderBrowserFitsMoreCoversBelowTheTitle()
     {
         using var profile = new TestProfile();
@@ -308,7 +367,7 @@ public sealed class BrowserTests
     }
 
     [Fact]
-    public void VerticalArrowsStopAtBothEndsOfTheBrowserOptions()
+    public void VerticalArrowsSkipSourceWithoutAUsableRepositoryAndStopAtBothEnds()
     {
         using var profile = new TestProfile();
         using var host = DesktopHost.Create(new Settings());
@@ -325,10 +384,8 @@ public sealed class BrowserTests
         Press(Key.Up, SongBrowser.Row.Songs);
         Press(Key.Up, SongBrowser.Row.Sort);
         Press(Key.Up, SongBrowser.Row.Filter);
-        Press(Key.Up, SongBrowser.Row.Source);
         Press(Key.Up, SongBrowser.Row.Details);
         Press(Key.Up, SongBrowser.Row.Details);
-        Press(Key.Down, SongBrowser.Row.Source);
         Press(Key.Down, SongBrowser.Row.Filter);
     }
 

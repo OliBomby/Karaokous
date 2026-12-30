@@ -19,7 +19,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     static readonly string[] Orders = ["Artist", "Title", "Edition", "Genre", "Language", "Year", "Most sung", "Random"];
     static readonly string[] Filters = ["All songs", "Solo", "Duets and groups", "Favorites"];
-    static readonly SongSource[] Sources = Enum.GetValues<SongSource>();
+    static readonly SongSource[] Sources = [SongSource.Local, SongSource.LocalCached, SongSource.Remote, SongSource.Both];
 
     int revision;
     Song[] visible = [];
@@ -56,10 +56,18 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public async Task<bool> RefreshAsync()
     {
         int request = ++revision;
-        var songs = catalog.ForSource(settings.BrowserSource);
+        // Keep the saved choice through startup, disabled repositories and offline use.
+        if (!catalog.HasRemoteSongs && Focus == Row.Source)
+            Focus = Row.Filter;
+        var source = catalog.HasRemoteSongs ? settings.BrowserSource : SongSource.Local;
         var sort = (Sort)order;
         var category = (Filter)filter;
         string query = search;
+        var songs = source == SongSource.LocalCached
+            ? await Task.Run(() => catalog.ForSource(source))
+            : catalog.ForSource(source);
+        if (request != revision)
+            return false;
 
         // The catalog already has the default artist, title and file order.
         if (sort != Sort.Artist || category != Filter.All || query.Length != 0)
@@ -127,8 +135,12 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public void FocusSongs() => Focus = Row.Songs;
 
     /// <summary>Stop vertical navigation at the playlist and details rows.</summary>
-    public void MoveFocus(int direction) =>
+    public void MoveFocus(int direction)
+    {
         Focus = (Row)Math.Clamp((int)Focus + direction, (int)Row.Playlist, (int)Row.Details);
+        if (Focus == Row.Source && !catalog.HasRemoteSongs)
+            Focus = direction > 0 ? Row.Details : Row.Filter;
+    }
 
     public void ChangeSort(int direction) => order = (order + direction + Orders.Length) % Orders.Length;
 
@@ -136,6 +148,9 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     public void ChangeSource(int direction)
     {
+        if (!catalog.HasRemoteSongs)
+            return;
+
         int index = Array.IndexOf(Sources, settings.BrowserSource);
         settings.BrowserSource = Sources[(index + direction + Sources.Length) % Sources.Length];
         settings.Save();
@@ -209,6 +224,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
             Row.Playlist => "↵ open the playlist menu",
             Row.Sort => $"↔ sort order:  {Orders[order]}",
             Row.Filter => $"↔ type filter:  {Filters[filter]}",
+            Row.Source when settings.BrowserSource == SongSource.LocalCached => "↔ source:  Local + cached",
             Row.Source => $"↔ source:  {settings.BrowserSource}",
             Row.Details => $"{song?.Genre}   {song?.Year}   {song?.Language}   {song?.Creator}",
             _ when search != "" => search,

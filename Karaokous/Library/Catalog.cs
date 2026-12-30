@@ -18,13 +18,32 @@ internal sealed class Catalog(Settings? settings = null)
         string? Subtitle = null, long LyricsStamp = 0);
 
     // Keep source changes instant even when a repository contains thousands of charts.
-    sealed record Snapshot(Song[] All, Song[] Local, Song[] Remote);
+    sealed record Snapshot(Song[] All, Song[] Local, Song[] Remote)
+    {
+        readonly string[] mediaFolders = Remote.Select(s => Path.GetDirectoryName(s.Audio)!).Distinct().ToArray();
+
+        // A repository can have tens of thousands of songs but just a handful of downloads.
+        // List the cache once per folder instead of testing every possible recording on disk.
+        public Song[] LocalAndCached()
+        {
+            var cached = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            foreach (string folder in mediaFolders)
+            {
+                if (Directory.Exists(folder))
+                    cached.UnionWith(Directory.EnumerateFiles(folder));
+            }
+            return cached.Count == 0 ? Local : All.Where(s => !s.IsRemote || cached.Contains(s.Audio)).ToArray();
+        }
+    }
     volatile Snapshot snapshot = new([], [], []);
 
     public Song[] Songs => snapshot.All;
+    public bool HasRemoteSongs => snapshot.Remote.Length != 0;
+
     public Song[] ForSource(SongSource source) => source switch
     {
         SongSource.Local => snapshot.Local,
+        SongSource.LocalCached => snapshot.LocalAndCached(),
         SongSource.Remote => snapshot.Remote,
         _ => snapshot.All
     };

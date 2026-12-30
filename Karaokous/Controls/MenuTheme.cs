@@ -32,6 +32,9 @@ internal sealed class MenuTheme(string name) : IDisposable
     /// <summary>Resolves the text metrics for a named menu element.</summary>
     public Style Style(string face) => type.StyleFor(face);
 
+    public string[] WrapLabel(string face, string text, double width) =>
+        type.WrapLabel(text, Style(face), width);
+
     /// <summary>Reuses the guest notice shadow while the menu selection changes.</summary>
     public Bitmap NoticeShadow(double textWidth)
     {
