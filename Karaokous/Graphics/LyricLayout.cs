@@ -171,7 +171,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         {
             var font = inks[i].Normal;
             double advance = bounds[i].Width;
-            if (font.Family != style.Family || font.Weight != style.Weight)
+            if (font.Family != style.Family || font.Weight != style.Weight || font.Border != style.Border)
                 advance = text.Measure([notes[i]], font)[0].Width;
 
             var reading = notes[i].Reading;

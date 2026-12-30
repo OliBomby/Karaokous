@@ -20,8 +20,14 @@ internal sealed record Syllable(double Start, double End, string Text, double? P
 }
 
 /// <summary>Optional suggestions. No embedded scripts or drawing commands reach the renderer.</summary>
-internal sealed record LyricHints(string? Font = null, string? Color = null, bool Bold = false,
-    bool Italic = false, HighlightTransition? Transition = null, bool Jump = false);
+internal sealed record LyricHints(string? Font = null, string? Color = null, int? Weight = null,
+    bool Italic = false, HighlightTransition? Transition = null, bool Jump = false, ChartOutline Outline = default)
+{
+    public bool Bold => Weight >= 700;
+}
+
+/// <summary>Font size is a reference for scaling the outline. The player still controls lyric size.</summary>
+internal readonly record struct ChartOutline(double? Width, string? Color, double? FontSize = null);
 
 internal sealed record AlternateText(string Language, bool Romanized, Syllable[] Notes);
 

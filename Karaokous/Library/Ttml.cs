@@ -120,22 +120,56 @@ internal static class Ttml
         return lyrics.Build(people);
     }
 
+    // TTML outlines have an optional color, a thickness and an optional blur radius.
+    static ChartOutline? TextOutline(string? value, string? fontSize)
+    {
+        if (value == "none")
+            return new(0, null);
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        var fields = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        bool hasColor = !char.IsDigit(fields[0][0]) && fields[0][0] != '.';
+        string? length = fields.ElementAtOrDefault(hasColor ? 1 : 0);
+        if (length == null)
+            return null;
+
+        bool relative = length.EndsWith("em", StringComparison.Ordinal);
+        if (relative || length.EndsWith("px", StringComparison.Ordinal))
+            length = length[..^2];
+        if (TimedLyrics.Length(length) is not double width)
+            return null;
+        double? reference = fontSize?.EndsWith("px", StringComparison.Ordinal) == true
+            ? TimedLyrics.Length(fontSize[..^2]) : null;
+        return new(width, hasColor ? fields[0] : null, relative ? 1 : reference);
+    }
+
     static Syllable[] Notes(XElement cue, double start, double end, Dictionary<string, XElement> styles)
     {
         var result = new List<Syllable>();
         string prefix = "";
-        Visit(cue, start, end, null);
+        // A whole song or section can share one typeface and outline.
+        var defaults = new LyricHints();
+        foreach (var ancestor in cue.Ancestors().Reverse())
+            defaults = Inherit(ancestor, defaults);
+        Visit(cue, start, end, defaults);
         return result.ToArray();
 
-        void Visit(XElement element, double from, double until, LyricHints? inherited)
+        LyricHints Inherit(XElement element, LyricHints inherited)
+        {
+            var style = styles.GetValueOrDefault(Attr(element, "style") ?? "");
+            string? Property(string name) => Attr(element, name) ?? (style != null ? Attr(style, name) : null);
+            return new LyricHints(Property("fontFamily") ?? inherited.Font, Property("color") ?? inherited.Color,
+                TimedLyrics.FontWeight(Property("fontWeight")) ?? inherited.Weight,
+                Property("fontStyle") is { } slant ? slant == "italic" : inherited.Italic,
+                Outline: TextOutline(Property("textOutline"), Property("fontSize")) ?? inherited.Outline);
+        }
+
+        void Visit(XElement element, double from, double until, LyricHints inherited)
         {
             from = Clock(element, "begin") ?? from;
             until = End(element, from) ?? until;
-            var style = styles.GetValueOrDefault(Attr(element, "style") ?? "");
-            string? Property(string name) => Attr(element, name) ?? (style != null ? Attr(style, name) : null);
-            var hints = new LyricHints(Property("fontFamily") ?? inherited?.Font, Property("color") ?? inherited?.Color,
-                Property("fontWeight") == "bold" || inherited?.Bold == true,
-                Property("fontStyle") == "italic" || inherited?.Italic == true);
+            var hints = Inherit(element, inherited);
 
             if (Attr(element, "ruby") == "container")
             {

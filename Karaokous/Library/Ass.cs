@@ -7,7 +7,7 @@ namespace Karaokous;
 internal static class Ass
 {
     static readonly Regex Token = new(@"\{([^}]*)\}|([^{]+)", RegexOptions.NonBacktracking);
-    static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|(fn|[12]?c(?![A-Za-z])|[ibp](?![A-Za-z])|r)([^\\}]*))");
+    static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|(fn|(?:[123]?c|bord|fs|[ibp])(?![A-Za-z])|r)([^\\}]*))");
     static readonly Regex NumberedVoices = new(@"(?:^|\[)Voice\s*(\d+(?:\s*&\s*\d+)*)\]?$", RegexOptions.IgnoreCase);
     static readonly Regex Position = new(@"^(?:Sample KM\s*)?\[(?:Up|Down)\](?:\s*-\s*(.+))?$", RegexOptions.IgnoreCase);
     static readonly Regex Hex = new(@"&?H([A-Fa-f0-9]{6,8})", RegexOptions.IgnoreCase);
@@ -23,7 +23,7 @@ internal static class Ass
     sealed record Event(double Start, double End, string Style, string Actor, string Effect, string Text, bool Source);
 
     sealed record AssStyle(string? Font = null, string? Primary = null, string? Secondary = null,
-        bool Bold = false, bool Italic = false)
+        int? Weight = null, bool Italic = false, double? Outline = null, string? OutlineColor = null, double? FontSize = null)
     {
         // ASS normally highlights in the primary color. Some Mugen charts put
         // white first and the singer's accent second. Keep the user's text color.
@@ -31,7 +31,7 @@ internal static class Ass
             ? Secondary ?? Primary : Primary ?? Secondary;
 
         public LyricHints Hints(bool jump, HighlightTransition? transition = null) =>
-            new(Font, Highlight, Bold, Italic, transition, jump);
+            new(Font, Highlight, Weight, Italic, transition, jump, new(Outline, OutlineColor, FontSize));
     }
 
     public static Chart Read(string text, Dictionary<string, string> tags)
@@ -83,7 +83,8 @@ internal static class Ass
             if (type == "style")
             {
                 styles[Field("Name")] = new(Field("Fontname"), Color(Field("PrimaryColour")), Color(Field("SecondaryColour")),
-                    Field("Bold") is "-1" or "1", Field("Italic") is "-1" or "1");
+                    TimedLyrics.FontWeight(Field("Bold")), Field("Italic") is "-1" or "1",
+                    TimedLyrics.Length(Field("Outline")), Color(Field("OutlineColour")), TimedLyrics.Length(Field("Fontsize")));
             }
             else if (section == "[events]")
             {
@@ -162,14 +163,20 @@ internal static class Ass
         var buffer = new StringBuilder();
         var style = basis;
         var hints = style.Hints(cue.Effect == "jump");
+        var bufferedHints = hints;
         double start = cue.Start, end = cue.Start;
         bool timed = false, drawing = false;
         foreach (Match token in Token.Matches(cue.Text))
         {
             if (token.Groups[2].Success)
             {
-                if (!drawing)
-                    buffer.Append(token.Value.Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
+                if (drawing)
+                    continue;
+                // A style override can come before the next timing tag, while
+                // the previous syllable is still waiting to be flushed.
+                if (buffer.Length == 0)
+                    bufferedHints = hints;
+                buffer.Append(token.Value.Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
                 continue;
             }
 
@@ -208,7 +215,16 @@ internal static class Ass
                         style = style with { Font = argument };
                         break;
                     case "b":
-                        style = style with { Bold = argument != "0" };
+                        style = style with { Weight = TimedLyrics.FontWeight(argument) ?? basis.Weight };
+                        break;
+                    case "bord":
+                        style = style with { Outline = TimedLyrics.Length(argument) ?? basis.Outline };
+                        break;
+                    case "3c":
+                        style = style with { OutlineColor = Color(argument) ?? basis.OutlineColor };
+                        break;
+                    case "fs":
+                        style = style with { FontSize = TimedLyrics.Length(argument) ?? basis.FontSize };
                         break;
                     case "i":
                         style = style with { Italic = argument != "0" };
@@ -246,7 +262,7 @@ internal static class Ass
             bool joined = timed && fragments[0] is "#" or "＃" && notes.Count > 0;
             var reading = fragments.Length == 2 ? fragments[1].TrimStart('!', '<') : "";
             var note = joined ? notes[^1] with { End = stop } :
-                new Syllable(start, stop, fragments[0]) { Hints = hints };
+                new Syllable(start, stop, fragments[0]) { Hints = bufferedHints };
             if (note.Reading.Length >= 256)
                 throw new InvalidDataException("Too many readings for one syllable");
             if (reading.Length > 0)

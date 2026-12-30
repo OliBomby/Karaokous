@@ -231,6 +231,90 @@ public sealed class LyricStyleTests
     }
 
     [Fact]
+    public void ChartFontsCarryTheAuthoredWeightAndOutlineThroughHighlightingAndPreview()
+    {
+        using var profile = new TestProfile();
+        var chart = Ass.Read("""
+            [V4+ Styles]
+            Format: Name, Fontname, Fontsize, Bold, Outline, OutlineColour
+            Style: Lead,FreeSans,24,0,1.5,&H00332211
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:05.00,Lead,,0,0,0,,{\k100}A{\b800\bord0\k100}B{\k100\b1\bord2\3c&H445566&}C{\r\k100}D
+            """, new());
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        options.ChartEmphasis = false;
+        using var canvas = new Canvas(settings);
+        var styles = new LyricStyles(canvas.Text, options);
+        LyricLayout.Row Row() => new LyricLayout(canvas.Text, chart.Parts, settings).Panels(768)[0].Rows[0];
+        var original = Row().Current.Inks[0];
+        Assert.Equal(styles.Theme(false), original.Normal);
+
+        options.ChartFonts = true;
+        var row = Row();
+        foreach (var shape in new[] { row.Current, row.Preview })
+        {
+            var first = shape.Inks[0];
+            Assert.Equal("FreeSans", first.Normal.Family);
+            Assert.Equal(400, first.Normal.Weight);
+            Assert.Equal(first.Normal.Size * 1.5 / 24, first.Normal.Border, 6);
+            Assert.Equal(LyricStyles.Parse("#112233"), first.Normal.Stroke);
+            Assert.Equal(first.Normal.Stroke, first.Active.Stroke);
+            Assert.Equal(first.Normal.Weight, first.Active.Weight);
+            Assert.Equal(first.Normal.Border, first.Active.Border);
+            Assert.Equal(800, shape.Inks[1].Normal.Weight);
+            Assert.Equal(0, shape.Inks[1].Normal.Border);
+            Assert.Equal(700, shape.Inks[2].Normal.Weight);
+            Assert.Equal(LyricStyles.Parse("#665544"), shape.Inks[2].Active.Stroke);
+            Assert.Equal(first, shape.Inks[3]);
+        }
+        Assert.Equal(original.Active.Fill, row.Current.Inks[0].Active.Fill);
+
+        options.Weight = 500;
+        options.Outline = 4;
+        options.Stroke = "#0066BB";
+        Assert.All(Row().Current.Inks, ink =>
+        {
+            Assert.Equal(500, ink.Normal.Weight);
+            Assert.Equal(4, ink.Normal.Border);
+            Assert.Equal(LyricStyles.Parse(options.Stroke), ink.Active.Stroke);
+        });
+        options.Font = "Goblin";
+        options.Weight = 0;
+        options.Outline = -1;
+        options.Stroke = "";
+        Assert.Equal(styles.Theme(false), Row().Current.Inks[0].Normal);
+    }
+
+    [Fact]
+    public void TtmlChartFontsInheritOutlineAndAllowRegularWeightAndNoOutline()
+    {
+        using var profile = new TestProfile();
+        var chart = Ttml.Read("""
+            <tt xmlns:s="urn:styling">
+              <head><styling><style xml:id="base" s:fontFamily="FreeSans" s:fontWeight="bold"
+                s:textOutline="#112233 0.05em"/></styling></head>
+              <body style="base"><div><p begin="1s" end="4s">
+                <span begin="1s" end="2s">One</span>
+                <span begin="2s" end="3s" s:fontWeight="normal" s:textOutline="none">Two</span>
+                <span begin="3s" end="4s" s:textOutline="red 300px">Three</span>
+              </p></div></body>
+            </tt>
+            """, new());
+        var settings = new Settings();
+        settings.Lyrics.ChartFonts = true;
+        using var canvas = new Canvas(settings);
+        var inks = new LyricLayout(canvas.Text, chart.Parts, settings).Panels(768)[0].Rows[0].Current.Inks;
+        Assert.Equal(700, inks[0].Normal.Weight);
+        Assert.Equal(inks[0].Normal.Size * .05, inks[0].Normal.Border, 6);
+        Assert.Equal(LyricStyles.Parse("#112233"), inks[0].Normal.Stroke);
+        Assert.Equal(400, inks[1].Normal.Weight);
+        Assert.Equal(0, inks[1].Normal.Border);
+        Assert.Equal(8, inks[2].Normal.Border);
+        Assert.Equal(System.Drawing.Color.Red, inks[2].Normal.Stroke);
+    }
+
+    [Fact]
     public void ExplicitFontsTakePriorityOverChartHints()
     {
         using var profile = new TestProfile();
@@ -240,7 +324,7 @@ public sealed class LyricStyleTests
         options.ChartColors = true;
         options.Font = "FreeSans";
         options.ChartFonts = true;
-        var note = new Syllable(0, 1, "Cue") { Hints = new("Other", "#FAC123", Bold: true) };
+        var note = new Syllable(0, 1, "Cue") { Hints = new("Other", "#FAC123", Weight: 700) };
         var part = new Part("Two", [new Phrase([note])]);
         using var canvas = new Canvas(settings);
         var styles = new LyricStyles(canvas.Text, settings.Lyrics);

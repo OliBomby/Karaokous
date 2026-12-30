@@ -62,21 +62,44 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
 
     public readonly record struct Ink(Style Normal, Style Active, bool Italic);
 
+    double OutlineWidth(ChartOutline outline, Style style)
+    {
+        if (options.Outline >= 0 || outline.Width is not double width)
+            return style.Border;
+
+        if (outline.FontSize is > 0)
+            width = width / outline.FontSize.Value * style.Size;
+        return Math.Clamp(width, 0, 8);
+    }
+
     public Ink Resolve(Part part, bool shared, Syllable note, Style style)
     {
+        var stroke = Parse(options.Stroke) ?? highlight.Stroke;
+        if (options.ChartFonts && options.Font == "" &&
+            note.Hints is { Font: { Length: > 0 and <= 100 } font } hints)
+        {
+            var outline = hints.Outline;
+            var color = options.Stroke == "" ? Parse(outline.Color) : null;
+            style = style with
+            {
+                Family = font,
+                Weight = options.Weight == 0 ? hints.Weight ?? style.Weight : style.Weight,
+                Border = OutlineWidth(outline, style),
+                Stroke = color ?? style.Stroke
+            };
+            stroke = color ?? stroke;
+        }
+
         var special = note.Freestyle ? options.Freestyle : note.Rap ? options.Rap : NoteStyle.Off;
         bool italic = special == NoteStyle.Italic || options.ChartEmphasis && note.Hints?.Italic == true;
         bool bold = special == NoteStyle.Bold || options.ChartEmphasis && note.Hints?.Bold == true;
         if (bold && options.Weight == 0)
             style = style with { Weight = Math.Max(700, style.Weight) };
-        if (options.ChartFonts && options.Font == "" && note.Hints?.Font is { Length: > 0 and <= 100 } font)
-            style = style with { Family = font };
 
         var fill = Highlight(part, shared, note.Hints, style.Fill);
         if (special == NoteStyle.Color)
             fill = Parse(options.Emphasis) ?? fill;
 
-        var stroke = Parse(options.Stroke) ?? highlight.Stroke;
         var active = style with { Fill = fill, Stroke = stroke };
         return new(style, active, italic);
     }

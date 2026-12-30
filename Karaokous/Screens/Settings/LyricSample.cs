@@ -24,12 +24,13 @@ internal sealed class LyricSample : IDisposable
         ]
     };
 
+    static readonly LyricHints SampleFont = new("FreeSans", Weight: 400, Outline: new(1.5, "#10264A"));
     static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
     static readonly Part[] Voices = [
         new("P1", [Example, new([new(3, 4, "Your turn", Freestyle: true)]), Chorus]) { Color = "#FFAA66" },
         new("P2", [new([
-            new Syllable(0, 1, "One") { Rap = true, Hints = new(Transition: HighlightTransition.Instant) },
-            new(1, 2, " two"), new(2, 3, " three")
+            new Syllable(0, 1, "One") { Rap = true, Hints = SampleFont with { Transition = HighlightTransition.Instant } },
+            new(1, 2, " two") { Hints = SampleFont }, new(2, 3, " three") { Hints = SampleFont }
         ]), Chorus])
             { Color = "#72E89C" }
     ];

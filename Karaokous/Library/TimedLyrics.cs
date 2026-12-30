@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Karaokous;
 
 /// <summary>Collects cues in media seconds. Overlapping vocals need independent rows on stage.</summary>
@@ -6,6 +8,19 @@ internal sealed class TimedLyrics
     readonly List<(string Voice, Phrase Phrase, bool Backing, string? Color)> cues = [];
     readonly List<Phrase> shared = [];
     public SortedSet<double> Sections { get; } = [];
+
+    // Missing weight and explicit regular weight have different meanings in a bold theme.
+    public static int? FontWeight(string? value) => value switch
+    {
+        "-1" or "1" or "bold" => 700,
+        "0" or "normal" => 400,
+        _ when int.TryParse(value, out int weight) && weight is >= 100 and <= 900 => weight,
+        _ => null
+    };
+
+    public static double? Length(string? value) =>
+        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
+            && double.IsFinite(n) && n >= 0 ? n : null;
 
     public void Add(string voice, Phrase phrase, bool backing = false, string? color = null, bool everyone = false)
     {
