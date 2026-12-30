@@ -65,7 +65,7 @@ internal sealed partial class BrowserView : UserControl
     {
         pending = false;
 
-        if (browser != null && animation.Tick(browser, timestamp.TotalSeconds, browser.IdleSeconds))
+        if (browser != null && animation.Tick(browser, timestamp.TotalSeconds))
             RequestFrame();
     }
 

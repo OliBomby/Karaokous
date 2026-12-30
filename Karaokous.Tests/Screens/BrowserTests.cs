@@ -50,10 +50,10 @@ public sealed class BrowserTests
 
             // Check the tilted edges midway through a one-song scroll too.
             var motion = new BrowserAnimation();
-            motion.Tick(browser, 0, 0);
+            motion.Tick(browser, 0);
             browser.Picker.Select(browser.Picker.Index + 1);
-            motion.Tick(browser, 1, 0);
-            motion.Tick(browser, 1.11, 0);
+            motion.Tick(browser, 1);
+            motion.Tick(browser, 1.11);
             CheckCovers();
         }
 
@@ -193,16 +193,13 @@ public sealed class BrowserTests
     }
 
     [Fact]
-    public void HighlightPeaksOnEachBeatAndFollowsThePreviewClock()
+    public void HighlightPulsesThreeTimesEveryTwoSeconds()
     {
-        double peak = Math.Sqrt(2) - 1;
-
-        Assert.Equal(peak, BrowserAnimation.BeatOpacity(0, 0, 120), 6);
-        Assert.Equal(0, BrowserAnimation.BeatOpacity(.25, 0, 120), 6);
-        Assert.Equal(peak, BrowserAnimation.BeatOpacity(.5, 5, 120), 6);
-        Assert.Equal(peak, BrowserAnimation.BeatOpacity(1, .1, 60), 6);
-        Assert.Equal(peak, BrowserAnimation.BeatOpacity(null, .5, 120), 6);
-        Assert.Equal(peak, BrowserAnimation.BeatOpacity(null, 1, 0), 6);
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(0, BrowserAnimation.PulseOpacity(2d * i / 3), 6);
+            Assert.Equal(Math.Sqrt(2) - 1, BrowserAnimation.PulseOpacity((2d * i + 1) / 3), 6);
+        }
     }
 
     [AvaloniaFact]

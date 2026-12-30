@@ -174,7 +174,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     public void ResetIdleTime()
     {
         if (Current is BrowserViewModel)
-            browser.ResetIdleTime();
+            browser.ShowTitle();
 
         timeout?.Dispose();
         timeout = Current switch

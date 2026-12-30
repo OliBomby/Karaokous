@@ -25,7 +25,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
 
     public bool Jukebox { get; private set; }
 
-    /// <summary>Only the selected recording can drive the highlight on its cover.</summary>
+    /// <summary>Playback position when the selected preview is active.</summary>
     public double? PreviewTime => player?.Song == browser.Selected ? player?.Position : null;
 
     /// <summary>Resets the browser playback state and schedules the current selection.</summary>
@@ -50,7 +50,7 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             CancelOpening();
 
         // A sort or rescan often leaves the same recording under the cursor.
-        // Keep its playback position, video buffers and beat phase intact.
+        // Keep its playback position and video buffers intact.
         if (opening != null || player != null && player.Song == browser.Selected)
             return;
 

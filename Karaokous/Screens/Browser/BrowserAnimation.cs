@@ -22,15 +22,12 @@ internal sealed class BrowserAnimation
     /// </summary>
     /// <param name="browser">Current selection, artwork and visible covers.</param>
     /// <param name="now">Avalonia frame timestamp in seconds.</param>
-    /// <param name="idle">Seconds since the last browser interaction.</param>
-    public bool Tick(BrowserViewModel browser, double now, double idle)
+    public bool Tick(BrowserViewModel browser, double now)
     {
         var picker = browser.Picker;
 
         if (songs == null)
             entered = now;
-
-        idle = Math.Min(idle, now - entered);
 
         if (songs != picker.Visible)
         {
@@ -49,8 +46,7 @@ internal sealed class BrowserAnimation
         }
 
         double cursor = Position(now);
-        double bpm = picker.Selected?.Bpm ?? 0;
-        double pulse = BeatOpacity(browser.PreviewTime, idle, bpm);
+        double pulse = PulseOpacity(now - entered);
 
         foreach (var cover in browser.Songs)
         {
@@ -90,25 +86,13 @@ internal sealed class BrowserAnimation
         return from + (target - from) * progress * progress * (3 - 2 * progress);
     }
 
-    /// <summary>
-    /// Brighten the original colors for a short peak on each audible beat.
-    /// The theme uses linear light, so doubling intensity means multiplying
-    /// the displayed color by the square root of two at the peak.
-    /// </summary>
-    /// <param name="playback">Seconds into the selected recording, or null before playback.</param>
-    /// <param name="idle">Seconds since the last interaction, used when the playback beat is unavailable.</param>
-    /// <param name="bpm">Chart tempo in beats per minute.</param>
-    internal static double BeatOpacity(double? playback, double idle, double bpm)
+    /// <summary>Pulse at 1.5 Hz on the animation clock, including while previews are paused.</summary>
+    internal static double PulseOpacity(double elapsed)
     {
-        // Without playback, the original browser pulses every other chart
-        // beat. Songs without tempo metadata use a two-second idle cycle.
-        double beatsPerSecond = double.IsFinite(bpm) && bpm > 0 ? bpm / 60 : 0;
-        double phase = playback.HasValue && beatsPerSecond > 0
-            ? playback.Value * beatsPerSecond
-            : .5 + idle * (beatsPerSecond > 0 ? beatsPerSecond : 1) / 2;
+        const double frequency = 1.5;
+        double brightness = 1 + Math.Pow(Math.Sin(Math.PI * frequency * elapsed), 10);
 
-        double brightness = 1 + Math.Pow(Math.Cos(Math.PI * phase), 10);
-
+        // Convert linear light to the displayed color multiplier.
         return Math.Sqrt(brightness) - 1;
     }
 

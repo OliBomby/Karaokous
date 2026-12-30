@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Media;
@@ -16,25 +15,13 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// <summary>Navigation requested after the browser finishes handling input.</summary>
     public enum Result { Stay, Home, Queue, PlayQueue, Perform }
 
-    readonly Stopwatch idle = Stopwatch.StartNew();
     PlaylistPopup? popup;
 
-    /// <summary>Seconds since the latest browser interaction, used by the local animation clock.</summary>
-    public double IdleSeconds => idle.Elapsed.TotalSeconds;
-
-    /// <summary>Restarts the inactivity clock when the user interacts with the browser.</summary>
-    public void ResetIdleTime()
-    {
-        idle.Restart();
-        playback.ShowTitle();
-    }
+    public void ShowTitle() => playback.ShowTitle();
 
     public SongBrowser Picker => browser;
     public PlaylistPopup? Popup => popup;
     public bool ShowVideo => playback.ShowVideo;
-
-    /// <summary>Playback position in seconds for the selected cover's beat highlight.</summary>
-    public double? PreviewTime => playback.PreviewTime;
 
     public bool Jukebox => playback.Jukebox;
     public Song? Selected => browser.Selected;
