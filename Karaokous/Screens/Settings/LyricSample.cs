@@ -36,6 +36,12 @@ internal sealed class LyricSample : IDisposable
     public WriteableBitmap Bitmap { get; } = new(new PixelSize(960, 540), new Vector(96, 96),
         PixelFormat.Bgra8888, AlphaFormat.Premul);
 
+    public static bool HasMotion(Settings settings) =>
+        settings.LyricJump != LyricJumpMode.Off || settings.Lyrics.Zoom > 100 ||
+        settings.Lyrics.Transition != LineTransition.Instant ||
+        settings.Lyrics.Highlighting != HighlightTransition.Instant ||
+        settings.Lyrics.Golden != GoldenEffect.Off;
+
     public LyricSample(Settings settings)
     {
         canvas = new Canvas(settings);

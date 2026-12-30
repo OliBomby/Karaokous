@@ -90,7 +90,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         double spacing = layout.Spacing * scale;
         double gap = row.Start - row.PreviousEnd;
         double remaining = 0;
-        if (index > 0 && gap < LookAheadSeconds && !options.ReducedMotion)
+        if (index > 0 && gap < LookAheadSeconds && options.Transition != LineTransition.Instant)
         {
             double duration = Math.Clamp(row.End - row.PreviousEnd, .001, SlideSeconds);
             remaining = Math.Clamp(1 - (time - row.PreviousEnd) / duration, 0, 1);
@@ -98,7 +98,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
                 y += spacing * remaining;
         }
 
-        double Opacity(Row line) => options.Transition == LineTransition.Instant || options.ReducedMotion
+        double Opacity(Row line) => options.Transition == LineTransition.Instant
             ? 1 : Math.Clamp((time - line.Start + LookAheadSeconds) * FadePerSecond, 0, 1);
         double opacity = Opacity(row);
         if (options.Transition == LineTransition.Fade)
@@ -153,9 +153,9 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             bool jump = settings.LyricJump == LyricJumpMode.EverySyllable ||
                 settings.LyricJump == LyricJumpMode.GapsOnly && i == 0 && row.Start - row.PreviousEnd >= JumpLeadSeconds ||
                 options.ChartAnimations && note.Hints?.Jump == true;
-            double lift = jump && !options.ReducedMotion ? Lift(note.Start - time, settings.LyricJumpHeight) / canvas.Scale : 0;
+            double lift = jump ? Lift(note.Start - time, settings.LyricJumpHeight) / canvas.Scale : 0;
             double center = x + shape.Centers[i] * scale;
-            double zoom = options.ReducedMotion || options.Zoom == 100 ? 1 :
+            double zoom = options.Zoom == 100 ? 1 :
                 1 + (Zoom(note, time, settings.Progressive) - 1) * ((options.Zoom - 100) / 10d);
 
             var ink = shape.Inks[i];
@@ -184,7 +184,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         bool active = time >= note.Start && note.End > note.Start && (settings.Progressive || time < note.End);
         var transition = options.ChartHighlight ? note.Hints?.Transition ?? options.Highlighting : options.Highlighting;
         double progress = active ? Math.Clamp((time - note.Start) / (note.End - note.Start), 0, 1) : 0;
-        if (options.ReducedMotion || transition == HighlightTransition.Instant)
+        if (transition == HighlightTransition.Instant)
             progress = active ? 1 : 0;
         else if (transition == HighlightTransition.Fade && active)
             progress = Math.Min(1, (time - note.Start) / Math.Min(.18, note.End - note.Start));
@@ -196,7 +196,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             return;
 
         var glyph = text.Raster(value, ink.Active, true, ink.Italic);
-        if (note.Golden && options.Golden != GoldenEffect.Off && time <= note.End && !options.ReducedMotion)
+        if (note.Golden && options.Golden != GoldenEffect.Off && time <= note.End)
             canvas.Golden(glyph, x, y, scale, opacity, (time - note.Start) / (note.End - note.Start),
                 options.Golden == GoldenEffect.Sparkle);
 

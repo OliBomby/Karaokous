@@ -145,16 +145,23 @@ internal sealed class Settings : IJsonOnDeserialized
         return settings;
     }
 
-    /// <summary>
-    /// Migrates profiles with a single volume control, preserving the old preview level even when
-    /// muted.
-    /// </summary>
-    /// <remarks>
-    /// Profiles created before the two volume controls played previews
-    /// at 40% of music volume. Preserve that level once, including mute.
-    /// </remarks>
-    void IJsonOnDeserialized.OnDeserialized() =>
+    /// <summary>Translate older profile settings into their individual controls after loading.</summary>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        // Before separate volume controls, previews played at 40% of music volume.
         menuVolume ??= (int)Math.Round(Volume * .4);
+
+        if (Lyrics.LegacyReducedMotion)
+        {
+            LyricJump = LyricJumpMode.Off;
+            Lyrics.Zoom = 100;
+            Lyrics.Transition = LineTransition.Instant;
+            Lyrics.Highlighting = HighlightTransition.Instant;
+            Lyrics.Golden = GoldenEffect.Off;
+            Lyrics.ChartHighlight = false;
+            Lyrics.ChartAnimations = false;
+        }
+    }
 
     /// <summary>Adjusts one volume control and returns the resulting level for the notification.</summary>
     /// <param name="music">True for singing volume, false for the menu, previews and jukebox.</param>

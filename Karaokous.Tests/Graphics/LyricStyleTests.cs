@@ -188,14 +188,48 @@ public sealed class LyricStyleTests
     }
 
     [Fact]
-    public void ReducedMotionKeepsCueChangesAndSuppressesZoomJumpAndSparkles()
+    public void OlderReducedMotionProfilesMigrateOnceAndAllowIndividualEffectsToBeEnabled()
     {
         using var profile = new TestProfile();
-        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.EverySyllable };
-        settings.Lyrics.ReducedMotion = true;
-        settings.Lyrics.Highlighting = HighlightTransition.Wipe;
-        settings.Lyrics.Zoom = 150;
-        settings.Lyrics.Golden = GoldenEffect.Sparkle;
+        var path = Path.Combine(Storage.Home, "settings.json");
+        File.WriteAllText(path, """
+            {
+                "Lyrics": {
+                    "ReducedMotion": true, "Zoom": 150, "Highlighting": 1, "Transition": 1,
+                    "Golden": 2, "ChartHighlight": true, "ChartAnimations": true, "ChartColors": true
+                },
+                "LyricJump": 2
+            }
+            """);
+
+        var settings = Settings.Load();
+        Assert.False(LyricSample.HasMotion(settings));
+        Assert.False(settings.Lyrics.ChartHighlight);
+        Assert.False(settings.Lyrics.ChartAnimations);
+        Assert.True(settings.Lyrics.ChartColors);
+
+        settings.Lyrics.Zoom = 115;
+        settings.Save();
+        Assert.DoesNotContain("ReducedMotion", File.ReadAllText(path));
+        var saved = Settings.Load();
+        Assert.True(LyricSample.HasMotion(saved));
+        Assert.Equal(115, saved.Lyrics.Zoom);
+        Assert.Equal(LyricJumpMode.Off, saved.LyricJump);
+        Assert.Equal(LineTransition.Instant, saved.Lyrics.Transition);
+        Assert.Equal(HighlightTransition.Instant, saved.Lyrics.Highlighting);
+        Assert.Equal(GoldenEffect.Off, saved.Lyrics.Golden);
+    }
+
+    [Fact]
+    public void DisablingIndividualEffectsKeepsTimedHighlightChanges()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.Highlighting = HighlightTransition.Instant;
+        settings.Lyrics.Transition = LineTransition.Instant;
+        settings.Lyrics.Zoom = 100;
+        settings.Lyrics.Golden = GoldenEffect.Off;
+        Assert.False(LyricSample.HasMotion(settings));
         using var canvas = new Canvas(settings);
         using var surface = new TestSurface(canvas);
         surface.Resize(683, 360);

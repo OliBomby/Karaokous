@@ -46,7 +46,6 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public NoteStyle Rap { get; set; }
     public string Emphasis { get; set; } = "#FFD966";
     public GoldenEffect Golden { get; set; }
-    public bool ReducedMotion { get; set; }
 
     public PrimaryText Primary { get; set; }
     public bool Furigana { get; set; } = true;
@@ -62,6 +61,10 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public bool ChartFonts { get; set; }
     public bool ChartHighlight { get; set; }
     public bool ChartAnimations { get; set; }
+
+    // Older profiles used one switch to override all of the individual motion settings.
+    [JsonPropertyName("ReducedMotion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public bool LegacyReducedMotion { get; init; }
 
     // The old master selectors hid the individual color fields when using the theme.
     public enum LegacyScheme { Theme, Custom, HighContrast }

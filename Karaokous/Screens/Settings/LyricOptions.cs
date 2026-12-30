@@ -111,9 +111,7 @@ internal sealed partial class SettingsOptions
             Mode("Line transition", () => p.Transition, v => p.Transition = v),
             Mode("Freestyle", () => p.Freestyle, v => p.Freestyle = v, NoteStyle.Italic),
             Mode("Golden notes", () => p.Golden, v => p.Golden = v),
-            Mode("Rap", () => p.Rap, v => p.Rap = v),
-            Switch("Reduced motion", () => p.ReducedMotion, v => p.ReducedMotion = v, false,
-                "Disable zoom, movement and animated effects. Highlights remain visible.")
+            Mode("Rap", () => p.Rap, v => p.Rap = v)
         ];
     }
 

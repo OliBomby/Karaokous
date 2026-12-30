@@ -45,7 +45,7 @@ internal sealed partial class SettingsView : UserControl
         sample = new LyricSample(options);
         sample.Draw(.55);
         Preview.Source = sample.Bitmap;
-        if (options.Lyrics.ReducedMotion)
+        if (!LyricSample.HasMotion(options))
             return;
 
         var clock = System.Diagnostics.Stopwatch.StartNew();

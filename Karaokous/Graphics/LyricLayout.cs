@@ -195,7 +195,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         var metrics = measured.Bounds;
         double middle = metrics.Max(note => note.X + note.Width) / 2;
         var centers = metrics.Select(note => note.X + note.Width / 2 - middle).ToArray();
-        double zoom = options.ReducedMotion ? 1 : options.Zoom / 100d;
+        double zoom = options.Zoom / 100d;
         double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + zoom / 2 * note.Width).Max();
         double scale = Math.Min(1, UsableWidth / 2 * width / Math.Max(1, edge));
         return new Shape(centers, scale, edge * scale) { Inks = measured.Inks, Readings = measured.Readings };
