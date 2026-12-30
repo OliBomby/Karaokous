@@ -26,6 +26,9 @@ internal abstract class ChoiceListViewModel : ScreenViewModel
     public double BarHeight { get; protected set => SetProperty(ref field, value); }
     public double BarWidth { get; protected set => SetProperty(ref field, value); }
 
+    /// <summary>Destination row relative to the visible portion of the list.</summary>
+    public int Target { get; protected set; }
+
     /// <summary>Vertical position of the highlight in theme coordinates.</summary>
     public double SelectionY { get; set => SetProperty(ref field, value); }
 }

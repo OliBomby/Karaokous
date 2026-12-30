@@ -33,7 +33,6 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
 
     public Thickness Offset { get; private set => SetProperty(ref field, value); }
     public double Zoom { get; private set => SetProperty(ref field, value); }
-    public int Target { get; private set; }
     public bool Editing { get; private set => SetProperty(ref field, value); }
     public string? Value { get; private set => SetProperty(ref field, value); }
     public ICommand? Previous { get; private set => SetProperty(ref field, value); }

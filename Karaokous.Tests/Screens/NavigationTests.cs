@@ -46,6 +46,41 @@ public sealed class NavigationTests
     }
 
     [AvaloniaFact]
+    public void HomeHighlightMovesContinuouslyAndReversesMidStep()
+    {
+        using var profile = new TestProfile();
+        using var host = DesktopHost.Create(new Settings());
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        var home = new HomeViewModel(() => { }, () => { }, () => { }, () => { });
+        var animation = new ChoiceListAnimation();
+        void Refresh() => home.RefreshView(theme, actions, 768, true, null);
+
+        Refresh();
+        animation.Start(home);
+        double initial = home.SelectionY;
+        home.Move(1);
+        Refresh();
+        Assert.True(home.Rows[1].Selected);
+        Assert.True(animation.Tick(home, 0));
+        Assert.Equal(initial, home.SelectionY);
+        Assert.True(animation.Tick(home, .05));
+        Assert.Equal(initial + home.Step / 2, home.SelectionY, 6);
+        home.Move(-1);
+        Refresh();
+        Assert.True(animation.Tick(home, .075));
+        Assert.Equal(initial + home.Step / 4, home.SelectionY, 6);
+        Assert.False(animation.Tick(home, .11));
+        Assert.Equal(initial, home.SelectionY);
+
+        home.Move(-1);
+        Refresh();
+        Assert.True(animation.Tick(home, 1));
+        Assert.False(animation.Tick(home, 1.31));
+        Assert.Equal(initial + 3 * home.Step, home.SelectionY);
+    }
+
+    [AvaloniaFact]
     public void DeviceListScrollsOnlyAtTheEdgesAndKeepsDefaultSeparate()
     {
         using var profile = new TestProfile();

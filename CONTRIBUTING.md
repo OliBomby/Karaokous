@@ -83,7 +83,7 @@ The automated checks live in [Karaokous.Tests](Karaokous.Tests). See [Run the te
 
 [MainWindow](Karaokous/Desktop/MainWindow.axaml.cs) handles window events, shortcuts and screenshots. There is no application-wide update loop. Avalonia bindings propagate changes to the controls. For example, [Notifications](Karaokous/Desktop/Notifications.cs) exposes the current message and starts a one-shot timer to clear it. A new message cancels the previous timer.
 
-Each view owns its motion. [MenuBackground](Karaokous/Controls/MenuBackground.cs) uses an Avalonia animation to fade between tints. [SettingsView](Karaokous/Screens/Settings/SettingsView.axaml.cs) requests frames while the highlight moves or the options fade in. [BrowserView](Karaokous/Screens/Browser/BrowserView.axaml.cs) requests them while artwork moves or a cover pulses. Leaving a screen stops its animation.
+Each view owns its motion. [MenuBackground](Karaokous/Controls/MenuBackground.cs) uses an Avalonia animation to fade between tints. [ChoiceList](Karaokous/Controls/ChoiceList.axaml.cs) requests frames while the Home or Configure highlight moves or the options fade in. [BrowserView](Karaokous/Screens/Browser/BrowserView.axaml.cs) requests them while artwork moves or a cover pulses. Leaving a screen stops its animation.
 
 The data templates in [MainWindow.axaml](Karaokous/Desktop/MainWindow.axaml) map view models to their AXAML views. When adding a screen, add its view model to the `Screen` union in Navigation and register its template here. The view and its code-behind share a class name. Keep the code-behind small so the same view model can handle keyboard input and button commands.
 

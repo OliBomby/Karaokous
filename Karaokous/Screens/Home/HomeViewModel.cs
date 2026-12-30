@@ -71,7 +71,7 @@ internal sealed class HomeViewModel(Action perform, Action playlist, Action conf
         Step = Math.Min(89, height / 8);
         BarWidth = 306;
         BarHeight = 51;
-        SelectionY = selected * Step + .5;
+        Target = selected;
         Offset = new Thickness(164, 0, 0, .1 * Step);
         Rows = items.Select((entry, i) => new MenuRow(entry.Label, selected == i, Step,
             actions.Run(() => Activate(i)))).ToArray();
