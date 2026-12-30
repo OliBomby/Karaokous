@@ -149,7 +149,8 @@ internal sealed class AudioPlayer : IDisposable
             string[] stems = path == song.Audio ? AudioTracks.Stems(song) : [];
             bool normalize = mode != AudioMode.Menu && settings.Normalize;
 
-            return new AudioStream(path, stems, Math.Max(0, origin), frame, song.End, normalize, token);
+            return new AudioStream(path, stems, Math.Max(0, origin), frame, song.End,
+                normalize, loop: mode == AudioMode.Menu, token);
         }
 
         AudioStream playing = Open(tracks.Backing(settings.MutedVocals));

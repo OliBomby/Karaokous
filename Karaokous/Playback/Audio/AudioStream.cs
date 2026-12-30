@@ -35,9 +35,10 @@ internal sealed class AudioStream : IDisposable
     /// <param name="offset">Stereo frames already produced since that seek.</param>
     /// <param name="end">Chart cutoff in seconds, or zero to read to the end of the file.</param>
     /// <param name="normalize">Whether to use the cached track gain.</param>
+    /// <param name="loop">Repeat the menu track without draining the output queue between plays.</param>
     /// <param name="token">Cancellation for the current playback reader.</param>
     public AudioStream(string path, string[] stems, double origin, long offset, double end,
-        bool normalize, CancellationToken token)
+        bool normalize, bool loop, CancellationToken token)
     {
         Path = path;
         Gain = normalize ? Loudness.Gain(path) : 1;
@@ -46,6 +47,9 @@ internal sealed class AudioStream : IDisposable
         double start = origin + offset / (double)Rate;
         string[] limit = end > 0 ? ["-t", MediaTools.Seconds(Math.Max(.001, end - start))] : [];
         var inputs = new List<string>();
+
+        if (loop)
+            inputs.AddRange(["-stream_loop", "-1"]);
 
         foreach (var file in stems.Prepend(path))
             inputs.AddRange(["-ss", MediaTools.Seconds(start), "-i", file]);

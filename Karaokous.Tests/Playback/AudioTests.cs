@@ -255,6 +255,39 @@ public sealed class AudioTests
         await WaitForPlayback(menu);
     }
 
+    [AvaloniaFact]
+    public async Task MenuMusicLoopsAcrossPausesButPreviewsStillEnd()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        var token = TestContext.Current.CancellationToken;
+        using var encode = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=0.25",
+            "-c:a", "libopus", profile.Audio);
+        await encode.WaitForExitAsync(token);
+        Assert.Equal(0, encode.ExitCode);
+
+        var settings = new Settings { Normalize = false };
+        using (var menu = AudioPlayer.PlayMenuMusic(settings, profile.Audio))
+        {
+            await WaitForPlayback(menu, .6);
+            menu.Pause(true);
+            double paused = menu.Position;
+            await Task.Delay(120, token);
+            Assert.Equal(paused, menu.Position);
+            menu.Pause(false);
+            await WaitForPlayback(menu, paused + .3);
+        }
+
+        var song = new Song(profile.Main, "", "", profile.Audio);
+        using var preview = new AudioPlayer(settings, song, null, 0, AudioMode.Preview);
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        preview.Ended += () => ended.TrySetResult();
+        preview.Pause(false);
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        Assert.Null(preview.Error);
+        Assert.InRange(preview.Position, .2, .3);
+    }
+
     [Fact]
     public async Task CanStartWithTheInstrumentalAndReturnToIt()
     {

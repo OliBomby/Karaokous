@@ -164,7 +164,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             if (shape.Readings[i] is not { } positions)
                 continue;
             double size = scale * options.ReadingSize / 100d;
-            if (!options.HighContrast && LyricStyles.Parse(options.ReadingColor) is { } color)
+            if (LyricStyles.Parse(options.ReadingColor) is { } color)
                 ink = ink with { Normal = ink.Normal with { Fill = color } };
             for (int j = 0; j < note.Reading.Length; j++)
             {

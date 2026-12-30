@@ -174,7 +174,7 @@ In the pause menu, **Quit** returns to the browser. **Abort** also marks the son
 
 **F11** or **Alt+Enter** toggles fullscreen. **Ctrl+↑ / ↓** changes music volume during a song and menu volume while browsing. **Print Screen** or **Ctrl+F12** saves a screenshot in your profile folder.
 
-The main menu and Configure share the theme’s music. Press **Ctrl+P** to pause or resume it.
+The theme’s music loops continuously across the main menu and Configure. Press **Ctrl+P** to pause or resume it.
 
 ## Sing without the lead vocal
 
@@ -195,7 +195,7 @@ Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ct
 - **Lyrics** previews changes using the stage renderer. Press **Enter** to open a group and **Esc** to return.
   - **Layout** controls centering, word wrap, line spacing and zero to two upcoming lines.
   - **Appearance** controls font family, weight, outline and shadow. **Lyric font size** scales both lines from 50% to 200% in 10-point steps. **Shadow opacity** defaults to **88%** and changes in one-point steps. Set it to **0%** to turn the shadow off or **100%** for a fully opaque center.
-  - **Colors** lets you select **Theme** or a named color for each element. Choose one **Lyrics** color for all lines. Upcoming lines use a slightly darker shade. **Theme** preserves the original theme shading. **High contrast** takes priority over all color choices.
+  - **Colors** lets you select **Theme** or a named color for each element. Choose one **Lyrics** color for all lines. Upcoming lines use a slightly darker shade. **Theme** preserves the original theme shading.
   - **Effects** controls highlight duration, transitions, zoom and special notes. **Lyric jump** defaults to **Gaps only**, which lifts the first syllable after a pause of at least 1.5 seconds. You can also lift every syllable or turn jumps off. The default jump height is 5 pixels. For timed highlights without animation, turn off **Lyric jump** and **Golden notes**, set **Highlight zoom** to **100%**, and choose **Instant** for both transitions. Leave **Chart highlights** and **Chart animations** off under **Chart styling**.
   - **Languages and readings** lets you choose original, romanized or reading text, add translations or romanization underneath, customize furigana and hide or separate backing vocals. Missing alternatives fall back to the original lyrics.
   - **Chart styling → Use chart colors** lets a chart supply highlight colors for individual singers. It defaults to off. Every singer uses the same selected colors unless you enable this and the chart provides a color. Chart fonts, emphasis, highlight transitions and animations have independent switches.

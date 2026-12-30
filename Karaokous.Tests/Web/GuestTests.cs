@@ -69,8 +69,11 @@ public sealed class GuestTests
             Press(Key.Enter);
             Press(Key.Enter);
             var menu = Assert.IsType<SettingsViewModel>(desktop.Current.Value);
-            for (int i = 0; i < 15 && !menu.Rows.Any(r => r.Selected && r.Title == "Webserver address"); i++)
+            for (int i = 0; i < 15 && !menu.Rows.Any(r => r.Selected && r.Title == "Webserver access"); i++)
                 Press(Key.Down);
+            Assert.Equal("Webserver access", Assert.Single(menu.Rows, r => r.Selected).Title);
+            Press(Key.Down);
+            Assert.Equal("Webserver address", Assert.Single(menu.Rows, r => r.Selected).Title);
 
             Press(Key.Enter);
             var input = Assert.Single(window.GetVisualDescendants().OfType<TextBox>());

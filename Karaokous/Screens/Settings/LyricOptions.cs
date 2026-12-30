@@ -89,9 +89,7 @@ internal sealed partial class SettingsOptions
             Color("Highlight", () => p.Highlight, v => p.Highlight = v),
             Color("Outline", () => p.Stroke, v => p.Stroke = v),
             Color("Furigana", () => p.ReadingColor, v => p.ReadingColor = v),
-            Color("Emphasis", () => p.Emphasis, v => p.Emphasis = v, Defaults.Lyrics.Emphasis),
-            Switch("High contrast", () => p.HighContrast, v => p.HighContrast = v, false,
-                "Use white and yellow on black instead of the selected colors.")
+            Color("Emphasis", () => p.Emphasis, v => p.Emphasis = v, Defaults.Lyrics.Emphasis)
         ];
     }
 

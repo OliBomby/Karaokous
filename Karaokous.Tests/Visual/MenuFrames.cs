@@ -297,7 +297,7 @@ internal static class MenuFrames
         await Capture("lyric-effects", [.. lyrics, .. Enumerable.Repeat(Key.Down, 3), Key.Enter]);
         await Capture("repositories", [.. configure, .. Enumerable.Repeat(Key.Down, 6), Key.Enter]);
         await Capture("game", game);
-        await Capture("game-highlight", [.. game, Key.Down]);
+        await Capture("game-highlight", [.. game, .. Enumerable.Repeat(Key.Down, 4)]);
         await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 5)]);
         await Capture("graphic", [.. configure, Key.Down, Key.Down, Key.Enter]);
         await Capture("devices", [.. configure, Key.Down, Key.Down, Key.Down, Key.Enter]);

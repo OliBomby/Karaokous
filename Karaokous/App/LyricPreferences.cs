@@ -33,7 +33,6 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public int Spacing { get; set => field = Math.Clamp(value, 75, 150); } = 100;
     public int Upcoming { get; set => field = Math.Clamp(value, 0, 2); } = 1;
 
-    public bool HighContrast { get; set; }
     public bool ChartColors { get; set; }
     public string Current { get; set; } = "";
     public string Highlight { get; set; } = "";
@@ -70,6 +69,9 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public enum LegacyScheme { Theme, Custom, HighContrast }
     public enum LegacyPalette { Off, Automatic, Custom, Chart }
 
+    [JsonPropertyName("HighContrast"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public bool LegacyHighContrast { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public LegacyScheme? Scheme { get; init; }
 
@@ -78,11 +80,20 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
 
     void IJsonOnDeserialized.OnDeserialized()
     {
-        if (Scheme is LegacyScheme.Theme or LegacyScheme.HighContrast)
+        // Both versions of the preset overrode chart colors and inherited the main
+        // lyric and highlight colors for readings and emphasized notes.
+        if (LegacyHighContrast || Scheme == LegacyScheme.HighContrast)
         {
-            Current = Highlight = Stroke = "";
-            HighContrast = Scheme == LegacyScheme.HighContrast;
+            Current = "#FFFFFF";
+            Highlight = "#FFFF00";
+            Stroke = "#000000";
+            ReadingColor = Emphasis = "";
+            ChartColors = false;
+            return;
         }
+
+        if (Scheme == LegacyScheme.Theme)
+            Current = Highlight = Stroke = "";
         if (Singers == LegacyPalette.Chart)
             ChartColors = true;
     }

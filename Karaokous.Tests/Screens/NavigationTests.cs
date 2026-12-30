@@ -34,6 +34,7 @@ public sealed class NavigationTests
         Assert.Equal("Green", menu.Value);
         var selected = settings.Lyrics.Current;
         Assert.DoesNotContain("Upcoming lyrics", Enumerable.Range(0, menu.Count).Select(menu.Title));
+        Assert.DoesNotContain("High contrast", Enumerable.Range(0, menu.Count).Select(menu.Title));
         menu.Select(Row("Highlight"));
         Assert.Equal("Theme", menu.Value);
         Assert.True(menu.Back());

@@ -17,14 +17,12 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
             Family = options.Font.Length == 0 ? style.Family : options.Font,
             Border = options.Outline is >= 0 and <= 8 ? options.Outline : style.Border,
             Fill = LyricColor(style, preview),
-            Stroke = options.HighContrast ? Color.Black : Parse(options.Stroke) ?? style.Stroke
+            Stroke = Parse(options.Stroke) ?? style.Stroke
         };
     }
 
     Color LyricColor(Style style, bool preview)
     {
-        if (options.HighContrast)
-            return preview ? Color.LightGray : Color.White;
         if (Parse(options.Current) is not { } color)
             return style.Fill;
         if (!preview)
@@ -51,9 +49,6 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
 
     Color Highlight(Part part, bool shared, LyricHints? hints)
     {
-        if (options.HighContrast)
-            return Color.Yellow;
-
         var fallback = Parse(options.Highlight) ?? highlight.Fill;
         if (!options.ChartColors)
             return fallback;
@@ -77,10 +72,10 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
             style = style with { Family = font };
 
         var fill = Highlight(part, shared, note.Hints);
-        if (special == NoteStyle.Color && !options.HighContrast)
+        if (special == NoteStyle.Color)
             fill = Parse(options.Emphasis) ?? fill;
 
-        var stroke = options.HighContrast ? Color.Black : Parse(options.Stroke) ?? highlight.Stroke;
+        var stroke = Parse(options.Stroke) ?? highlight.Stroke;
         var active = style with { Fill = fill, Stroke = stroke };
         return new(style, active, italic);
     }

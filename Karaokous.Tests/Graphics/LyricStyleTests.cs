@@ -164,7 +164,7 @@ public sealed class LyricStyleTests
     }
 
     [Fact]
-    public void ExplicitFontsAndHighContrastTakePriorityOverChartHints()
+    public void ExplicitFontsTakePriorityOverChartHints()
     {
         using var profile = new TestProfile();
         var settings = new Settings();
@@ -183,8 +183,32 @@ public sealed class LyricStyleTests
         Assert.Equal("FreeSans", Resolve().Normal.Family);
         Assert.Equal(400, Resolve().Normal.Weight);
         Assert.Equal(LyricStyles.Parse("#FAC123"), Resolve().Active.Fill);
-        options.HighContrast = true;
-        Assert.Equal(System.Drawing.Color.Yellow, Resolve().Active.Fill);
+    }
+
+    [Theory]
+    [InlineData("""{"HighContrast":true,"ChartColors":true,"ReadingColor":"#123456"}""")]
+    [InlineData("""{"Scheme":2,"Singers":3}""")]
+    public void OlderContrastPresetsBecomeEditableColors(string lyrics)
+    {
+        using var profile = new TestProfile();
+        var path = Path.Combine(Storage.Home, "settings.json");
+        File.WriteAllText(path, $$"""{"Lyrics":{{lyrics}}}""");
+        var settings = Settings.Load();
+        var options = settings.Lyrics;
+        Assert.Equal("White", LyricColors.Label(options.Current));
+        Assert.Equal("Yellow", LyricColors.Label(options.Highlight));
+        Assert.Equal("Black", LyricColors.Label(options.Stroke));
+        Assert.Equal("", options.ReadingColor);
+        Assert.Equal("", options.Emphasis);
+        Assert.False(options.ChartColors);
+
+        options.Current = "#FF4040";
+        options.ChartColors = true;
+        settings.Save();
+        Assert.DoesNotContain("HighContrast", File.ReadAllText(path));
+        var saved = Settings.Load().Lyrics;
+        Assert.Equal("Red", LyricColors.Label(saved.Current));
+        Assert.True(saved.ChartColors);
     }
 
     [Fact]
