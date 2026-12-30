@@ -63,9 +63,10 @@ internal sealed class TimedLyrics
                 lane.Add(line);
             }
 
-            foreach (var lane in lanes)
-                parts.Add(new Part(name, lane.ToArray())
+            for (int i = 0; i < lanes.Count; i++)
+                parts.Add(new Part(name, lanes[i].ToArray())
                 {
+                    OverlapIndex = lanes.Count > 1 ? i : null,
                     Color = voice.FirstOrDefault(c => !c.Phrase.Shared).Color,
                     Backing = isBacking
                 });

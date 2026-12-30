@@ -21,13 +21,28 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
     public bool CanAutoStart { get; private set; } = true;
     int Quit => names.Length + 1;
 
-    /// <summary>Creates distinct labels for the vocal parts in the chart.</summary>
+    /// <summary>Distinguishes simultaneous lines of one voice from different singers with the same name.</summary>
     static string[] PartNames(Part[] parts)
     {
-        var counts = parts.CountBy(part => part.Name).ToDictionary();
-        return parts.Select((part, i) => counts[part.Name] == 1
-            ? part.Name
-            : $"{part.Name} (P{i + 1})").ToArray();
+        bool singleLead = parts.Count(p => !p.Backing && p.OverlapIndex is null or 0) == 1;
+        var overlaps = parts.Where(p => p.OverlapIndex > 0).CountBy(p => (p.Name, p.Backing)).ToDictionary();
+        string Label(Part part)
+        {
+            if (part.OverlapIndex is not int index)
+                return part.Name;
+
+            // P1 is the fallback when the chart supplies no singer names.
+            bool unnamed = singleLead && part.Name == "P1";
+            if (index == 0)
+                return unnamed ? "Main lyrics" : part.Name;
+
+            string number = overlaps[(part.Name, part.Backing)] > 1 ? $" {index}" : "";
+            return unnamed ? $"Overlapping lyrics{number}" : $"{part.Name} (overlap{number})";
+        }
+
+        var labels = parts.Select(Label).ToArray();
+        var counts = labels.CountBy(label => label).ToDictionary();
+        return labels.Select((label, i) => counts[label] == 1 ? label : $"{label} (P{i + 1})").ToArray();
     }
 
     /// <summary>Routes input between part choices, group layout and confirmation.</summary>
@@ -74,9 +89,20 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
     }
 
     /// <summary>Describes the currently highlighted part or action.</summary>
-    string Hint => cursor == 0 ? "Start performing"
-        : cursor == Quit ? "Exit to song browser"
-        : "Sing this part";
+    string Hint => cursor switch
+    {
+        0 when selection.Chart.Parts.Any(p => p.OverlapIndex > 0) => "Sing all parts, including overlapping lines",
+        0 => "Start performing",
+        _ when cursor == Quit => "Exit to song browser",
+        _ => selection.Chart.Parts[cursor - 1] switch
+        {
+            { Backing: true, OverlapIndex: > 0 } => "Sing only the overlapping backing vocals",
+            { Backing: true } => "Sing the backing vocals",
+            { OverlapIndex: > 0 } => "Sing only the lines that overlap the main lyrics",
+            { OverlapIndex: 0 } => "Sing only the main lines of this part",
+            _ => "Sing this part"
+        }
+    };
 
     /// <summary>Applies a part choice and determines whether the performance can begin.</summary>
     /// <remarks>Start sings all parts. Choosing a singer by name starts only that part.</remarks>

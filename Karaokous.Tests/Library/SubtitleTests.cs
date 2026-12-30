@@ -74,6 +74,7 @@ public sealed class SubtitleTests
             """, new());
 
         Assert.Equal(["Viola", "Robin", "Choir"], chart.Parts.Select(p => p.Name));
+        Assert.All(chart.Parts, p => Assert.Null(p.OverlapIndex));
         var first = chart.Parts[0];
         Assert.Equal(["#FF0000", "#0000FF"], chart.Parts.Take(2).Select(p => p.Color));
         Assert.Equal(2, first.Lines[0].End);
@@ -101,8 +102,24 @@ public sealed class SubtitleTests
             Dialogue: 0,0:00:07.00,0:00:08.00,Sample KM [Up] - Robin,Viola,0,0,0,,Actor
             """, new());
         Assert.Equal(["P1", "P1", "Robin", "Viola"], chart.Parts.Select(p => p.Name));
+        Assert.Equal([0, 1, null, null], chart.Parts.Select(p => p.OverlapIndex));
+        Assert.All(chart.Parts, p => Assert.False(p.Backing));
         Assert.Equal(2, chart.Parts[0].Lines.Length);
         Assert.Equal(4, chart.Parts[1].Lines[0].Start);
+    }
+
+    [Fact]
+    public void AssUsesTheEventStyleForChoirRegardlessOfActorOrTiming()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:02.00,Default,Choir,0,0,0,,Solo
+            Dialogue: 0,0:00:03.00,0:00:05.00,Sample KM [cHoIr],Robin,0,0,0,,First
+            Dialogue: 0,0:00:04.00,0:00:06.00,Choir,,0,0,0,,Second
+            """, new());
+
+        Assert.Equal([false, true, true], chart.Parts.Select(p => p.Backing));
+        Assert.Equal([null, 0, 1], chart.Parts.Select(p => p.OverlapIndex));
     }
 
     [Fact]

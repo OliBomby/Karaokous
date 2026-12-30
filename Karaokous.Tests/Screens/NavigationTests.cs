@@ -332,6 +332,58 @@ public sealed class NavigationTests
         Assert.True(browser.Count == catalog.Songs.Length && !browser.ClearSearchOrFilter(), "third Escape leaves the browser");
     }
 
+    [AvaloniaFact]
+    public void VocalPickerExplainsOverlappingLinesAndChoir()
+    {
+        using var profile = new TestProfile();
+        using var host = DesktopHost.Create(new Settings());
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        var file = Path.ChangeExtension(profile.Audio, ".ass");
+        File.WriteAllBytes(profile.Audio, []);
+        File.WriteAllText(file, """
+            [Events]
+            Comment: 0,0:00:01.00,0:00:04.00,Sample KM [Up],,0,0,0,karaoke,Main
+            Comment: 0,0:00:02.00,0:00:03.00,Sample KM [Down],,0,0,0,karaoke,Extra
+            Comment: 0,0:00:05.00,0:00:06.00,Sample KM [Choir],,0,0,0,karaoke,Backing
+            """);
+
+        var choice = new SongSelection(file, null);
+        var menu = new VocalSelectionViewModel(choice);
+        PopupViewModel Refresh()
+        {
+            menu.RefreshView(theme, actions, 768, i => menu.Choose(i));
+            return menu.Parts!;
+        }
+
+        var popup = Refresh();
+        Assert.Equal(["Start", "Main lyrics", "Overlapping lyrics", "Choir", "Quit"],
+            popup.Rows.SelectMany(row => row.Options).Select(option => option.Title));
+        Assert.Contains("all parts", Assert.Single(popup.Lines));
+        menu.HandleKey(Key.Down, 768);
+        Assert.Contains("main lines", Assert.Single(Refresh().Lines));
+        menu.HandleKey(Key.Down, 768);
+        Assert.Contains("overlap", Assert.Single(Refresh().Lines));
+        menu.HandleKey(Key.Down, 768);
+        Assert.Contains("backing vocals", Assert.Single(Refresh().Lines));
+        menu.Choose(2);
+        Assert.Equal("Extra", Assert.Single(choice.Voices).Lines[0].Notes[0].Text);
+        menu.Choose(0);
+        Assert.Equal(3, choice.Voices.Length);
+
+        File.WriteAllText(file, """
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:05.00,Default,Robin,0,0,0,,One
+            Dialogue: 0,0:00:02.00,0:00:05.00,Default,Robin,0,0,0,,Two
+            Dialogue: 0,0:00:03.00,0:00:05.00,Default,Robin,0,0,0,,Three
+            Dialogue: 0,0:00:01.00,0:00:05.00,Default,Viola,0,0,0,,Four
+            """);
+        choice.Reload();
+        menu = new VocalSelectionViewModel(choice);
+        Assert.Equal(["Start", "Robin", "Robin (overlap 1)", "Robin (overlap 2)", "Viola", "Quit"],
+            Refresh().Rows.SelectMany(row => row.Options).Select(option => option.Title));
+    }
+
     [Fact]
     public void SelectsVocalPartsBeforeStarting()
     {

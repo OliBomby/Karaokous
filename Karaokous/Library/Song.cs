@@ -37,6 +37,8 @@ internal sealed record Phrase(Syllable[] Notes)
 /// <summary>Named vocal line assigned to one singer, including any shared duet phrases.</summary>
 internal sealed record Part(string Name, Phrase[] Lines)
 {
+    /// <summary>When one voice needs multiple rows, zero is the main row and higher numbers are overlaps.</summary>
+    public int? OverlapIndex { get; init; }
     public bool Backing { get; init; }
     public string? Color { get; init; }
 }

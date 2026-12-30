@@ -112,7 +112,11 @@ The `.kara.json` manifest selects the default media and subtitle by filename. Th
 
 For a downloaded `.karabundle.json`, keep the manifest, recording and ASS file together. If the subtitle's UUID filename is missing, Karaokous also checks for an ASS file named after the bundle's `songname`.
 
-Karaokous uses numbered voices and actor names to separate ASS parts. When those fields are missing, it can infer singers from named Mugen styles. It treats unassigned `[Up]` and `[Down]` lines as shared by the leads and keeps `[Choir]` as backing vocals.
+Karaokous uses numbered voices and actor names to separate ASS parts. When those fields are missing, it can infer singers from named Mugen styles. It shares unassigned `[Up]` and `[Down]` lines among the leads.
+
+To mark backing vocals, set the ASS event’s **Style** to a name containing `Choir`, such as `Sample KM [Choir]`. Karaokous ignores capitalization and checks the style before the actor name. Timing alone never marks a line as backing vocals.
+
+When two lines of the same voice overlap, the part picker offers **Main lyrics** and **Overlapping lyrics** for an unnamed voice, or **Robin** and **Robin (overlap)** for a named singer. Choose **Start** to see all parts together.
 
 ### Connect a repository
 
