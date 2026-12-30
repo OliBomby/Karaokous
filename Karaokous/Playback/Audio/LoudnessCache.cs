@@ -55,14 +55,14 @@ internal sealed class LoudnessCache
 
     public Level? Get(string path) => levels.GetValueOrDefault(path);
 
-    public void Update(string path, Level level)
+    public void Update(string path, Level level, bool checkpoint = false)
     {
         if (Get(path) == level)
             return;
 
         levels[path] = pending[path] = level;
 
-        if (pending.Count >= BatchSize)
+        if (checkpoint || pending.Count >= BatchSize)
         {
             // Separate the next checkpoint from a potentially torn last line.
             string prefix = resume ? "\n" : "";

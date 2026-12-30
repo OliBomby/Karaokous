@@ -20,6 +20,11 @@ internal sealed class Settings : IJsonOnDeserialized
     public string Theme { get; set; } = "default";
     public string[] Folders { get; set; } = [Path.Combine(Storage.UserProfile, "Songs")];
     public bool ShowHiddenFolders { get; set; }
+    public SongSource BrowserSource
+    {
+        get;
+        set => field = Enum.IsDefined(value) ? value : SongSource.Local;
+    } = SongSource.Local;
 
     /// <summary>Extra roots for a one-off --play launch. Only the user's configured paths are saved.</summary>
     [JsonIgnore] public string[] PlaybackFolders { get; set; } = [];

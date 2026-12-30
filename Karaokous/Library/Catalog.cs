@@ -17,11 +17,47 @@ internal sealed class Catalog(Settings? settings = null)
     record Cached(long Modified, long FolderStamp, Song Song, int Version,
         string? Subtitle = null, long LyricsStamp = 0);
 
-    volatile Song[] songs = [];
+    // Keep source changes instant even when a repository contains thousands of charts.
+    sealed record Snapshot(Song[] All, Song[] Local, Song[] Remote);
+    volatile Snapshot snapshot = new([], [], []);
 
-    /// <summary>Latest complete library snapshot, shared by the desktop and phone requests.</summary>
-    public Song[] Songs => songs;
+    public Song[] Songs => snapshot.All;
+    public Song[] ForSource(SongSource source) => source switch
+    {
+        SongSource.Local => snapshot.Local,
+        SongSource.Remote => snapshot.Remote,
+        _ => snapshot.All
+    };
+
     public string[] Collections { get; private set; } = [];
+
+    Task locals = Task.CompletedTask;
+    Task complete = Task.CompletedTask;
+
+    /// <summary>A guest connecting at launch can request local songs before remote indexing finishes.</summary>
+    public Task ReadyFor(SongSource source) => source == SongSource.Local ? locals : complete;
+
+    public async Task LoadAsync(string[] folders, Playlist queue, CancellationToken token, Action? localReady = null)
+    {
+        var local = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        locals = local.Task;
+        complete = all.Task;
+        try
+        {
+            await Task.Run(() => Scan(folders, token: token, restoreQueue: queue, localReady: () =>
+            {
+                local.TrySetResult();
+                localReady?.Invoke();
+            }), token).ConfigureAwait(false);
+        }
+        finally
+        {
+            // A failed or cancelled scan must also release waiting guest requests.
+            local.TrySetResult();
+            all.TrySetResult();
+        }
+    }
 
     /// <summary>
     /// Discovers charts under the configured roots and replaces the snapshot after the scan
@@ -29,17 +65,28 @@ internal sealed class Catalog(Settings? settings = null)
     /// </summary>
     /// <param name="folders">Library roots to search recursively. Overlapping roots share one catalog entry per chart.</param>
     /// <param name="force">When true, reread every chart even if its file and directory timestamps match the cache.</param>
-    public void Scan(string[] folders, bool force = false)
+    /// <param name="token">Cancels discovery and chart reads on shutdown.</param>
+    /// <param name="restoreQueue">Restore saved requests before exposing songs to new requests at startup.</param>
+    /// <param name="localReady">Notify the browser when local songs can be used during repository indexing.</param>
+    public void Scan(string[] folders, bool force = false, CancellationToken token = default,
+        Playlist? restoreQueue = null, Action? localReady = null)
     {
         var cache = Storage.Load<Dictionary<string, Cached>>("catalog.json");
         var fresh = new ConcurrentDictionary<string, Cached>();
+        var directoryStamps = new ConcurrentDictionary<string, long>();
         var config = settings?.Repositories;
+        var repositories = config?.Sources.Where(r => r.Enabled).ToArray() ?? [];
+        var online = config is { Offline: false }
+            ? repositories.Where(r => r.MediaSource != null).Select(r => r.Id).ToHashSet()
+            : [];
         var paths = new HashSet<string>();
-        Collect(folders, paths);
-        Collect(config?.Roots ?? [], paths);
+        Collect(folders, paths, token);
+
+        var remote = RepositoryCharts(repositories, token);
+        paths.ExceptWith(remote);
         var manifests = paths.Where(Charts.IsManifest).ToArray();
-        var index = new Mugen.Index(manifests, config);
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+        var index = new Mugen.Index(manifests, repositories);
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token };
 
         // Resolve manifests first so an adjacent ASS is never listed a second time.
         Parallel.ForEach(manifests, parallel, Read);
@@ -51,17 +98,56 @@ internal sealed class Catalog(Settings? settings = null)
         // Non-default lyrics in a repository are not standalone charts.
         Parallel.ForEach(paths.Where(path => !index.InLyricsFolder(path)), parallel, Read);
 
+        // Read just the queued remote charts first. The saved queue must be in place
+        // before any new host or phone request can rewrite it.
+        restoreQueue?.Restore(path =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (remote.Remove(path))
+                Read(path);
+            return fresh.TryGetValue(path, out var item) && Include(item.Song) ? item.Song : null;
+        });
+
+        if (remote.Count > 0)
+        {
+            if (localReady != null)
+            {
+                Publish();
+                localReady();
+            }
+            Parallel.ForEach(remote, parallel, Read);
+        }
+
+        token.ThrowIfCancellationRequested();
         if (fresh.Count != cache.Count || fresh.Any(pair => cache.GetValueOrDefault(pair.Key) != pair.Value))
             Storage.Save("catalog.json", fresh);
 
-        Publish(fresh.Values.Select(c => c.Song).ToArray(), config);
+        Publish();
+
+        bool Include(Song song)
+        {
+            if (config?.Collection is { Length: > 0 } filter && Charts.IsManifest(song.File) &&
+                !song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase))
+                return false;
+            return (song.Repository is { } id && online.Contains(id)) || File.Exists(song.Audio);
+        }
+
+        void Publish()
+        {
+            var charts = fresh.Values.Select(c => c.Song).ToArray();
+            Collections = charts.SelectMany(s => s.Collection.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+                .Distinct().Order().ToArray();
+            var all = charts.Where(Include).OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
+            snapshot = new(all, all.Where(s => !s.IsRemote).ToArray(), all.Where(s => s.IsRemote).ToArray());
+        }
 
         void Read(string path)
         {
             try
             {
                 var stamp = File.GetLastWriteTimeUtc(path).Ticks;
-                var dir = Directory.GetLastWriteTimeUtc(Path.GetDirectoryName(path)!).Ticks;
+                var dir = directoryStamps.GetOrAdd(Path.GetDirectoryName(path)!,
+                    folder => Directory.GetLastWriteTimeUtc(folder).Ticks);
                 if (!force && cache.TryGetValue(path, out var item) && item.Version == CacheVersion &&
                     item.Modified == stamp && item.FolderStamp == dir && (item.Subtitle == null ||
                     File.GetLastWriteTimeUtc(item.Subtitle).Ticks == item.LyricsStamp))
@@ -83,7 +169,31 @@ internal sealed class Catalog(Settings? settings = null)
         }
     }
 
-    static void Collect(IEnumerable<string> roots, HashSet<string> paths)
+    // Connected repositories have a known layout. Their lyrics and tags are only
+    // read through manifests, so don't walk those directories looking for charts.
+    static HashSet<string> RepositoryCharts(Repository[] repositories, CancellationToken token)
+    {
+        var paths = new HashSet<string>();
+        var options = new EnumerationOptions
+        {
+            MatchCasing = MatchCasing.CaseInsensitive,
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden
+        };
+        foreach (var repository in repositories)
+        {
+            string directory = Path.Combine(Path.GetFullPath(repository.Root), "karaokes");
+            if (!Directory.Exists(directory))
+                continue;
+            foreach (string file in Directory.EnumerateFiles(directory, "*.kara.json", options))
+            {
+                token.ThrowIfCancellationRequested();
+                paths.Add(file);
+            }
+        }
+        return paths;
+    }
+
+    static void Collect(IEnumerable<string> roots, HashSet<string> paths, CancellationToken token)
     {
         var options = new EnumerationOptions
         {
@@ -96,31 +206,12 @@ internal sealed class Catalog(Settings? settings = null)
         {
             foreach (string path in Directory.EnumerateFiles(Path.GetFullPath(folder), "*", options))
             {
+                token.ThrowIfCancellationRequested();
                 if (Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".xml" or ".ass" or ".ttml" or
                     ".kbp" or ".kfn" or ".lrc" || Charts.IsManifest(path) ||
                     Path.GetFileName(path).Equals("song.ini", StringComparison.OrdinalIgnoreCase))
                     paths.Add(path);
             }
         }
-    }
-
-    // The host and guests share one list of charts with local or on-demand recordings.
-    void Publish(Song[] charts, RepositorySettings? config)
-    {
-        Collections = charts.SelectMany(s => s.Collection.Split(", ", StringSplitOptions.RemoveEmptyEntries))
-            .Distinct().Order().ToArray();
-        var online = config is { Offline: false }
-            ? config.Sources.Where(r => r.Enabled && r.MediaSource != null).Select(r => r.Id).ToHashSet()
-            : [];
-
-        bool Include(Song song)
-        {
-            if (config?.Collection is { Length: > 0 } filter && Charts.IsManifest(song.File) &&
-                !song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase))
-                return false;
-            return (song.Repository is { } id && online.Contains(id)) || File.Exists(song.Audio);
-        }
-
-        songs = charts.Where(Include).OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
     }
 }

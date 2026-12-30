@@ -36,7 +36,7 @@ public sealed class RepositoryTests
         File.WriteAllText(Path.Combine(profile.Songs, "sample.ass"), Subtitle);
         File.WriteAllBytes(profile.Audio, []);
         var catalog = new Catalog();
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         Assert.Equal(path, Assert.Single(catalog.Songs).File);
         var (song, chart) = Charts.Read(path);
         Assert.False(song.IsRemote);
@@ -66,7 +66,7 @@ public sealed class RepositoryTests
         File.WriteAllText(path, Manifest.Replace("artist", $"{first}\",\"{second}").Replace("theme", group));
 
         var catalog = new Catalog();
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var song = Assert.Single(catalog.Songs);
         Assert.Equal("- Hēi Lù Yuán -, Another", song.Artist);
         Assert.Equal("Full ID", song.Collection);
@@ -90,13 +90,15 @@ public sealed class RepositoryTests
 
         using var host = DesktopHost.Create(settings);
         var catalog = host.Services.GetRequiredService<Catalog>();
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var local = Assert.Single(catalog.Songs, song => !song.IsRemote);
         var remote = Assert.Single(catalog.Songs, song => song.IsRemote);
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         var picker = browser.Picker;
         await picker.RefreshAsync();
-        Assert.Equal(2, picker.Count);
+        Assert.Equal(local, Assert.Single(picker.Visible));
+        const string help = "<type in to search>   ↔ songs    ↕ options";
+        Assert.Equal(help, picker.Caption(local, 0));
         for (int i = 0; i < 3; i++)
             browser.HandleKey(Key.Up, false, false);
         Assert.Equal(SongBrowser.Row.Source, picker.Focus);
@@ -112,15 +114,20 @@ public sealed class RepositoryTests
         }
 
         await ChangeSource(Key.Right);
-        Assert.Equal(local, Assert.Single(picker.Visible));
-        await ChangeSource(Key.Right);
         Assert.Equal(remote, Assert.Single(picker.Visible));
         Assert.Contains("Remote", picker.Caption(remote, 0));
+        var reopened = new SongBrowser(catalog, Settings.Load());
+        await reopened.RefreshAsync();
+        Assert.Equal(remote, Assert.Single(reopened.Visible));
+        Assert.Equal(help, reopened.Caption(remote, 0));
+        reopened.Type("Ess");
+        Assert.Equal("Ess", reopened.Caption(remote, 0));
         Directory.CreateDirectory(source.MediaFolder);
         File.Copy(profile.Audio, remote.Audio);
         Assert.Contains("cached", picker.Title(remote));
         await ChangeSource(Key.Right);
         Assert.Equal(2, picker.Count);
+        Assert.Equal(SongSource.Both, Settings.Load().BrowserSource);
         Assert.Equal(remote, picker.Selected);
         await ChangeSource(Key.Left);
         picker.ChangeSort(1);
@@ -146,6 +153,102 @@ public sealed class RepositoryTests
         Assert.DoesNotContain(profile.Temp.FullName, item.GetRawText());
         using var search = await phone.PostAsJsonAsync("/api/search", new { query = remote.Title, source = "local" }, token);
         Assert.Empty((await search.Content.ReadFromJsonAsync<JsonElement[]>(token))!);
+    }
+
+    [Fact]
+    public async Task LocalSongsAndSavedRequestsArePublishedBeforeTheRemainingRepository()
+    {
+        using var profile = new TestProfile();
+        var local = profile.CreateSong(withAudio: true).Song;
+        var settings = new Settings();
+        settings.Repositories.Connect("kara.moe");
+        var source = Assert.Single(settings.Repositories.Sources);
+        var fixture = new MugenServer([]);
+        using var client = new HttpClient(fixture);
+        var token = TestContext.Current.CancellationToken;
+        await new RepositoryStore(settings.Repositories, client).UpdateAsync(source, token);
+        var original = new Catalog(settings);
+        original.Scan([profile.Songs], token: token);
+        var remote = Assert.Single(original.ForSource(SongSource.Remote));
+        new Playlist(settings).Add(remote, "Guest");
+        File.Copy(remote.File, Path.Combine(source.Root, "karaokes", "new.kara.json"));
+
+        var catalog = new Catalog(settings);
+        var queue = new Playlist(settings);
+        bool published = false;
+        catalog.Scan([profile.Songs], token: token, restoreQueue: queue, localReady: () =>
+        {
+            published = true;
+            Assert.Equal(local, Assert.Single(catalog.ForSource(SongSource.Local)));
+            Assert.Equal(remote, Assert.Single(catalog.ForSource(SongSource.Remote)));
+            Assert.Equal("Guest", Assert.Single(queue.Snapshot()).Entry.Name);
+            queue.Add(local, "Next guest");
+        });
+        Assert.True(published);
+        Assert.Equal(3, catalog.Songs.Length);
+        Assert.Equal(2, queue.Count);
+        Assert.Equal([source.Catalog], fixture.Requests);
+    }
+
+    [AvaloniaFact]
+    public async Task RemotePerformanceWaitsForMeasuredGainOnFirstDownloadAndCacheMiss()
+    {
+        using var profile = new TestProfile();
+        using var audio = new DummyAudio();
+        var token = TestContext.Current.CancellationToken;
+        string path = Path.Combine(profile.Songs, "loud.mp4");
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anoisesrc=d=3:c=white:a=0.8",
+            "-c:a", "aac", path);
+        await encoder.WaitForExitAsync(token);
+        Assert.Equal(0, encoder.ExitCode);
+
+        var settings = new Settings { Folders = [], Port = 0, Preview = false, Video = false,
+            BrowserSource = SongSource.Remote };
+        settings.Repositories.Connect("kara.moe");
+        var service = new MugenServer(File.ReadAllBytes(path));
+        using var client = new HttpClient(service);
+        using var host = DesktopHost.Create(settings, client);
+        var source = Assert.Single(settings.Repositories.Sources);
+        await host.Services.GetRequiredService<RepositoryStore>().UpdateAsync(source, token);
+        var catalog = host.Services.GetRequiredService<Catalog>();
+        catalog.Scan([], token: token);
+        var song = Assert.Single(catalog.Songs);
+        await host.Services.GetRequiredService<SongBrowser>().RefreshAsync();
+        var screens = host.Services.GetRequiredService<Navigation>();
+        var jobs = host.Services.GetRequiredService<BackgroundJobs>();
+        screens.Browse();
+        try
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnStart() => started.TrySetResult();
+                screens.ScreenChanged += OnStart;
+                Assert.False(jobs.IsReady(song));
+                screens.ChooseSong();
+                Assert.True(screens.Current is BrowserViewModel);
+                if (attempt == 0)
+                {
+                    await service.DownloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+                    service.AllowDownload.SetResult();
+                }
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+                screens.ScreenChanged -= OnStart;
+                Assert.True(screens.Current is SingingViewModel);
+                Assert.True(jobs.IsReady(song));
+                Assert.InRange(Loudness.Gain(song.Audio), 0.001, 0.9);
+                Assert.Equal(Loudness.Gain(song.Audio), new LoudnessCache().Get(song.Audio)!.Factor);
+                screens.Browse();
+                File.SetLastWriteTimeUtc(song.Audio, DateTime.UtcNow.AddDays(-1));
+            }
+            settings.Normalize = false;
+            Assert.True(jobs.IsReady(song));
+            Assert.Equal([source.Catalog, MugenServer.MediaUrl], service.Requests);
+        }
+        finally
+        {
+            await jobs.StopAsync(token);
+        }
     }
 
     [Fact]
@@ -182,11 +285,11 @@ public sealed class RepositoryTests
         var token = TestContext.Current.CancellationToken;
         await store.UpdateAsync(source, token);
         config.Sources = [new Repository { Catalog = source.Catalog }];
-        catalog.Scan([]);
+        catalog.Scan([], token: TestContext.Current.CancellationToken);
         Assert.Empty(catalog.Songs);
 
         config.Sources = [source];
-        catalog.Scan([]);
+        catalog.Scan([], token: TestContext.Current.CancellationToken);
         var song = Assert.Single(catalog.Songs);
         Assert.False(song.Available);
         Assert.Equal("Studio", song.Artist);
@@ -196,7 +299,7 @@ public sealed class RepositoryTests
         Assert.False(Directory.Exists(Path.Combine(source.Folder, "fonts")));
 
         config.Offline = true;
-        catalog.Scan([]);
+        catalog.Scan([], token: TestContext.Current.CancellationToken);
         Assert.Empty(catalog.Songs);
         await Assert.ThrowsAsync<IOException>(() => store.PrepareAsync(song, token));
 
@@ -207,12 +310,12 @@ public sealed class RepositoryTests
         File.WriteAllText(source.Catalog, "invalid");
         await Assert.ThrowsAsync<InvalidDataException>(() => store.UpdateAsync(source, token));
         config.Offline = true;
-        catalog.Scan([]);
+        catalog.Scan([], token: TestContext.Current.CancellationToken);
         Assert.Equal(song, Assert.Single(catalog.Songs));
         Assert.Equal(song.Audio, Charts.Read(song.File).Song.Audio);
 
         config.Collection = "Other";
-        catalog.Scan([]);
+        catalog.Scan([], token: TestContext.Current.CancellationToken);
         Assert.Empty(catalog.Songs);
         Assert.Equal(["Tests"], catalog.Collections);
     }
@@ -258,10 +361,10 @@ public sealed class RepositoryTests
         File.Copy(profile.Audio, Path.Combine(profile.Songs, "unpaired.ogg"));
         File.WriteAllBytes(Path.Combine(profile.Songs, "movie.mp4"), []);
         var catalog = new Catalog(new Settings());
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         Assert.Equal(profile.Main, Assert.Single(catalog.Songs).File);
         File.Delete(profile.Main);
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         Assert.Empty(catalog.Songs);
     }
 
@@ -336,7 +439,7 @@ public sealed class RepositoryTests
             Assert.Equal(song.Audio, Charts.Read(song.File).Song.Audio);
             Assert.True(MediaInfo.Probe(song.Audio).HasAudio);
             settings.Repositories.Offline = true;
-            catalog.Scan([]);
+            catalog.Scan([], token: TestContext.Current.CancellationToken);
             Assert.Equal(song, Assert.Single(catalog.Songs));
             Assert.Equal(2, queue.Count);
             Assert.Equal([source.Catalog, MugenServer.MediaUrl], fixture.Requests);
@@ -361,12 +464,12 @@ public sealed class RepositoryTests
         var source = Assert.Single(config.Sources);
         await store.UpdateAsync(source, token);
         var catalog = new Catalog(settings);
-        catalog.Scan([]);
+        catalog.Scan([], token: TestContext.Current.CancellationToken);
         var song = Assert.Single(catalog.Songs);
         new Playlist(settings).Add(song);
 
         var queue = new Playlist(settings);
-        await using var downloads = new MediaDownloads(store, queue);
+        await using var downloads = new MediaDownloads(store, queue, settings);
         var failed = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
         downloads.Failed += error => failed.TrySetResult(error);
         downloads.Start();

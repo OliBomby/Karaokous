@@ -49,4 +49,6 @@
         var index = Number(this.id.slice("database-songs-".length));
         addSong(JSON.stringify(songs[index]));
     });
+
+    refresh();
 })();

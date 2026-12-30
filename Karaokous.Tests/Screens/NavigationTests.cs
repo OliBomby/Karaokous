@@ -9,6 +9,58 @@ namespace Karaokous.Tests;
 public sealed class NavigationTests
 {
     [AvaloniaFact]
+    public async Task DesktopAcceptsInputBeforeTheInitialLibraryIsReady()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        profile.CreateSong();
+        var settings = new Settings { Folders = [profile.Songs], Normalize = false, Preview = false, Port = 0 };
+        using var host = DesktopHost.Create(settings);
+        var token = TestContext.Current.CancellationToken;
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        var queue = host.Services.GetRequiredService<Playlist>();
+        using var resume = new ManualResetEventSlim();
+        var restoring = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void HoldStartup()
+        {
+            restoring.TrySetResult();
+            if (!resume.Wait(TimeSpan.FromSeconds(10), token))
+                throw new TimeoutException("Timed out waiting for the menu to respond");
+        }
+
+        queue.Changed += HoldStartup;
+        await host.StartAsync(token);
+        try
+        {
+            await restoring.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            var opening = desktop.OpenAsync(openBrowser: false, play: null);
+            Assert.False(desktop.LibraryLoaded);
+            desktop.KeyDown(Key.Down, KeyModifiers.None, 768);
+            desktop.KeyDown(Key.Down, KeyModifiers.None, 768);
+            desktop.KeyDown(Key.Enter, KeyModifiers.None, 768);
+            Assert.True(desktop.Current is SettingsViewModel);
+            desktop.Back();
+            desktop.KeyDown(Key.Up, KeyModifiers.None, 768);
+            desktop.KeyDown(Key.Up, KeyModifiers.None, 768);
+            desktop.KeyDown(Key.Enter, KeyModifiers.None, 768);
+            Assert.True(desktop.Current is BrowserViewModel);
+            desktop.Type("été");
+            resume.Set();
+            await opening.WaitAsync(TimeSpan.FromSeconds(5), token);
+            Assert.True(desktop.LibraryLoaded);
+            var browser = Assert.IsType<BrowserViewModel>(desktop.Current.Value);
+            Assert.Equal(profile.Main, browser.Selected?.File);
+            Assert.Equal("été", browser.Picker.Caption(browser.Selected, 0));
+        }
+        finally
+        {
+            resume.Set();
+            queue.Changed -= HoldStartup;
+            await host.StopAsync(token);
+        }
+    }
+
+    [AvaloniaFact]
     public void LyricMenusOfferNamedColorsAndKeepChartColorsIndependent()
     {
         using var profile = new TestProfile();

@@ -146,6 +146,9 @@ internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Di
             await previous;
             token.ThrowIfCancellationRequested();
 
+            if (song.IsRemote && settings.Normalize)
+                await Loudness.PrepareAsync(song.Audio, token);
+
             double start = 0;
 
             if (!jukebox)

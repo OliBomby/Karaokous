@@ -83,10 +83,10 @@ public sealed class ProfileTests
         profile.CreateSong();
         var catalog = new Catalog();
         var path = ProfileFile("catalog.json");
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var stamp = Backdate(path);
-        catalog.Scan([profile.Songs]);
-        catalog.Scan([profile.Songs], force: true);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+        catalog.Scan([profile.Songs], force: true, token: TestContext.Current.CancellationToken);
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
 
         // A forced scan must notice changed metadata even with the original timestamps.
@@ -95,18 +95,18 @@ public sealed class ProfileTests
         File.WriteAllText(profile.Main, File.ReadAllText(profile.Main).Replace("Été", "Summer"));
         File.SetLastWriteTimeUtc(profile.Main, modified);
         Directory.SetLastWriteTimeUtc(profile.Songs, directoryStamp);
-        catalog.Scan([profile.Songs], force: true);
+        catalog.Scan([profile.Songs], force: true, token: TestContext.Current.CancellationToken);
         Assert.Equal("Summer", Assert.Single(catalog.Songs).Title);
         Assert.NotEqual(stamp, File.GetLastWriteTimeUtc(path));
         stamp = Backdate(path);
 
         string moved = Path.Combine(profile.Songs, "new.txt");
         File.Move(profile.Main, moved);
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         Assert.Equal(moved, Assert.Single(catalog.Songs).File);
         Assert.NotEqual(stamp, File.GetLastWriteTimeUtc(path));
         File.Delete(moved);
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         Assert.Equal("{}", File.ReadAllText(path));
     }
 

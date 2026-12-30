@@ -66,7 +66,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
         Ground = theme.Picture("songs_bg_ground.svg");
         Mask = theme.Picture("songs_bg.svg");
-        Title = browser.Title(song);
+        Title = song == null && !jobs.InitialLoad.IsCompleted ? "Scanning songs…" : browser.Title(song);
         Caption = browser.Caption(song, queue.Count);
 
         Icon = BrowserArtwork.VocalIcon(theme, song);

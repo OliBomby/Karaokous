@@ -18,7 +18,10 @@ internal static class Loudness
     }
 
     static readonly Lock gate = new();
-    static LoudnessCache? cache;
+    static volatile LoudnessCache? cache;
+    // Only hold the analysis slot for one recording. A requested song can jump
+    // ahead of the remaining library without competing for the same cache files.
+    static readonly SemaphoreSlim worker = new(1, 1);
 
     static LoudnessCache Cache
     {
@@ -66,6 +69,39 @@ internal static class Loudness
     /// Returns the available normalization factor, falling back to unity for an unknown track.
     /// </summary>
     public static double Gain(string path) => Known(path)?.Factor ?? 1;
+
+    /// <summary>Fast readiness check without loading the journal or opening audio tags on the UI thread.</summary>
+    public static bool IsMeasured(string path)
+    {
+        var current = cache;
+        return current?.Home == Storage.Home && current.Get(path) is { } level && level.Stamp == Stamp(path);
+    }
+
+    /// <summary>Measure a single requested recording and persist it without pruning the rest of the library.</summary>
+    public static Task PrepareAsync(string path, CancellationToken token) => IsMeasured(path)
+        ? Task.CompletedTask
+        : AnalyzeTrackAsync(path, writeTags: false, checkpoint: true, token);
+
+    static async Task AnalyzeTrackAsync(string path, bool writeTags, bool checkpoint, CancellationToken token)
+    {
+        await worker.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var level = Measure(path, token);
+            if (writeTags && !level.Tagged)
+            {
+                WriteTags(path, level);
+                if (Stamp(path) != level.Stamp)
+                    level = Measure(path, token);
+            }
+
+            Cache.Update(path, level, checkpoint);
+        }
+        finally
+        {
+            worker.Release();
+        }
+    }
 
     /// <summary>
     /// Uses existing tags when possible and otherwise asks FFmpeg to measure the recording.
@@ -129,12 +165,15 @@ internal static class Loudness
     /// <summary>
     /// Scans the library for missing levels and optionally writes them to the recordings.
     /// </summary>
-    /// <param name="library">Snapshot of the songs to measure.</param>
+    /// <param name="catalog">Library to measure. A rescan during analysis invalidates cleanup.</param>
     /// <param name="settings">Live normalization and tag-writing preferences.</param>
     /// <param name="token">Stops measurement when the host closes.</param>
-    public static void Analyze(Song[] library, Settings settings, CancellationToken token)
+    public static async Task AnalyzeAsync(Catalog catalog, Settings settings, CancellationToken token)
     {
         var levels = Cache;
+        var library = catalog.Songs;
+        // A download can finish while this pass is running. Keep all catalog
+        // paths for cleanup even when a recording is still on the server.
         var recordings = library.Select(s => s.Audio).ToHashSet();
 
         foreach (var path in recordings)
@@ -144,12 +183,8 @@ internal static class Loudness
 
             try
             {
-                var level = Measure(path, token);
-
-                if (settings.WriteTags && !level.Tagged)
-                    WriteTags(path, level);
-
-                levels.Update(path, level);
+                if (File.Exists(path))
+                    await AnalyzeTrackAsync(path, settings.WriteTags, checkpoint: false, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -161,6 +196,16 @@ internal static class Loudness
             }
         }
 
-        levels.Finish(token.IsCancellationRequested || !settings.Normalize ? null : recordings);
+        await worker.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            // An older scan must not prune a newly downloaded song from a newer catalog.
+            bool complete = !token.IsCancellationRequested && settings.Normalize && library == catalog.Songs;
+            levels.Finish(complete ? recordings : null);
+        }
+        finally
+        {
+            worker.Release();
+        }
     }
 }

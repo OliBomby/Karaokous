@@ -93,16 +93,26 @@ internal sealed class Program(string[] args)
         var catalog = new Catalog(settings);
         var queue = new Playlist(settings);
 
-        await using var downloads = new MediaDownloads(new RepositoryStore(settings.Repositories), queue);
+        await using var downloads = new MediaDownloads(new RepositoryStore(settings.Repositories), queue, settings);
         downloads.Failed += error => Console.Error.WriteLine(error.Message);
         downloads.Start();
-        catalog.Scan(settings.ScanFolders);
-        queue.Restore(catalog.Songs);
-
-        await using var server = Remote.Start(settings, catalog, queue);
-        var port = new Uri(server.Urls.Single()).Port;
-        Console.WriteLine($"Requests: {GuestAddress.For(settings, port).Url}");
-        await server.WaitForShutdownAsync();
+        using var stopping = new CancellationTokenSource();
+        var loading = catalog.LoadAsync(settings.ScanFolders, queue, stopping.Token);
+        try
+        {
+            await using var server = Remote.Start(settings, catalog, queue);
+            using var registration = server.Lifetime.ApplicationStopping.Register(stopping.Cancel);
+            var port = new Uri(server.Urls.Single()).Port;
+            Console.WriteLine($"Requests: {GuestAddress.For(settings, port).Url}");
+            await loading;
+            await server.WaitForShutdownAsync();
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+        finally
+        {
+            stopping.Cancel();
+            await loading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
     }
 
     /// <summary>Initializes SDL audio for the lifetime of the Avalonia desktop.</summary>

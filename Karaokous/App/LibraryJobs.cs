@@ -2,7 +2,7 @@ namespace Karaokous;
 
 internal sealed partial class BackgroundJobs
 {
-    readonly MediaDownloads downloads = new(store, queue);
+    readonly MediaDownloads downloads = new(store, queue, settings);
     Task update = Task.CompletedTask;
 
     public string[] Collections => catalog.Collections;
@@ -46,9 +46,11 @@ internal sealed partial class BackgroundJobs
         });
     }
 
+    public bool IsReady(Song song) => downloads.IsReady(song);
+
     public void Prepare(Song song, Action? ready = null)
     {
-        if (song.Available)
+        if (IsReady(song))
         {
             notifications.Flash("Recording available locally");
             ready?.Invoke();
@@ -80,8 +82,8 @@ internal sealed partial class BackgroundJobs
 
     public void ClearRecordings(Repository source)
     {
-        if (downloads.Busy || !update.IsCompleted)
-            throw new ArgumentException("Wait for transfers to finish first");
+        if (!InitialLoad.IsCompleted || downloads.Busy || !update.IsCompleted)
+            throw new ArgumentException("Wait for the library scan and transfers to finish first");
 
         var waiting = queue.Snapshot().Select(row => row.Entry.Song.Audio).ToHashSet();
         foreach (var song in catalog.Songs.Where(s => s.Repository == source.Id && !waiting.Contains(s.Audio)))

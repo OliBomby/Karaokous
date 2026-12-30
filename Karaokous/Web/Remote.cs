@@ -31,8 +31,8 @@ internal static class Remote
         var app = builder.Build();
         var mime = new FileExtensionContentTypeProvider();
 
-        app.MapGet("/api/getDataBase.json", (string? sort, string? order, string? source) =>
-            Library(catalog, sort, order, source));
+        app.MapGet("/api/getDataBase.json", (string? sort, string? order, string? source, CancellationToken token) =>
+            Library(catalog, sort, order, source, token));
         app.MapGet("/api/getCurrentPlaylist.json", () => Results.Json(queue.Snapshot().Select(Scheduled), Json));
         app.MapGet("/api/getplaylistTimeout", () => settings.Timeout.ToString());
         app.MapGet("/api/language", () => Results.File(Assets.Find(settings.Theme, "language.json")!, "application/json"));
@@ -58,13 +58,14 @@ internal static class Remote
     };
 
     /// <summary>Returns public song metadata in the order selected by the guest.</summary>
-    static IResult Library(Catalog catalog, string? sort, string? order, string? source)
+    static async Task<IResult> Library(Catalog catalog, string? sort, string? order, string? source, CancellationToken token)
     {
         if (!TrySource(source, out var selected))
             return Results.BadRequest();
 
+        await catalog.ReadyFor(selected).WaitAsync(token);
         string? column = sort?.ToLowerInvariant();
-        var songs = catalog.Songs.Where(song => song.Matches(selected)).OrderBy(song => column switch
+        var songs = catalog.ForSource(selected).OrderBy(song => column switch
         {
             "title" => song.Title,
             "edition" => song.Edition,
@@ -124,7 +125,8 @@ internal static class Remote
             case "search":
                 if (Text(body, "query") is not string query || !TrySource(Text(body, "source"), out var source))
                     return Results.BadRequest();
-                var results = catalog.Songs.Where(song => song.Matches(source) && song.Matches(query));
+                await catalog.ReadyFor(source).WaitAsync(request.HttpContext.RequestAborted);
+                var results = catalog.ForSource(source).Where(song => song.Matches(query));
                 return Results.Json(results.Select(song => Listing(song, search: true)), Json);
 
             case "add":

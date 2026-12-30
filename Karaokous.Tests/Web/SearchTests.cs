@@ -13,8 +13,13 @@ public sealed class SearchTests : IDisposable
         // Stand in for jQuery and the typeahead plugin. The real search.js
         // registers the handlers and decides which songs to suggest.
         client.Execute("""
-            var openTab, suggest, reply, changeSource, requestedSource;
-            var source = "both", translations = {};
+            var openTab, suggest, reply, requestedSource;
+            var source = "", translations = {}, handlers = [];
+            var localStorage = {
+                getItem(key) { return this[key]; },
+                setItem(key, value) { this[key] = value; }
+            };
+            function changeSource() { handlers.forEach(handler => handler()); }
 
             function $(selector) {
                 return {
@@ -26,10 +31,14 @@ public sealed class SearchTests : IDisposable
                     },
                     is() { return false; },
                     hasClass() { return selector === "#search"; },
-                    val() { return selector === "#database-source" ? source : ""; },
+                    val(value) {
+                        if (selector !== "#database-source") return "";
+                        if (value) source = value;
+                        return source;
+                    },
                     keypress() {},
                     on(event, handler) {
-                        if (selector === "#database-source") changeSource = handler;
+                        if (selector === "#database-source") handlers.push(handler);
                     }
                 };
             }
@@ -73,9 +82,10 @@ public sealed class SearchTests : IDisposable
     public void SwitchingSourcesClearsSuggestionsAndRejectsLateResponses()
     {
         var old = OpenSearchTab();
-        Assert.Equal("both", client.GetValue("requestedSource").AsString());
+        Assert.Equal("local", client.GetValue("requestedSource").AsString());
         client.Execute("source = 'remote'; changeSource();");
         Assert.Equal("remote", client.GetValue("requestedSource").AsString());
+        Assert.Equal("remote", client.Evaluate("localStorage.getItem('karaokous.songSource')").AsString());
 
         var cached = Song("Artist");
         cached.AsObject()["IsRemote"] = true;

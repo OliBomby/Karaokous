@@ -13,12 +13,12 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     public event Action? ScreenshotRequested;
     public event Action? SceneChanged;
 
-    public bool Loaded { get; private set; }
+    public bool LibraryLoaded { get; private set; }
     public Screen Current => screens.Current;
 
     void Invalidate() => SceneChanged?.Invoke();
 
-    /// <summary>Opens the requested startup screen once its library and services are ready.</summary>
+    /// <summary>Enable navigation and guests immediately, then refresh the active screen after discovery.</summary>
     /// <param name="openBrowser">Whether startup should go directly to the song list.</param>
     /// <param name="play">Optional chart to open immediately.</param>
     public async Task OpenAsync(bool openBrowser, string? play)
@@ -30,21 +30,25 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
 
         if (openBrowser)
             screens.Browse();
+        else if (play == null)
+            music.Play();
 
+        guests.Restart();
+        // A fast local scan may have published before the window opened.
+        if (!jobs.InitialLoad.IsCompleted)
+            browser.RefreshSongs();
+        Invalidate();
         await jobs.InitialLoad;
 
         if (lifetime.ApplicationStopping.IsCancellationRequested)
             return;
 
-        Loaded = true;
+        LibraryLoaded = true;
         jobs.Analyze();
         browser.RefreshSongs();
-        guests.Restart();
 
-        if (play != null)
+        if (play != null && Current is HomeViewModel or BrowserViewModel)
             screens.Choose(play);
-        if (Current is HomeViewModel)
-            music.Play();
 
         Invalidate();
     }
@@ -80,9 +84,6 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     /// </summary>
     public void Interact(Action action)
     {
-        if (!Loaded)
-            return;
-
         try
         {
             action();

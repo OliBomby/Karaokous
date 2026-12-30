@@ -26,6 +26,7 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     public Task StartAsync(CancellationToken cancellationToken)
     {
         downloads.Started += song => Post(() => notifications.Flash($"Downloading {song.Title}…"));
+        downloads.Measuring += song => Post(() => notifications.Flash($"Measuring loudness • {song.Title}"));
         downloads.Failed += error => Post(() => notifications.Report(error));
         downloads.Ready += song => Post(() =>
         {
@@ -34,13 +35,7 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
         });
         downloads.Start();
 
-        // Show the menu while the catalog and saved guest queue load.
-        InitialLoad = Task.Run(() =>
-        {
-            catalog.Scan(settings.ScanFolders);
-            queue.Restore(catalog.Songs);
-        });
-
+        InitialLoad = ScanLibraryAsync(startup: true, announce: false);
         scanTask = InitialLoad;
         if (settings.Repositories.UpdateAtStartup && !settings.Repositories.Offline)
             UpdateRepositories();
@@ -73,8 +68,8 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     /// <summary>Measures levels for the current library and reports progress to the host.</summary>
     public void Analyze()
     {
-        if (settings.Normalize && analysis.IsCompleted)
-            analysis = Task.Run(() => Loudness.Analyze(catalog.Songs.Where(s => s.Available).ToArray(), settings, closing.Token));
+        if (settings.Normalize && InitialLoad.IsCompleted && analysis.IsCompleted)
+            analysis = Task.Run(() => Loudness.AnalyzeAsync(catalog, settings, closing.Token));
     }
 
     bool? pendingScan;
@@ -110,26 +105,36 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
         if (announce)
             notifications.Flash("Scanning songs…");
 
-        scanTask = Task.Run(() =>
-        {
-            try
-            {
-                // Explicit rescans reread edits. Filter and folder changes can reuse cached charts.
-                catalog.Scan(settings.ScanFolders, force: announce);
-                Post(() =>
-                {
-                    Analyze();
-                    LibraryChanged?.Invoke();
+        scanTask = ScanLibraryAsync(startup: false, announce);
+    }
 
-                    if (announce)
-                        notifications.Flash($"Loaded {catalog.Songs.Length} songs.");
-                });
-            }
-            catch (Exception error)
+    async Task ScanLibraryAsync(bool startup, bool announce)
+    {
+        try
+        {
+            var folders = settings.ScanFolders;
+            if (startup)
             {
-                Post(() => notifications.Report(error));
+                // Desktop.OpenAsync handles the final refresh and any direct launch.
+                await catalog.LoadAsync(folders, queue, closing.Token, () => Post(() => LibraryChanged?.Invoke()))
+                    .ConfigureAwait(false);
+                return;
             }
-        });
+
+            await Task.Run(() => catalog.Scan(folders, force: announce, token: closing.Token)).ConfigureAwait(false);
+            Post(() =>
+            {
+                Analyze();
+                LibraryChanged?.Invoke();
+                if (announce)
+                    notifications.Flash($"Loaded {catalog.Songs.Length} songs.");
+            });
+        }
+        catch (OperationCanceledException) when (closing.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Post(() => notifications.Report(error));
+        }
     }
 
     /// <summary>

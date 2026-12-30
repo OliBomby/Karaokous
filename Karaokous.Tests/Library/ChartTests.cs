@@ -70,9 +70,9 @@ public sealed class ChartTests
 
         var catalog = new Catalog();
 
-        catalog.Scan([root, root]);
+        catalog.Scan([root, root], token: TestContext.Current.CancellationToken);
         Assert.True(catalog.Songs.Length == 4, "overlapping roots and malformed file isolation");
-        catalog.Scan([root]);
+        catalog.Scan([root], token: TestContext.Current.CancellationToken);
         Assert.Equal(song, catalog.Songs.Single(s => s.File == main));
     }
 

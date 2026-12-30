@@ -107,11 +107,12 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     {
         var song = request?.Song ?? catalog.Songs.FirstOrDefault(s => s.File == file);
         int operation = ++revision;
-        if (song is { Available: false })
+        if (song != null && !jobs.IsReady(song))
         {
+            bool followSelection = Current is BrowserViewModel && request == null && !autoplay;
             jobs.Prepare(song, () =>
             {
-                if (revision == operation && (request != null || autoplay || browser.Selected?.File == file))
+                if (revision == operation && (!followSelection || browser.Selected?.File == file))
                     Choose(file, request, autoplay);
             });
             return;

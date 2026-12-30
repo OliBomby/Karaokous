@@ -96,13 +96,6 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
 
     [JsonIgnore] public string Caption => $"{Artist} - {Title}";
 
-    public bool Matches(SongSource source) => source switch
-    {
-        SongSource.Local => !IsRemote,
-        SongSource.Remote => IsRemote,
-        _ => true
-    };
-
     /// <summary>
     /// Tests the searchable song metadata against a query without requiring exact accent marks.
     /// </summary>

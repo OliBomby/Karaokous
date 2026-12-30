@@ -149,10 +149,10 @@ internal static class Mugen
         readonly Dictionary<string, Tags> roots;
         readonly Dictionary<string, Repository> connections;
 
-        public Index(string[] manifests, RepositorySettings? options)
+        public Index(string[] manifests, Repository[] repositories)
         {
-            roots = manifests.Select(Root).Distinct().ToDictionary(r => r, r => new Tags(r));
-            connections = (options?.Sources ?? []).Where(r => r.Enabled).DistinctBy(r => r.Root).ToDictionary(r => r.Root);
+            connections = repositories.DistinctBy(r => r.Root).ToDictionary(r => Path.GetFullPath(r.Root));
+            roots = manifests.Select(Root).Union(connections.Keys).ToDictionary(r => r, r => new Tags(r));
         }
 
         public bool InLyricsFolder(string path)

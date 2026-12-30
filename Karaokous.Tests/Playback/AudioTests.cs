@@ -449,7 +449,7 @@ public sealed class AudioTests
         var screens = host.Services.GetRequiredService<Navigation>();
         var playback = host.Services.GetRequiredService<PlaybackSession>();
         var queue = host.Services.GetRequiredService<Playlist>();
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         await host.Services.GetRequiredService<SongBrowser>().RefreshAsync();
 
         async Task WaitForScreenChange()
@@ -522,14 +522,16 @@ public sealed class AudioTests
     }
 
     [Fact]
-    public void RoundTripsReplayGain()
+    public async Task RoundTripsReplayGain()
     {
         using var profile = new TestProfile();
-        var song = profile.CreateSong(withAudio: true).Song;
+        profile.CreateSong(withAudio: true);
         var audio = profile.Audio;
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
 
         // Only the disposable fixture is tagged.
-        Loudness.Analyze([song], new Settings { WriteTags = true }, TestContext.Current.CancellationToken);
+        await Loudness.AnalyzeAsync(catalog, new Settings { WriteTags = true }, TestContext.Current.CancellationToken);
         Assert.True(Loudness.Measure(audio, TestContext.Current.CancellationToken).Tagged, "ReplayGain read-back");
     }
 

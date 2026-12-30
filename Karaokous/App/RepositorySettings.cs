@@ -52,7 +52,6 @@ internal sealed class RepositorySettings
     public string Collection { get; set; } = "";
     public int LimitGB { get; set => field = Math.Clamp(value, 1, 2000); } = 20;
     public Repository[] Sources { get; set; } = [];
-    [JsonIgnore] public IEnumerable<string> Roots => Sources.Where(r => r.Enabled).Select(r => r.Root);
 
     public int Connect(string address)
     {

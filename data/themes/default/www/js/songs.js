@@ -4,8 +4,27 @@
 "use strict";
 
 function databaseSource() {
-    return $("#database-source").val() || "both";
+    return $("#database-source").val() || "local";
 }
+
+// Each guest keeps their own view, shared by the database and search tabs.
+(function () {
+    var picker = $("#database-source");
+    var key = "karaokous.songSource";
+    try {
+        var saved = localStorage.getItem(key);
+        if (saved === "local" || saved === "remote" || saved === "both") picker.val(saved);
+    } catch (error) {
+        // The dropdown still works if browser storage is disabled.
+    }
+    picker.on("change", function () {
+        try {
+            localStorage.setItem(key, databaseSource());
+        } catch (error) {
+            // Keep the selection for this page only.
+        }
+    });
+})();
 
 function remoteLabel(song) {
     if (!song.IsRemote) return "";

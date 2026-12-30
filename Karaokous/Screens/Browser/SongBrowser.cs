@@ -26,7 +26,6 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     string search = "";
     int order;
     int filter;
-    int source;
 
     public Row Focus { get; private set; } = Row.Songs;
     public int Index => Wrap(Slot);
@@ -57,14 +56,13 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public async Task<bool> RefreshAsync()
     {
         int request = ++revision;
-        var songs = catalog.Songs;
+        var songs = catalog.ForSource(settings.BrowserSource);
         var sort = (Sort)order;
         var category = (Filter)filter;
-        var origin = Sources[source];
         string query = search;
 
         // The catalog already has the default artist, title and file order.
-        if (sort != Sort.Artist || category != Filter.All || origin != SongSource.Both || query.Length != 0)
+        if (sort != Sort.Artist || category != Filter.All || query.Length != 0)
         {
             // The desktop can edit these collections while a worker is reading.
             var favorites = category == Filter.Favorites ? new HashSet<string>(settings.Favorites) : null;
@@ -82,9 +80,6 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
                     Filter.Favorites => songs.Where(song => favorites!.Contains(song.File)),
                     _ => songs
                 };
-
-                if (origin != SongSource.Both)
-                    matches = matches.Where(song => song.Matches(origin));
 
                 if (query.Length != 0)
                     matches = matches.Where(song => song.Matches(query));
@@ -139,7 +134,12 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     public void ChangeFilter(int direction) => filter = (filter + direction + Filters.Length) % Filters.Length;
 
-    public void ChangeSource(int direction) => source = (source + direction + Sources.Length) % Sources.Length;
+    public void ChangeSource(int direction)
+    {
+        int index = Array.IndexOf(Sources, settings.BrowserSource);
+        settings.BrowserSource = Sources[(index + direction + Sources.Length) % Sources.Length];
+        settings.Save();
+    }
 
     /// <summary>Adds search text and transfers focus to the song row.</summary>
     public void Type(string? text)
@@ -209,9 +209,8 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
             Row.Playlist => "↵ open the playlist menu",
             Row.Sort => $"↔ sort order:  {Orders[order]}",
             Row.Filter => $"↔ type filter:  {Filters[filter]}",
-            Row.Source => $"↔ source:  {Sources[source]}",
+            Row.Source => $"↔ source:  {settings.BrowserSource}",
             Row.Details => $"{song?.Genre}   {song?.Year}   {song?.Language}   {song?.Creator}",
-            _ when Sources[source] != SongSource.Both => $"{Sources[source]}   ·   {(search != "" ? search : Filters[filter])}",
             _ when search != "" => search,
             _ when filter != 0 => Filters[filter],
             _ => "<type in to search>   ↔ songs    ↕ options"

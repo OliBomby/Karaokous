@@ -50,37 +50,46 @@ internal sealed class Playlist(Settings settings)
     public void Restore(Song[] library)
     {
         var index = library.ToDictionary(s => s.File);
+        Restore(path => index.GetValueOrDefault(path));
+    }
+
+    /// <summary>Resolve charts and probe recordings without holding up menu or guest snapshots.</summary>
+    public void Restore(Func<string, Song?> resolve)
+    {
+        var saved = new List<Request>();
+        int confirmed = 0;
+        foreach (var row in Storage.Load<List<Saved>>("queue.json"))
+        {
+            if (resolve(row.File) is not { } song)
+                continue;
+
+            // Older queues may contain a raw chart cutoff. Recheck the recording
+            // on startup, preserving the request if the audio is temporarily unreadable.
+            double duration;
+            try
+            {
+                duration = MediaInfo.DurationOf(song);
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                duration = row.Duration;
+            }
+
+            saved.Add(new(row.Id, song, row.Name, Estimate(duration)));
+            if (row.Confirmed)
+                confirmed++;
+        }
 
         lock (gate)
         {
-            foreach (var row in Storage.Load<List<Saved>>("queue.json"))
-            {
-                if (!index.TryGetValue(row.File, out var song))
-                    continue;
-
-                // Older queues may contain a raw chart cutoff. Recheck the recording
-                // on startup, preserving the request if the audio is temporarily unreadable.
-                double duration;
-                try
-                {
-                    duration = MediaInfo.DurationOf(song);
-                }
-                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
-                {
-                    duration = row.Duration;
-                }
-
-                requests.Add(new(row.Id, song, row.Name, Estimate(duration)));
-                Requested?.Invoke(song);
-
-                if (row.Confirmed)
-                    confirmedCount++;
-
-                nextId = Math.Max(nextId, row.Id);
-            }
-
-            Changed?.Invoke();
+            requests.AddRange(saved);
+            confirmedCount += confirmed;
+            foreach (var entry in saved)
+                nextId = Math.Max(nextId, entry.Id);
         }
+        foreach (var entry in saved)
+            Requested?.Invoke(entry.Song);
+        Changed?.Invoke();
     }
 
     /// <summary>

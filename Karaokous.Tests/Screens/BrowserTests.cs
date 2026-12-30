@@ -24,7 +24,7 @@ public sealed class BrowserTests
             File.Copy(profile.Main, Path.Combine(profile.Songs, $"song{i}.txt"));
 
         using var host = DesktopHost.Create(new Settings());
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         await browser.Picker.RefreshAsync();
         browser.Picker.Select(15);
@@ -302,7 +302,7 @@ public sealed class BrowserTests
             File.Copy(profile.Main, Path.Combine(profile.Songs, $"song{i}.txt"));
 
         using var host = DesktopHost.Create(new Settings());
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         await browser.Picker.RefreshAsync();
         using var theme = new MenuTheme("default");
@@ -366,7 +366,7 @@ public sealed class BrowserTests
         string second = Path.Combine(profile.Songs, "second.txt");
         File.WriteAllText(second, File.ReadAllText(profile.Main).Replace("Été", "Winter"));
         using var host = DesktopHost.Create(new Settings { Preview = false, Normalize = false, Port = 0 });
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var desktop = host.Services.GetRequiredService<Desktop>();
         await desktop.OpenAsync(openBrowser: true, play: null);
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
@@ -415,7 +415,7 @@ public sealed class BrowserTests
         File.Copy(profile.Main, Path.Combine(profile.Songs, "third.txt"));
 
         using var host = DesktopHost.Create(new Settings());
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         await browser.Picker.RefreshAsync();
         using var theme = new MenuTheme("default");
@@ -460,7 +460,7 @@ public sealed class BrowserTests
         }
 
         using var host = DesktopHost.Create(new Settings { Preview = false, Normalize = false, Port = 0 });
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var desktop = host.Services.GetRequiredService<Desktop>();
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         var playback = host.Services.GetRequiredService<BrowserPlayback>();
@@ -543,7 +543,7 @@ public sealed class BrowserTests
         try
         {
             using var host = DesktopHost.Create(new Settings { Normalize = false, Port = 0 });
-            host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+            host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
             var desktop = host.Services.GetRequiredService<Desktop>();
             var browser = host.Services.GetRequiredService<SongBrowser>();
             var messages = host.Services.GetRequiredService<Notifications>();

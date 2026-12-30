@@ -80,7 +80,7 @@ The automated checks live in [Karaokous.Tests](Karaokous.Tests). See [Run the te
 
 [KaraokeApplication](Karaokous/Desktop/KaraokeApplication.cs) starts the host in `OnFrameworkInitializationCompleted`, after Avalonia owns the UI dispatcher. Keep that order because restoring even an empty queue can post to the dispatcher from a background thread.
 
-[BackgroundJobs](Karaokous/App/BackgroundJobs.cs) runs the initial scan and restores the queue while the window opens. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
+[BackgroundJobs](Karaokous/App/BackgroundJobs.cs) runs the initial scan while the menus and guest server accept input. [Catalog](Karaokous/Library/Catalog.cs) restores the saved queue before publishing local songs, then indexes the remaining repository charts. Guest searches wait for their selected source to be ready. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels scanning, analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
 
 [Navigation](Karaokous/Desktop/Navigation.cs) chooses the current view model and handles transitions between screens. Configure owns its two pickers. Each picker lives in its own folder under [Settings](Karaokous/Screens/Settings).
 
@@ -226,7 +226,7 @@ The default profile is the platform application data directory under `Karaokous`
 
 Back up `settings.json` for preferences, `songs.json` for favorites, play counts, autoplay exclusions and timing corrections, and `queue.json` for pending requests. Older profiles migrate automatically on save. The player writes `songs.json` before removing those fields from `settings.json`.
 
-The player can rebuild `catalog.json` and `loudness.json`. Unchanged scans leave the catalog file alone. Loudness analysis appends batches of 100 changed recordings to `loudness.jsonl`, then merges them into `loudness.json` when the analysis ends. After an interruption, the next run recovers complete batches. Only completed scans remove recordings that are no longer in the library.
+The player can rebuild `catalog.json` and `loudness.json`. Unchanged scans leave the catalog file alone. Library analysis appends batches of 100 changed recordings to `loudness.jsonl`, then merges them into `loudness.json` when the analysis ends. With normalization enabled, [MediaDownloads](Karaokous/App/MediaDownloads.cs) checks the recording’s timestamp and saves any new loudness reading before signaling that a remote song is ready. After an interruption, the next run recovers complete batches. Only completed scans remove recordings that are no longer in the library.
 
 Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts, backgrounds or `www` files you want to change. Missing files fall back to the installed theme and then the default assets. For example, copy `data/themes/default/sing_lyricshighlight.svg`, change the text fill and run with `--theme MyTheme`. Text uses the first styled SVG text element. Preserve its inline font, fill, stroke and opacity attributes. Custom artwork should specify intrinsic dimensions. `KARAOKOUS_DATA` selects another installed data directory.
 
