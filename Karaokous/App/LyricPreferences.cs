@@ -7,7 +7,7 @@ internal enum LineTransition { Slide, Fade, Instant }
 internal enum PrimaryText { Original, Romanization, Reading }
 internal enum SecondaryText { Off, Translation, Romanization }
 internal enum ReadingMode { Synchronized, FollowParent, Static }
-internal enum BackingMode { Show, Hide, Separate }
+internal enum ChartColorMode { Off, HighlightOnly, All }
 internal enum GoldenEffect { Off, Glow, Sparkle }
 internal enum NoteStyle { Off, Italic, Bold, Color }
 
@@ -33,7 +33,16 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public int Spacing { get; set => field = Math.Clamp(value, 75, 150); } = 100;
     public int Upcoming { get; set => field = Math.Clamp(value, 0, 2); } = 1;
 
-    public bool ChartColors { get; set; }
+    [JsonPropertyName("ChartColorMode")]
+    public ChartColorMode ChartColors { get; set => field = Enum.IsDefined(value) ? value : ChartColorMode.Off; }
+
+    [JsonPropertyName("ChartColors"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public bool LegacyChartColors
+    {
+        init => ChartColors = value ? ChartColorMode.HighlightOnly : ChartColorMode.Off;
+    }
+
+    public bool ChartPositions { get; set; }
     public string Current { get; set; } = "";
     public string Highlight { get; set; } = "";
     public string Stroke { get; set; } = "";
@@ -54,7 +63,6 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public SecondaryText Secondary { get; set; }
     public string Language { get; set; } = "";
     public int SecondarySize { get; set => field = Math.Clamp(value, 40, 100); } = 65;
-    public BackingMode Backing { get; set; }
 
     public bool ChartEmphasis { get; set; } = true;
     public bool ChartFonts { get; set; }
@@ -88,14 +96,14 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
             Highlight = "#FFFF00";
             Stroke = "#000000";
             ReadingColor = Emphasis = "";
-            ChartColors = false;
+            ChartColors = ChartColorMode.Off;
             return;
         }
 
         if (Scheme == LegacyScheme.Theme)
             Current = Highlight = Stroke = "";
         if (Singers == LegacyPalette.Chart)
-            ChartColors = true;
+            ChartColors = ChartColorMode.HighlightOnly;
     }
 
     public AlternateText? Alternative(Phrase line, bool romanized)

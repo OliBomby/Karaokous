@@ -18,20 +18,27 @@ internal sealed class LyricSample : IDisposable
         new(1, 2, " の"), new(2, 3, " 空")
     ])
     {
+        Position = new(0, 3, .1, .14, 7),
         Alternatives = [
             new("en", false, [new(0, 3, "Tomorrow’s sky")]),
             new("ja-Latn", true, [new(0, 1, "Ashita"), new(1, 2, " no"), new(2, 3, " sora")])
         ]
     };
 
-    static readonly LyricHints SampleFont = new("FreeSans", Weight: 400, Outline: new(1.5, "#10264A"));
-    static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
+    static readonly LyricHints SampleFont = new("FreeSans", Weight: 400, Outline: new(1.5, "#10264A"),
+        TextColor: "#72E89C", HighlightColor: "#FFFFFF");
+    static readonly Phrase Chorus = new([new(4.1, 5, "Together")])
+    {
+        Shared = true,
+        Position = new(3.6, 5, .5, .5, 5)
+    };
     static readonly Part[] Voices = [
-        new("P1", [Example, new([new(3, 4, "Your turn", Freestyle: true)]), Chorus]) { Color = "#FFAA66" },
+        new("P1", [Example, new([new(3, 4, "Your turn", Freestyle: true)]) { Position = new(2.6, 4, .1, .3, 7) }, Chorus])
+            { Color = "#FFAA66" },
         new("P2", [new([
             new Syllable(0, 1, "One") { Rap = true, Hints = SampleFont with { Transition = HighlightTransition.Instant } },
             new(1, 2, " two") { Hints = SampleFont }, new(2, 3, " three") { Hints = SampleFont }
-        ]), Chorus])
+        ]) { Position = new(0, 3, .9, .86, 3) }, Chorus])
             { Color = "#72E89C" }
     ];
 

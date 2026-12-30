@@ -12,7 +12,7 @@ internal sealed partial class SettingsOptions
         new("Appearance", "Adjust the font, size, outline and shadow.", Appearance()),
         new("Colors", "Choose a color for each element or keep the theme color.", Colors()),
         new("Effects", "Adjust highlights, lyric jumps and motion.", Effects()),
-        new("Languages and readings", "Choose translations, furigana and backing vocals.", Languages()),
+        new("Languages and readings", "Choose translations, romanization and furigana.", Languages()),
         new("Chart styling", "Choose which styling suggestions to accept from charts.", ChartStyling())
     ];
 
@@ -141,9 +141,7 @@ internal sealed partial class SettingsOptions
             Field("Secondary language", "Use a language tag such as en or zh-Hans. Leave blank for automatic.",
                 () => p.Language, v => p.Language = v),
             Count("Secondary size", "Set the size of the translation or romanization relative to the main lyrics.",
-                () => p.SecondarySize, v => p.SecondarySize = v, 40, 100, 65),
-            Mode("Backing vocals", "Show backing vocals in smaller text, hide them or give them a full singer part.",
-                () => p.Backing, v => p.Backing = v)
+                () => p.SecondarySize, v => p.SecondarySize = v, 40, 100, 65)
         ];
     }
 
@@ -151,8 +149,11 @@ internal sealed partial class SettingsOptions
     {
         var p = Preferences;
         return [
-            Switch("Use chart colors", "Use the chart's highlight colors for each singer. Your regular text color stays the same.",
-                () => p.ChartColors, v => p.ChartColors = v),
+            Choice("Use chart colors", "Highlight-only keeps your text color. All also uses chart colors for unsung and upcoming lyrics.",
+                () => p.ChartColors, v => p.ChartColors = v, ChartColorMode.Off, Enum.GetValues<ChartColorMode>(),
+                mode => mode == ChartColorMode.HighlightOnly ? "Highlight-only" : mode.ToString()),
+            Switch("Chart positions", "Use the chart’s placement and display times in place of singer panels and automatic previews.",
+                () => p.ChartPositions, v => p.ChartPositions = v),
             Switch("Chart emphasis", "Allow italic and bold text from the chart. A fixed font weight overrides bold cues.",
                 () => p.ChartEmphasis, v => p.ChartEmphasis = v, true),
             Switch("Chart fonts", "Use the chart’s font, weight and outline. Set Lyric font to Theme. Your own overrides still apply.",

@@ -21,7 +21,8 @@ internal sealed record Syllable(double Start, double End, string Text, double? P
 
 /// <summary>Optional suggestions. No embedded scripts or drawing commands reach the renderer.</summary>
 internal sealed record LyricHints(string? Font = null, string? Color = null, int? Weight = null,
-    bool Italic = false, HighlightTransition? Transition = null, bool Jump = false, ChartOutline Outline = default)
+    bool Italic = false, HighlightTransition? Transition = null, bool Jump = false, ChartOutline Outline = default,
+    string? TextColor = null, string? HighlightColor = null)
 {
     public bool Bold => Weight >= 700;
 }
@@ -35,6 +36,7 @@ internal sealed record AlternateText(string Language, bool Romanized, Syllable[]
 internal sealed record Phrase(Syllable[] Notes)
 {
     public AlternateText[] Alternatives { get; init; } = [];
+    public ChartPosition? Position { get; init; }
     public bool Shared { get; init; }
     public double Start => Notes[0].Start;
     public double End => Notes[^1].End;

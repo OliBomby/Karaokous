@@ -4,7 +4,7 @@ using System.Xml.Linq;
 namespace Karaokous;
 
 /// <summary>Music TTML. Keep literal spaces between timed spans, but discard XML indentation.</summary>
-internal static class Ttml
+internal static partial class Ttml
 {
     static string? Attr(XElement node, string key) =>
         node.Attributes().FirstOrDefault(a => a.Name.LocalName == key)?.Value;
@@ -35,6 +35,7 @@ internal static class Ttml
             .ToDictionary(e => Attr(e, "id")!);
         var styles = metadata.Where(e => e.Name.LocalName == "style" && Attr(e, "id") != null)
             .ToDictionary(e => Attr(e, "id")!);
+        var placement = new Placement(root, metadata, styles);
         var auxiliary = metadata.Where(e => e.Name.LocalName == "text" && Attr(e, "for") != null)
             .ToLookup(e => Attr(e, "for")!);
 
@@ -103,6 +104,7 @@ internal static class Ttml
 
                 var phrase = new Phrase(notes)
                 {
+                    Position = placement.Resolve(cue, start, end),
                     Alternatives = alternatives.Where(a => a.Notes.Length > 0).ToArray(),
                     Shared = !backing && ids.Length > 1
                 };
@@ -159,10 +161,12 @@ internal static class Ttml
         {
             var style = styles.GetValueOrDefault(Attr(element, "style") ?? "");
             string? Property(string name) => Attr(element, name) ?? (style != null ? Attr(style, name) : null);
-            return new LyricHints(Property("fontFamily") ?? inherited.Font, Property("color") ?? inherited.Color,
+            string? color = Property("color") ?? inherited.Color;
+            return new LyricHints(Property("fontFamily") ?? inherited.Font, color,
                 TimedLyrics.FontWeight(Property("fontWeight")) ?? inherited.Weight,
                 Property("fontStyle") is { } slant ? slant == "italic" : inherited.Italic,
-                Outline: TextOutline(Property("textOutline"), Property("fontSize")) ?? inherited.Outline);
+                Outline: TextOutline(Property("textOutline"), Property("fontSize")) ?? inherited.Outline,
+                TextColor: color);
         }
 
         void Visit(XElement element, double from, double until, LyricHints inherited)
@@ -195,7 +199,7 @@ internal static class Ttml
                 if (node is XElement child && !IsAuxiliary(child))
                 {
                     if (child.Name.LocalName == "br")
-                        Append(" ");
+                        Append("\n");
                     else
                         Visit(child, from, until, hints);
                 }

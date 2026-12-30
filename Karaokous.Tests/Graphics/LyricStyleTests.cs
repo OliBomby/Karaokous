@@ -5,7 +5,7 @@ public sealed class LyricStyleTests
     [Theory]
     [InlineData("&H00008AFF", "&H00FFFFFF")]
     [InlineData("&H00FFFFFF", "&H00008AFF")]
-    public void MugenKeepsWhiteTextAndHighlightsInTheAccentColor(string primary, string secondary)
+    public void HighlightOnlyUsesTheAccentWhileAllPreservesBothMugenColors(string primary, string secondary)
     {
         using var profile = new TestProfile();
         var chart = Ass.Read($$"""
@@ -16,7 +16,7 @@ public sealed class LyricStyleTests
             Comment: 0,0:00:01.00,0:00:03.00,Sample KM [Up],,0,0,0,karaoke,{\k100}One {\k100}two
             """, new());
         var settings = new Settings();
-        settings.Lyrics.ChartColors = true;
+        settings.Lyrics.ChartColors = ChartColorMode.HighlightOnly;
         settings.Lyrics.Highlight = "#508BFF";
         using var canvas = new Canvas(settings);
         var layout = new LyricLayout(canvas.Text, chart.Parts, settings);
@@ -27,10 +27,62 @@ public sealed class LyricStyleTests
             Assert.Equal(0xFF8A00, ink.Active.Fill.ToArgb() & 0xFFFFFF);
         });
 
-        settings.Lyrics.ChartColors = false;
+        settings.Lyrics.ChartColors = ChartColorMode.All;
+        var authored = new LyricLayout(canvas.Text, chart.Parts, settings);
+        var painted = Assert.Single(authored.Panels(768)[0].Rows);
+        foreach (var shape in new[] { painted.Current, painted.Preview })
+        {
+            bool whiteHighlight = primary == "&H00FFFFFF";
+            Assert.All(shape.Inks, ink =>
+            {
+                Assert.Equal(whiteHighlight ? 0xFF8A00 : 0xFFFFFF, ink.Normal.Fill.ToArgb() & 0xFFFFFF);
+                Assert.Equal(whiteHighlight ? 0xFFFFFF : 0xFF8A00, ink.Active.Fill.ToArgb() & 0xFFFFFF);
+            });
+        }
+
+        settings.Lyrics.ChartColors = ChartColorMode.Off;
         var uniform = new LyricLayout(canvas.Text, chart.Parts, settings);
         var ink = uniform.Panels(768)[0].Rows[0].Current.Inks[0];
         Assert.Equal(LyricStyles.Parse("#508BFF"), ink.Active.Fill);
+    }
+
+    [Fact]
+    public void AllChartColorsFollowInlineChangesAndResetsOnUpcomingSyllables()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        settings.Lyrics.ChartColors = ChartColorMode.All;
+        var chart = Ass.Read("""
+            [V4+ Styles]
+            Format: Name, PrimaryColour, SecondaryColour
+            Style: Default,&H00008AFF,&H00FFFFFF
+            [Events]
+            Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\k100\1c&HFFFFFF&\2c&H0000FF&}A{\k100\r}B
+            """, new());
+        using var canvas = new Canvas(settings);
+        var layout = new LyricLayout(canvas.Text, chart.Parts, settings);
+        var inks = layout.Panels(768)[0].Rows[0].Preview.Inks;
+        Assert.Equal(LyricStyles.Parse("#FF0000"), inks[0].Normal.Fill);
+        Assert.Equal(LyricStyles.Parse("#FFFFFF"), inks[0].Active.Fill);
+        Assert.Equal(LyricStyles.Parse("#FFFFFF"), inks[1].Normal.Fill);
+        Assert.Equal(LyricStyles.Parse("#FF8A00"), inks[1].Active.Fill);
+    }
+
+    [Fact]
+    public void AllUsesTtmlTextColorAndKeepsTheUserHighlightWhenNoneIsAuthored()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        settings.Lyrics.ChartColors = ChartColorMode.All;
+        settings.Lyrics.Highlight = "#FFCC00";
+        var chart = Ttml.Read("""
+            <tt xmlns:tts="urn:tts"><body><p begin="1s" end="3s" tts:color="blue">Blue</p></body></tt>
+            """, new());
+        using var canvas = new Canvas(settings);
+        var layout = new LyricLayout(canvas.Text, chart.Parts, settings);
+        var ink = layout.Panels(768)[0].Rows[0].Current.Inks[0];
+        Assert.Equal(System.Drawing.Color.Blue, ink.Normal.Fill);
+        Assert.Equal(LyricStyles.Parse("#FFCC00"), ink.Active.Fill);
     }
 
     [Fact]
@@ -38,7 +90,7 @@ public sealed class LyricStyleTests
     {
         using var profile = new TestProfile();
         var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
-        settings.Lyrics.ChartColors = true;
+        settings.Lyrics.ChartColors = ChartColorMode.HighlightOnly;
         using var canvas = new Canvas(settings);
         using var surface = new TestSurface(canvas);
         surface.Resize(683, 360);
@@ -73,7 +125,7 @@ public sealed class LyricStyleTests
     {
         using var profile = new TestProfile();
         var settings = new Settings();
-        settings.Lyrics.ChartColors = true;
+        settings.Lyrics.ChartColors = ChartColorMode.HighlightOnly;
         var chart = Ass.Read("""
             [V4+ Styles]
             Format: Name, SecondaryColour
@@ -129,16 +181,16 @@ public sealed class LyricStyleTests
             return layout.Panels(768).ToArray().Select(p => p.Rows[0].Current.Inks[0]).ToArray();
         }
 
-        Assert.False(options.ChartColors);
+        Assert.Equal(ChartColorMode.Off, options.ChartColors);
         var uniform = Inks();
         Assert.All(uniform, ink => Assert.Equal(uniform[0], ink));
         Assert.Equal(LyricStyles.Parse(options.Highlight), uniform[0].Active.Fill);
-        options.ChartColors = true;
+        options.ChartColors = ChartColorMode.HighlightOnly;
         var chart = Inks();
         Assert.Equal(LyricStyles.Parse("#123456"), chart[0].Active.Fill);
         Assert.Equal(uniform[1], chart[1]);
         Assert.Equal(uniform[2], chart[2]);
-        options.ChartColors = false;
+        options.ChartColors = ChartColorMode.Off;
         Assert.Equal(uniform, Inks());
     }
 
@@ -162,13 +214,13 @@ public sealed class LyricStyleTests
         System.Drawing.Color Active(Syllable cue) => styles.Resolve(part, false, cue, styles.Theme(false)).Active.Fill;
         var tinted = note with { Hints = new(Color: "#112233") };
         Assert.Equal(LyricStyles.Parse(options.Highlight), Active(tinted));
-        options.ChartColors = true;
+        options.ChartColors = ChartColorMode.HighlightOnly;
         Assert.Equal(LyricStyles.Parse("#112233"), Active(tinted));
         Assert.Equal(System.Drawing.Color.Red, Active(note with { Hints = new(Color: "red") }));
         Assert.Equal(LyricStyles.Parse(options.Highlight), Active(note with { Hints = new(Color: "unknown") }));
         Assert.Equal(LyricStyles.Parse(options.Highlight), Active(note with { Hints = new(Color: options.Current) }));
         Assert.Equal(LyricStyles.Parse(options.Highlight), Active(note));
-        options.ChartColors = false;
+        options.ChartColors = ChartColorMode.Off;
         Assert.Equal(LyricStyles.Parse(options.Highlight), Active(tinted));
     }
 
@@ -304,12 +356,12 @@ public sealed class LyricStyleTests
         var settings = Settings.Load();
         Assert.Equal("", settings.Lyrics.Current);
         Assert.Equal("", settings.Lyrics.Highlight);
-        Assert.True(settings.Lyrics.ChartColors);
+        Assert.Equal(ChartColorMode.HighlightOnly, settings.Lyrics.ChartColors);
         settings.Lyrics.Current = "#FF4040";
-        settings.Lyrics.ChartColors = false;
+        settings.Lyrics.ChartColors = ChartColorMode.Off;
         settings.Save();
         var saved = Settings.Load().Lyrics;
-        Assert.False(saved.ChartColors);
+        Assert.Equal(ChartColorMode.Off, saved.ChartColors);
         Assert.Equal("Red", LyricColors.Label(saved.Current));
     }
 
@@ -441,7 +493,7 @@ public sealed class LyricStyleTests
         var settings = new Settings();
         var options = settings.Lyrics;
         options.Weight = 400;
-        options.ChartColors = true;
+        options.ChartColors = ChartColorMode.HighlightOnly;
         options.Font = "FreeSans";
         options.ChartFonts = true;
         var note = new Syllable(0, 1, "Cue") { Hints = new("Other", "#FAC123", Weight: 700) };
@@ -471,15 +523,15 @@ public sealed class LyricStyleTests
         Assert.Equal("Black", LyricColors.Label(options.Stroke));
         Assert.Equal("", options.ReadingColor);
         Assert.Equal("", options.Emphasis);
-        Assert.False(options.ChartColors);
+        Assert.Equal(ChartColorMode.Off, options.ChartColors);
 
         options.Current = "#FF4040";
-        options.ChartColors = true;
+        options.ChartColors = ChartColorMode.HighlightOnly;
         settings.Save();
         Assert.DoesNotContain("HighContrast", File.ReadAllText(path));
         var saved = Settings.Load().Lyrics;
         Assert.Equal("Red", LyricColors.Label(saved.Current));
-        Assert.True(saved.ChartColors);
+        Assert.Equal(ChartColorMode.HighlightOnly, saved.ChartColors);
     }
 
     [Fact]
@@ -501,7 +553,7 @@ public sealed class LyricStyleTests
         Assert.False(LyricSample.HasMotion(settings));
         Assert.False(settings.Lyrics.ChartHighlight);
         Assert.False(settings.Lyrics.ChartAnimations);
-        Assert.True(settings.Lyrics.ChartColors);
+        Assert.Equal(ChartColorMode.HighlightOnly, settings.Lyrics.ChartColors);
 
         settings.Lyrics.Zoom = 115;
         settings.Save();

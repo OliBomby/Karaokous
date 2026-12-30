@@ -119,7 +119,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         }
 
         // Parse before closing a preview so a malformed chart leaves it intact.
-        var choice = new SongSelection(file, request, autoplay, settings.Lyrics.Backing);
+        var choice = new SongSelection(file, request, autoplay);
         browser.ClosePreview();
 
         if (choice.Chart.Parts.Length == 1)

@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Karaokous;
 
-/// <summary>Extracts timed text from ASS without interpreting automation or layout instructions.</summary>
-internal static class Ass
+/// <summary>Extracts timed text and presentation hints from ASS without executing automation.</summary>
+internal static partial class Ass
 {
     static readonly Regex Token = new(@"\{([^}]*)\}|([^{]+)", RegexOptions.NonBacktracking);
     static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|(fn|(?:[123]?c|bord|fs|[ibp])(?![A-Za-z])|r)([^\\}]*))");
@@ -20,10 +20,12 @@ internal static class Ass
         return "#" + bgr[^2..] + bgr[^4..^2] + bgr[^6..^4];
     }
 
-    sealed record Event(double Start, double End, string Style, string Actor, string Effect, string Text, bool Source);
+    sealed record Event(double Start, double End, string Style, string Actor, string Effect, string Text,
+        bool Source, Margins Margins, int Layer);
 
     sealed record AssStyle(string? Font = null, string? Primary = null, string? Secondary = null,
-        int? Weight = null, bool Italic = false, double? Outline = null, string? OutlineColor = null, double? FontSize = null)
+        int? Weight = null, bool Italic = false, double? Outline = null, string? OutlineColor = null, double? FontSize = null,
+        int Alignment = 0, Margins Margins = default)
     {
         // ASS normally highlights in the primary color. Some Mugen charts put
         // white first and the singer's accent second. Keep the user's text color.
@@ -31,13 +33,15 @@ internal static class Ass
             ? Secondary ?? Primary : Primary ?? Secondary;
 
         public LyricHints Hints(bool jump, HighlightTransition? transition = null) =>
-            new(Font, Highlight, Weight, Italic, transition, jump, new(Outline, OutlineColor, FontSize));
+            new(Font, Highlight, Weight, Italic, transition, jump, new(Outline, OutlineColor, FontSize),
+                TextColor: Secondary, HighlightColor: Primary);
     }
 
     public static Chart Read(string text, Dictionary<string, string> tags)
     {
         string section = "";
         string[] fields = [];
+        int width = 0, height = 0;
         var styles = new Dictionary<string, AssStyle>(StringComparer.OrdinalIgnoreCase);
         var events = new List<Event>();
         foreach (var row in text.Split('\n', StringSplitOptions.TrimEntries))
@@ -60,6 +64,10 @@ internal static class Ass
                     tags[type] = body;
                 if (type == "original timing")
                     tags["CREATOR"] = body;
+                if (type == "playresx")
+                    width = Integer(body);
+                if (type == "playresy")
+                    height = Integer(body);
                 continue;
             }
 
@@ -80,11 +88,13 @@ internal static class Ass
                 return i < 0 || i >= values.Length ? "" : values[i].Trim();
             }
 
+            var margins = new Margins(Integer(Field("MarginL")), Integer(Field("MarginR")), Integer(Field("MarginV")));
             if (type == "style")
             {
                 styles[Field("Name")] = new(Field("Fontname"), Color(Field("PrimaryColour")), Color(Field("SecondaryColour")),
                     TimedLyrics.FontWeight(Field("Bold")), Field("Italic") is "-1" or "1",
-                    TimedLyrics.Length(Field("Outline")), Color(Field("OutlineColour")), TimedLyrics.Length(Field("Fontsize")));
+                    TimedLyrics.Length(Field("Outline")), Color(Field("OutlineColour")), TimedLyrics.Length(Field("Fontsize")),
+                    Integer(Field("Alignment")), margins);
             }
             else if (section == "[events]")
             {
@@ -95,12 +105,14 @@ internal static class Ass
 
                 string actor = Field("Name");
                 events.Add(new(TimedLyrics.Time(Field("Start")), TimedLyrics.Time(Field("End")),
-                    Field("Style"), actor.Length > 0 ? actor : Field("Actor"), effect, Field("Text"), source));
+                    Field("Style"), actor.Length > 0 ? actor : Field("Actor"), effect, Field("Text"), source,
+                    margins, Integer(Field("Layer"))));
             }
         }
 
         var lyrics = new TimedLyrics();
         bool templates = events.Any(e => e.Source);
+        var placement = new Placement(width, height, templates ? events : []);
         bool mugen = events.Any(e => e.Style.StartsWith("Sample KM [", StringComparison.OrdinalIgnoreCase));
         foreach (var cue in events.Distinct())
         {
@@ -110,7 +122,8 @@ internal static class Ass
             var notes = ParseText(cue, style, styles);
             bool singerStyle = styles.ContainsKey(cue.Style + "-furigana") ||
                 mugen && (cue.Source || styles.ContainsKey(cue.Style));
-            AddLine(lyrics, cue, new Phrase(notes), style.Highlight, singerStyle);
+            var line = new Phrase(notes) { Position = placement.Resolve(cue, style) };
+            AddLine(lyrics, cue, line, style.Highlight, singerStyle);
         }
         // Mugen charts often give the last syllable a fixed hold, even when
         // the next line comes in sooner.
@@ -178,7 +191,7 @@ internal static class Ass
                 // the previous syllable is still waiting to be flushed.
                 if (buffer.Length == 0)
                     bufferedHints = hints;
-                buffer.Append(token.Value.Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
+                buffer.Append(token.Value.Replace(@"\N", "\n").Replace(@"\n", " ").Replace(@"\h", " "));
                 continue;
             }
 

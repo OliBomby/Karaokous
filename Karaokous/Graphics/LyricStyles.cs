@@ -50,8 +50,12 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
     Color Highlight(Part part, bool shared, LyricHints? hints, Color normal)
     {
         var fallback = Parse(options.Highlight) ?? highlight.Fill;
-        if (!options.ChartColors)
+        if (options.ChartColors == ChartColorMode.Off)
             return fallback;
+
+        // The ASS primary color is the sung color, even on charts that turn white.
+        if (options.ChartColors == ChartColorMode.All && Parse(hints?.HighlightColor) is { } primary)
+            return primary.ToArgb() == normal.ToArgb() ? fallback : primary;
 
         // During a group line prefer the individual voice color over the group style.
         var voice = Parse(part.Color);
@@ -97,6 +101,8 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
         if (bold && options.Weight == 0)
             style = style with { Weight = Math.Max(700, style.Weight) };
 
+        if (options.ChartColors == ChartColorMode.All && Parse(note.Hints?.TextColor) is { } textColor)
+            style = style with { Fill = textColor };
         var fill = Highlight(part, shared, note.Hints, style.Fill);
         if (special == NoteStyle.Color)
             fill = Parse(options.Emphasis) ?? fill;

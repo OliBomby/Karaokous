@@ -12,16 +12,30 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
 
     readonly LyricLayout layout = new(canvas.Text, parts, settings);
     readonly LyricPreferences options = settings.Lyrics;
+    readonly ChartLayout? chart = settings.Lyrics.ChartPositions &&
+        parts.Any(p => p.Lines.Any(l => l.Position != null)) ? new(parts, settings) : null;
 
-    // Keep each singer's mask between frames, even in a duet.
-    readonly Shadow[] shadows = parts.Select(_ => new Shadow(canvas, settings.Lyrics)).ToArray();
+    // Chart events can overlap even when they belong to the same singer.
+    readonly List<Shadow> shadows = [];
     readonly Row?[] prepared = new Row?[parts.Length];
 
+    Shadow ShadowFor(int index)
+    {
+        while (shadows.Count <= index)
+            shadows.Add(new Shadow(canvas, options));
+        return shadows[index];
+    }
 
     /// <summary>Paints all panels at the supplied lyric time in seconds.</summary>
     /// <param name="time">Playback position in seconds with the lyric offset applied.</param>
     public void Draw(double time)
     {
+        if (chart != null)
+        {
+            DrawChart(chart.Visible(layout, canvas.Height, time), time);
+            return;
+        }
+
         var panels = layout.Panels(canvas.Height);
         bool canPrepare = true;
 
@@ -50,6 +64,39 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
                 canPrepare = false;
             else
                 prepared[i] = row;
+        }
+    }
+
+    readonly record struct Subtitle(Glyph? Glyph, double Scale, double Offset)
+    {
+        public Shadow.Band Band(Row row) => new(Math.Max(row.Current.HalfWidth,
+            (Glyph?.Advance ?? 0) * Scale / 2), -row.ReadingHeight, Offset);
+    }
+
+    Subtitle MeasureSubtitle(Row row, double width)
+    {
+        if (row.Subtitle.Length == 0)
+            return default;
+        var glyph = canvas.Text.Raster(row.Subtitle, layout.Preview, true);
+        double scale = Math.Min(options.SecondarySize / 100d, width / Math.Max(1, glyph.Advance));
+        return new(glyph, scale, (RowSpacing + layout.ExtraHeight) / 2);
+    }
+
+    void DrawChart(IReadOnlyList<ChartLayout.Line> lines, double time)
+    {
+        // Paint all shadows first so tightly spaced lines cannot darken one another's text.
+        if (settings.Shadow && options.ShadowOpacity > 0)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var (row, x, y, scale, width) = lines[i];
+                ShadowFor(i).Draw(x, y, scale, 1, MeasureSubtitle(row, width).Band(row));
+            }
+        }
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var (row, x, y, scale, width) = lines[i];
+            DrawCurrent(row, MeasureSubtitle(row, width), x, y, scale, time, 1);
         }
     }
 
@@ -83,10 +130,6 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     {
         var (lines, x, y, scale) = panel;
         var row = lines[index];
-        var part = parts[voice];
-        if (part.Backing && options.Backing == BackingMode.Show)
-            scale *= .72;
-
         double gap = row.Start - row.PreviousEnd;
         double remaining = 0;
         if (index > 0 && gap < LookAheadSeconds && options.Transition != LineTransition.Instant)
@@ -103,16 +146,12 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         if (options.Transition == LineTransition.Fade)
             opacity *= 1 - remaining;
 
-        int previews = part.Backing && options.Backing == BackingMode.Show ? 0 : options.Upcoming;
-        Row? Preview(int distance) => previews >= distance && index + distance < lines.Length &&
+        Row? Preview(int distance) => options.Upcoming >= distance && index + distance < lines.Length &&
             lines[index + distance].Start < time + LookAheadSeconds ? lines[index + distance] : null;
         var next = Preview(1);
         var later = Preview(2);
-        var subtitle = row.Subtitle.Length > 0 ? canvas.Text.Raster(row.Subtitle, layout.Preview, true) : null;
-        double extra = subtitle == null ? 0 : layout.ExtraHeight;
-        double subtitleSize = subtitle == null ? 0 : Math.Min(options.SecondarySize / 100d,
-            layout.Width / Math.Max(1, subtitle.Advance));
-        double subtitleOffset = subtitle == null ? 0 : (RowSpacing + extra) / 2;
+        var subtitle = MeasureSubtitle(row, layout.Width);
+        double extra = subtitle.Glyph == null ? 0 : layout.ExtraHeight;
 
         double nextOffset = extra + layout.Spacing + (next?.ReadingHeight ?? 0);
         double laterOffset = nextOffset + layout.Spacing + (later?.ReadingHeight ?? 0);
@@ -124,20 +163,23 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             static Shadow.Band Upcoming(Row? line, double offset, double fade) => line == null ? default :
                 new(line.Preview.HalfWidth, offset - line.ReadingHeight, offset, fade);
 
-            double half = Math.Max(row.Current.HalfWidth, (subtitle?.Advance ?? 0) * subtitleSize / 2);
-            shadows[voice].Draw(x, y, scale, opacity,
-                new(half, -row.ReadingHeight, subtitleOffset),
+            ShadowFor(voice).Draw(x, y, scale, opacity, subtitle.Band(row),
                 Upcoming(next, nextOffset, previewOpacity),
                 Upcoming(later, laterOffset, laterOpacity));
         }
 
-        DrawLine(row, row.Current, x, y, scale, time, opacity);
-        if (subtitle != null)
-            canvas.Text.Draw(subtitle, x, y + subtitleOffset * scale, scale * subtitleSize, opacity);
+        DrawCurrent(row, subtitle, x, y, scale, time, opacity);
         if (next != null)
             DrawLine(next, next.Preview, x, y + nextOffset * scale, scale, time, previewOpacity);
         if (later != null)
             DrawLine(later, later.Preview, x, y + laterOffset * scale, scale, time, laterOpacity);
+    }
+
+    void DrawCurrent(Row row, Subtitle subtitle, double x, double y, double scale, double time, double opacity)
+    {
+        DrawLine(row, row.Current, x, y, scale, time, opacity);
+        if (subtitle.Glyph != null)
+            canvas.Text.Draw(subtitle.Glyph, x, y + subtitle.Offset * scale, scale * subtitle.Scale, opacity);
     }
 
     void DrawLine(Row row, Shape shape, double x, double y, double scale, double time, double opacity)

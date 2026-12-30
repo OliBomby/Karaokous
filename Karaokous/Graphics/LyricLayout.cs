@@ -136,10 +136,9 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         foreach (var phrase in part.Lines)
         {
             var notes = LyricText.ForDisplay(options.Main(phrase));
-            var extra = options.Secondary == SecondaryText.Off ? null :
-                options.Alternative(phrase, options.Secondary == SecondaryText.Romanization);
-            string subtitle = extra == null || options.Primary == PrimaryText.Romanization && extra.Romanized
-                ? "" : string.Concat(extra.Notes.Select(n => n.Text));
+            if (notes.Any(n => n.Text.Contains('\n')))
+                notes = notes.Select(n => n with { Text = n.Text.Replace('\n', ' ') }).ToArray();
+            string subtitle = Subtitle(phrase);
 
             var current = Metrics(notes, Current, part, phrase.Shared);
             var preview = Metrics(notes, Preview, part, phrase.Shared);
@@ -153,7 +152,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             foreach (var line in lines)
             {
                 Shape Measure(Style style, Measurements full) =>
-                    Fit(line == notes ? full : Metrics(line, style, part, phrase.Shared));
+                    Fit(line == notes ? full : Metrics(line, style, part, phrase.Shared), Width);
                 var row = new Row(line, Measure(Current, current), Measure(Preview, preview), previousEnd)
                 {
                     Subtitle = subtitle,
@@ -165,6 +164,59 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         }
 
         return result.ToArray();
+    }
+
+    string Subtitle(Phrase phrase)
+    {
+        var extra = options.Secondary == SecondaryText.Off ? null :
+            options.Alternative(phrase, options.Secondary == SecondaryText.Romanization);
+        return extra == null || options.Primary == PrimaryText.Romanization && extra.Romanized
+            ? "" : string.Concat(extra.Notes.Select(n => n.Text)).Replace('\n', ' ');
+    }
+
+    // Chart events occupy one block for their entire display window. Preserve hard
+    // breaks and fit each row to the region without introducing timed wrap points.
+    public Row[] ChartRows(Part part, Phrase phrase, double available, double previousEnd)
+    {
+        var notes = LyricText.ForDisplay(options.Main(phrase));
+        var result = new List<Row>();
+        foreach (var line in HardBreaks(notes))
+        {
+            var shape = Fit(Metrics(line, Current, part, phrase.Shared), available);
+            result.Add(new Row(line, shape, shape, previousEnd)
+            {
+                ReadingHeight = line.Any(n => n.Reading.Length > 0) ? ReadingHeight : 0
+            });
+        }
+        if (result.Count > 0)
+            result[^1] = result[^1] with { Subtitle = Subtitle(phrase) };
+        return result.ToArray();
+    }
+
+    static IEnumerable<Syllable[]> HardBreaks(Syllable[] notes)
+    {
+        if (!notes.Any(n => n.Text.Contains('\n')))
+        {
+            yield return notes;
+            yield break;
+        }
+        var line = new List<Syllable>();
+        foreach (var note in notes)
+        {
+            var words = note.Text.Split('\n');
+            for (int i = 0; i < words.Length; i++)
+            {
+                if (i > 0 && line.Count > 0)
+                {
+                    yield return line.ToArray();
+                    line.Clear();
+                }
+                if (words[i].Length > 0)
+                    line.Add(note with { Text = words[i] });
+            }
+        }
+        if (line.Count > 0)
+            yield return line.ToArray();
     }
 
     sealed record Measurements((double X, double Width)[] Bounds, LyricStyles.Ink[] Inks, double[][] Readings);
@@ -204,14 +256,14 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return new(bounds, inks, readings);
     }
 
-    Shape Fit(Measurements measured)
+    Shape Fit(Measurements measured, double available)
     {
         var metrics = measured.Bounds;
         double middle = metrics.Max(note => note.X + note.Width) / 2;
         var centers = metrics.Select(note => note.X + note.Width / 2 - middle).ToArray();
         double zoom = options.Zoom / 100d;
         double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + zoom / 2 * note.Width).Max();
-        double scale = Math.Min(1, UsableWidth / 2 * width / Math.Max(1, edge));
+        double scale = Math.Min(1, available / 2 / Math.Max(1, edge));
         return new Shape(centers, scale, edge * scale) { Inks = measured.Inks, Readings = measured.Readings };
     }
 }
