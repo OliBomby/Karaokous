@@ -3,6 +3,109 @@ namespace Karaokous.Tests;
 public sealed class LyricStyleTests
 {
     [Fact]
+    public void GroupCuesStayInEachSingersPanelWithTheirOwnColorAndNoNameLabels()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        settings.Lyrics.ChartColors = true;
+        var chart = Ass.Read("""
+            [V4+ Styles]
+            Format: Name, SecondaryColour
+            Style: [Voice 1],&H000000FF
+            Style: [Voice 2],&H00FF0000
+            Style: [Voice 1 & 2],&H0000FF00
+            [Events]
+            Dialogue: 0,0:00:00.00,0:00:01.00,[Voice 1 & 2],,0,0,0,,Both
+            Dialogue: 0,0:00:02.00,0:00:03.00,[Voice 1],,0,0,0,,One
+            Dialogue: 0,0:00:02.00,0:00:03.00,[Voice 2],,0,0,0,,Two
+            """, new());
+        using var canvas = new Canvas(settings);
+        var layout = new LyricLayout(canvas.Text, chart.Parts, settings);
+        var panels = layout.Panels(768);
+        Assert.Equal(2, panels.Length);
+        Assert.NotEqual(panels[0].Y, panels[1].Y);
+        for (int i = 0; i < panels.Length; i++)
+        {
+            var rows = panels[i].Rows;
+            Assert.Equal("Both", rows[0].Notes[0].Text);
+            var expected = LyricStyles.Parse(i == 0 ? "#FF0000" : "#0000FF");
+            Assert.Equal(expected, rows[0].Current.Inks[0].Active.Fill);
+            Assert.Equal(expected, rows[1].Current.Inks[0].Active.Fill);
+        }
+
+        using var surface = new TestSurface(canvas);
+        byte[] Draw(Part[] parts)
+        {
+            using var lyrics = new Lyrics(canvas, parts, settings);
+            surface.Begin();
+            lyrics.Draw(.5);
+            canvas.End();
+            return surface.Bitmap.GetPixelSpan().ToArray();
+        }
+
+        Assert.Equal(Draw(chart.Parts), Draw(chart.Parts.Select(p => p with { Name = "Renamed" }).ToArray()));
+    }
+
+    [Fact]
+    public void EverySingerUsesTheSameColorsUnlessTheChartSuppliesOneAndTheSwitchIsOn()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        options.Current = "#FF4040";
+        options.Highlight = "#508BFF";
+        var line = new Phrase([new(0, 1, "Cue")]);
+        Part[] parts = [new("One", [line]) { Color = "#123456" }, new("Two", [line]), new("Three", [line])];
+        using var canvas = new Canvas(settings);
+        LyricStyles.Ink[] Inks()
+        {
+            var layout = new LyricLayout(canvas.Text, parts, settings);
+            return layout.Panels(768).ToArray().Select(p => p.Rows[0].Current.Inks[0]).ToArray();
+        }
+
+        Assert.False(options.ChartColors);
+        var uniform = Inks();
+        Assert.All(uniform, ink => Assert.Equal(uniform[0], ink));
+        Assert.Equal(LyricStyles.Parse(options.Highlight), uniform[0].Active.Fill);
+        options.ChartColors = true;
+        var chart = Inks();
+        Assert.Equal(LyricStyles.Parse("#123456"), chart[0].Active.Fill);
+        Assert.Equal(uniform[1], chart[1]);
+        Assert.Equal(uniform[2], chart[2]);
+        options.ChartColors = false;
+        Assert.Equal(uniform, Inks());
+    }
+
+    [Fact]
+    public void ChartColorsFallBackToUserChoicesAndDoNotChangeThemeDefaults()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        using var canvas = new Canvas(settings);
+        var styles = new LyricStyles(canvas.Text, settings.Lyrics);
+        Assert.Equal(canvas.Text.StyleFor("sing_lyricsnext").Fill, styles.Theme(true).Fill);
+        var outline = styles.Theme(false).Stroke;
+        options.Current = "#FF4040";
+        options.Highlight = "#508BFF";
+        Assert.Equal(LyricStyles.Parse(options.Current), styles.Theme(false).Fill);
+        Assert.Equal(System.Drawing.Color.FromArgb(211, 53, 53), styles.Theme(true).Fill);
+        Assert.Equal(outline, styles.Theme(false).Stroke);
+        var note = new Syllable(0, 1, "Cue");
+        var part = new Part("Voice", []);
+        System.Drawing.Color Active(Syllable cue) => styles.Resolve(part, false, cue, styles.Theme(false)).Active.Fill;
+        var tinted = note with { Hints = new(Color: "#112233") };
+        Assert.Equal(LyricStyles.Parse(options.Highlight), Active(tinted));
+        options.ChartColors = true;
+        Assert.Equal(LyricStyles.Parse("#112233"), Active(tinted));
+        Assert.Equal(System.Drawing.Color.Red, Active(note with { Hints = new(Color: "red") }));
+        Assert.Equal(LyricStyles.Parse(options.Highlight), Active(note with { Hints = new(Color: "unknown") }));
+        Assert.Equal(LyricStyles.Parse(options.Highlight), Active(note));
+        options.ChartColors = false;
+        Assert.Equal(LyricStyles.Parse(options.Highlight), Active(tinted));
+    }
+
+    [Fact]
     public void ShadowOpacityUsesTheOriginalDefaultAndCanReachSolidBlack()
     {
         using var profile = new TestProfile();
@@ -42,31 +145,46 @@ public sealed class LyricStyleTests
     }
 
     [Fact]
-    public void PersonalOverridesSurviveRestartAndHighContrastTakesPriority()
+    public void OlderThemeAndChartSelectorsMigrateToIndependentChoices()
+    {
+        using var profile = new TestProfile();
+        File.WriteAllText(Path.Combine(Storage.Home, "settings.json"), """
+            {"Lyrics":{"Scheme":0,"Current":"#FFFFFF","Highlight":"#03FCF8","Singers":3,"Shared":"#FF0000","Names":2}}
+            """);
+        var settings = Settings.Load();
+        Assert.Equal("", settings.Lyrics.Current);
+        Assert.Equal("", settings.Lyrics.Highlight);
+        Assert.True(settings.Lyrics.ChartColors);
+        settings.Lyrics.Current = "#FF4040";
+        settings.Lyrics.ChartColors = false;
+        settings.Save();
+        var saved = Settings.Load().Lyrics;
+        Assert.False(saved.ChartColors);
+        Assert.Equal("Red", LyricColors.Label(saved.Current));
+    }
+
+    [Fact]
+    public void ExplicitFontsAndHighContrastTakePriorityOverChartHints()
     {
         using var profile = new TestProfile();
         var settings = new Settings();
         var options = settings.Lyrics;
         options.Weight = 400;
-        options.Singers = SingerPalette.Chart;
+        options.ChartColors = true;
         options.Font = "FreeSans";
         options.ChartFonts = true;
         var note = new Syllable(0, 1, "Cue") { Hints = new("Other", "#FAC123", Bold: true) };
-        var part = new Part("Two", [new Phrase([note])]) { Index = 1 };
+        var part = new Part("Two", [new Phrase([note])]);
         using var canvas = new Canvas(settings);
-        var styles = new LyricStyles(canvas.Text, settings, 1, profile.Main);
+        var styles = new LyricStyles(canvas.Text, settings.Lyrics);
 
-        LyricStyles.Ink Resolve() => styles.Resolve(part, 0, false, note, styles.Theme(false));
+        LyricStyles.Ink Resolve() => styles.Resolve(part, false, note, styles.Theme(false));
 
         Assert.Equal("FreeSans", Resolve().Normal.Family);
         Assert.Equal(400, Resolve().Normal.Weight);
         Assert.Equal(LyricStyles.Parse("#FAC123"), Resolve().Active.Fill);
-        settings.VoiceColors[profile.Main] = new() { [1] = "#1188BB" };
-        Assert.Equal(LyricStyles.Parse("#1188BB"), Resolve().Active.Fill);
-        options.Scheme = ColorScheme.HighContrast;
+        options.HighContrast = true;
         Assert.Equal(System.Drawing.Color.Yellow, Resolve().Active.Fill);
-        settings.SaveSongs();
-        Assert.Equal("#1188BB", Settings.Load().VoiceColors[profile.Main][1]);
     }
 
     [Fact]

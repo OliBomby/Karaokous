@@ -19,7 +19,8 @@ internal sealed class Repository
         IsServer(url) && url.AbsolutePath == CatalogPath ? url : null;
 
     [JsonIgnore] public string Name => Server?.Authority ?? Path.GetFileName(Catalog);
-    [JsonIgnore] public string? MediaSource => !string.IsNullOrWhiteSpace(Library) ? Library :
+    [JsonIgnore]
+    public string? MediaSource => !string.IsNullOrWhiteSpace(Library) ? Library :
         Server is { } server ? new Uri(server, "/downloads/medias/").AbsoluteUri : null;
 
     [JsonIgnore] public string Id => Charts.ChartId(Catalog).ToString();

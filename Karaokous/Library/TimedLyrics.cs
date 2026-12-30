@@ -22,17 +22,29 @@ internal sealed class TimedLyrics
             cues.Add((voice, phrase, backing, color));
     }
 
-    public Chart Build()
+    public Chart Build(IEnumerable<string>? singers = null)
     {
         var parts = new List<Part>();
-        var voices = cues.GroupBy(c => (c.Voice, c.Backing))
-            .OrderBy(g => g.Key.Backing);
+        var tracks = cues.ToLookup(c => (c.Voice, c.Backing));
+        var leads = tracks.Where(t => !t.Key.Backing).Select(t => t.Key.Voice);
+        if (shared.Count > 0)
+            leads = leads.Union(singers ?? []).DefaultIfEmpty("P1");
+        var backing = tracks.Where(t => t.Key.Backing).Select(t => t.Key.Voice);
 
-        foreach (var voice in voices)
+        // A group cue is part of every lead's timeline, including singers with no solo lines.
+        foreach (var voice in leads)
+            AddPart(voice, false);
+        foreach (var voice in backing)
+            AddPart(voice, true);
+
+        return new Chart(parts.ToArray(), Sections.ToArray());
+
+        void AddPart(string name, bool isBacking)
         {
+            var voice = tracks[(name, isBacking)];
             var lanes = new List<List<Phrase>>();
             var phrases = voice.Select(c => c.Phrase);
-            if (!voice.Key.Backing)
+            if (!isBacking)
                 phrases = phrases.Concat(shared);
 
             foreach (var line in phrases.OrderBy(p => p.Start))
@@ -49,17 +61,12 @@ internal sealed class TimedLyrics
             }
 
             foreach (var lane in lanes)
-                parts.Add(new Part(voice.Key.Voice, lane.ToArray())
+                parts.Add(new Part(name, lane.ToArray())
                 {
-                    Color = voice.First().Color,
-                    Backing = voice.Key.Backing
+                    Color = voice.FirstOrDefault(c => !c.Phrase.Shared).Color,
+                    Backing = isBacking
                 });
         }
-
-        if (parts.All(p => p.Backing) && shared.Count > 0)
-            parts.Insert(0, new Part("Together", shared.OrderBy(p => p.Start).ToArray()));
-
-        return new Chart(parts.ToArray(), Sections.ToArray());
     }
 
     public static double Time(string value)

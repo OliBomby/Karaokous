@@ -189,11 +189,13 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
 
             case Key.H:
                 settings.Progressive = !settings.Progressive;
-                notifications.Flash(settings.Progressive ? "Asian mode" : "Western mode");
+                notifications.Flash(settings.Progressive ? "Highlight whole line" : "Highlight current syllable");
                 break;
 
             case Key.L:
                 settings.Shadow = !settings.Shadow;
+                if (settings.Shadow && settings.Lyrics.ShadowOpacity == 0)
+                    settings.Lyrics.ShadowOpacity = LyricPreferences.DefaultShadowOpacity;
                 notifications.Flash($"Lyric shadow {On(settings.Shadow)}");
                 break;
 

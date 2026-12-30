@@ -50,6 +50,29 @@ public sealed class SubtitleTests
     }
 
     [Fact]
+    public void TtmlGroupsAndExplicitPairsAreDistributedToTheirSingers()
+    {
+        var chart = Ttml.Read("""
+            <tt xmlns:m="urn:metadata">
+              <head><metadata>
+                <m:agent xml:id="v1" type="person"><m:name>One</m:name></m:agent>
+                <m:agent xml:id="v2" type="person"><m:name>Two</m:name></m:agent>
+                <m:agent xml:id="v3" type="person"><m:name>Three</m:name></m:agent>
+                <m:agent xml:id="all" type="group"/>
+              </metadata></head>
+              <body><div>
+                <p m:agent="v1 v2" begin="1s" end="2s">Pair</p>
+                <p m:agent="all" begin="3s" end="4s">Chorus</p>
+              </div></body>
+            </tt>
+            """, new());
+
+        Assert.Equal(["One", "Two", "Three"], chart.Parts.Select(p => p.Name));
+        Assert.Equal([2, 2, 1], chart.Parts.Select(p => p.Lines.Length));
+        Assert.All(chart.Parts, p => Assert.Equal("Chorus", p.Lines[^1].Notes[0].Text));
+    }
+
+    [Fact]
     public void TtmlRetainsReadingsTranslationsBackingAndSingers()
     {
         var tags = new Dictionary<string, string>();

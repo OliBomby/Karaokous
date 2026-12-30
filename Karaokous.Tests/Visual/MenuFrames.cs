@@ -216,7 +216,7 @@ internal static class MenuFrames
                     Press(Key.Enter); // Appearance
                     Press(Key.Right);
                     Assert.Equal(110, settings.LyricSize);
-                    for (int i = 0; i < 5; i++)
+                    for (int i = 0; i < 4; i++)
                         Press(Key.Down);
                     Press(Key.Right);
                     Assert.Equal(89, settings.Lyrics.ShadowOpacity);
@@ -293,7 +293,8 @@ internal static class MenuFrames
         await Capture("last-option", [.. configure, .. Enumerable.Repeat(Key.Down, 6)]);
         await Capture("lyrics", lyrics);
         await Capture("lyric-layout", [.. lyrics, Key.Enter]);
-        await Capture("lyric-effects", [.. lyrics, Key.Down, Key.Down, Key.Down, Key.Enter]);
+        await Capture("lyric-colors", [.. lyrics, Key.Down, Key.Down, Key.Enter, Key.Right]);
+        await Capture("lyric-effects", [.. lyrics, .. Enumerable.Repeat(Key.Down, 3), Key.Enter]);
         await Capture("repositories", [.. configure, .. Enumerable.Repeat(Key.Down, 6), Key.Enter]);
         await Capture("game", game);
         await Capture("game-highlight", [.. game, Key.Down]);

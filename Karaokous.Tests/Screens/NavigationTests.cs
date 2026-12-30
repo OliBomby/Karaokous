@@ -8,6 +8,53 @@ namespace Karaokous.Tests;
 /// <summary>Drives home, folder, browser and part-selection controls without a desktop window.</summary>
 public sealed class NavigationTests
 {
+    [AvaloniaFact]
+    public void LyricMenusOfferNamedColorsAndKeepChartColorsIndependent()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        using var host = DesktopHost.Create(settings);
+        var menu = new SettingsOptions(settings, host.Services.GetRequiredService<Display>(),
+            host.Services.GetRequiredService<GuestServer>(), () => { },
+            (_, _, _, _) => Assert.Fail("Color choices should never open a text editor"),
+            host.Services.GetRequiredService<BackgroundJobs>()).CreateMenu(() => { }, () => { });
+
+        int Row(string title) => Enumerable.Range(0, menu.Count).Single(i => menu.Title(i) == title);
+        Assert.Equal(["Game", "Lyrics", "Graphic"], Enumerable.Range(0, 3).Select(menu.Title));
+        menu.Activate(Row("Lyrics"));
+        Assert.False(menu.Editing);
+        menu.Activate(Row("Colors"));
+        Assert.True(menu.PreviewLyrics);
+        Assert.Equal("Theme", menu.Value);
+        menu.Activate(Row("Lyrics"));
+        Assert.Equal("Red", menu.Value);
+        menu.Step(1);
+        Assert.Equal("Blue", menu.Value);
+        menu.Step(1);
+        Assert.Equal("Green", menu.Value);
+        var selected = settings.Lyrics.Current;
+        Assert.DoesNotContain("Upcoming lyrics", Enumerable.Range(0, menu.Count).Select(menu.Title));
+        menu.Select(Row("Highlight"));
+        Assert.Equal("Theme", menu.Value);
+        Assert.True(menu.Back());
+
+        menu.Activate(Row("Chart styling"));
+        menu.Activate(Row("Use chart colors"));
+        Assert.True(settings.Lyrics.ChartColors);
+        Assert.Equal(selected, settings.Lyrics.Current);
+        menu.Activate(Row("Use chart colors"));
+        Assert.False(settings.Lyrics.ChartColors);
+        Assert.True(menu.Back());
+        menu.Activate(Row("Colors"));
+        Assert.Equal("Green", menu.Value);
+        menu.HandleKey(Key.R, true);
+        Assert.Equal("Theme", menu.Value);
+        Assert.True(menu.Back());
+        Assert.DoesNotContain("Singer colors", Enumerable.Range(0, menu.Count).Select(menu.Title));
+        Assert.All(LyricColors.Choices, choice =>
+            Assert.DoesNotContain("#", LyricColors.Label(choice)));
+    }
+
     [Fact]
     public void RemovedProfileThemeFallsBackButAnExplicitTypoIsReported()
     {

@@ -58,7 +58,7 @@ internal sealed class Stage : IDisposable
         view = prepared ?? new StageView(canvas, settings, song, preview: chart == null);
 
         if (chart != null)
-            lyrics = new Lyrics(canvas, parts, settings, song.File);
+            lyrics = new Lyrics(canvas, parts, settings);
 
         try
         {

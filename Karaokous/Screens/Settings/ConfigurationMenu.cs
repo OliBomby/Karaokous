@@ -6,8 +6,7 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
     internal record Section(string Title, string Hint, Option[]? Options = null, Action? Open = null,
         Section[]? Children = null, bool Lyrics = false);
 
-    internal record Option(string Title, string Hint, Func<string> Value, Action<int> Step, Action Reset,
-        Action? Activate = null);
+    internal record Option(string Title, string Hint, Func<string> Value, Action<int> Step, Action Reset);
 
     readonly Stack<(Section Page, int Selected)> history = new();
     Section page = new("", "", Children: sections);
@@ -39,12 +38,9 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
     public void Activate(int index)
     {
         Select(index);
-        if (page.Options is { } options)
+        if (Editing)
         {
-            if (options[index].Activate is Action action)
-                action();
-            else
-                Step(1);
+            Step(1);
             return;
         }
 

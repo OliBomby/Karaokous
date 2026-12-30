@@ -4,7 +4,7 @@ namespace Karaokous;
 /// Measures phrases once and places one pair of lyric rows per singer as the viewport
 /// changes.
 /// </summary>
-internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings, string file = "")
+internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings)
 {
     // Row spacing and the bottom margin are fractions of the theme width.
     // The clipping bounds must fit the largest highlighted syllable.
@@ -17,7 +17,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     const double ColumnWidthFraction = .94;
     const double UsableWidth = .96;
 
-    readonly LyricStyles styles = new(text, settings, parts.Length, file);
+    readonly LyricStyles styles = new(text, settings.Lyrics);
     readonly LyricPreferences options = settings.Lyrics;
     public Style Current { get => field ??= styles.Theme(false); }
     public Style Preview { get => field ??= styles.Theme(true); }
@@ -44,7 +44,6 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     internal record Row(Syllable[] Notes, Shape Current, Shape Preview, double PreviousEnd)
     {
         public string Subtitle { get; init; } = "";
-        public bool Shared { get; init; }
         public double Start => Notes[0].Start;
         public double End => Notes[^1].End;
     }
@@ -83,7 +82,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         if (width != available)
         {
             width = available;
-            rows = parts.Select((p, i) => Arrange(p, i)).ToArray();
+            rows = parts.Select(Arrange).ToArray();
         }
 
         for (int i = 0; i < parts.Length; i++)
@@ -121,7 +120,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     }
 
     /// <summary>Wraps one vocal part and records the preceding end time for row transitions.</summary>
-    Row[] Arrange(Part part, int index)
+    Row[] Arrange(Part part)
     {
         var result = new List<Row>();
         double previousEnd = 0;
@@ -134,8 +133,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             string subtitle = extra == null || options.Primary == PrimaryText.Romanization && extra.Romanized
                 ? "" : string.Concat(extra.Notes.Select(n => n.Text));
 
-            var current = Metrics(notes, Current, part, index, phrase.Shared);
-            var preview = Metrics(notes, Preview, part, index, phrase.Shared);
+            var current = Metrics(notes, Current, part, phrase.Shared);
+            var preview = Metrics(notes, Preview, part, phrase.Shared);
             IEnumerable<Syllable[]> lines = [notes];
             if (settings.Wrap)
             {
@@ -146,11 +145,10 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             foreach (var line in lines)
             {
                 Shape Measure(Style style, Measurements full) =>
-                    Fit(line == notes ? full : Metrics(line, style, part, index, phrase.Shared));
+                    Fit(line == notes ? full : Metrics(line, style, part, phrase.Shared));
                 var row = new Row(line, Measure(Current, current), Measure(Preview, preview), previousEnd)
                 {
-                    Subtitle = subtitle,
-                    Shared = phrase.Shared
+                    Subtitle = subtitle
                 };
                 result.Add(row);
                 previousEnd = row.End;
@@ -163,9 +161,9 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     sealed record Measurements((double X, double Width)[] Bounds, LyricStyles.Ink[] Inks, double[][] Readings);
 
     // Keep a wide reading glued to its base even when a phrase wraps between two kanji.
-    Measurements Metrics(Syllable[] notes, Style style, Part part, int index, bool shared)
+    Measurements Metrics(Syllable[] notes, Style style, Part part, bool shared)
     {
-        var inks = notes.Select(n => styles.Resolve(part, index, shared, n, style)).ToArray();
+        var inks = notes.Select(n => styles.Resolve(part, shared, n, style)).ToArray();
         var bounds = text.Measure(notes, style);
         var readings = new double[notes.Length][];
         double shift = 0;

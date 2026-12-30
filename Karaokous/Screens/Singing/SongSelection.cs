@@ -21,13 +21,10 @@ internal sealed class SongSelection
 
     Chart SelectVoices(Chart chart)
     {
-        if (chart.Parts.Length == 1)
+        if (backing != BackingMode.Hide || chart.Parts.All(p => p.Backing))
             return chart;
 
-        var indexed = chart.Parts.Select((part, i) => part with { Index = i }).ToArray();
-        if (backing == BackingMode.Hide && indexed.Any(p => !p.Backing))
-            indexed = indexed.Where(p => !p.Backing).ToArray();
-        return chart with { Parts = indexed };
+        return chart with { Parts = chart.Parts.Where(p => !p.Backing).ToArray() };
     }
 
     /// <summary>Reads the chosen chart and associates it with an optional waiting request.</summary>

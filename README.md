@@ -57,7 +57,7 @@ For a standalone subtitle, put the recording and lyrics in the same folder with 
 | KaraFun `.kfn` | Import unprotected KFNB or ZIP projects with synchronized `Song.ini` lyrics and embedded media. The player extracts supported tracks into its profile. Encrypted projects, compressed KFNB entries and KaraFun subscriptions are unsupported. |
 | SingStar melody XML and Frets on Fire | Keep the original `.xml` or `song.ini` and vocal MIDI alongside the recording. |
 
-The stage uses the same layout for all formats. Chart colors, fonts, transitions and jumps are optional. Scripts, embedded fonts, drawing commands and absolute subtitle positions are ignored. The guide tone requires pitched notes.
+Each singer has a separate panel without name labels. Lines sung together appear in each participating singer’s panel. Chart colors, fonts, transitions and jumps are optional. Scripts, embedded fonts, drawing commands and absolute subtitle positions are ignored. The guide tone requires pitched notes.
 
 <details>
 <summary>Try a timed reading in TTML or ASS</summary>
@@ -148,7 +148,7 @@ On macOS, use **Command** in place of **Ctrl**.
 | Enter | Skip an instrumental break or finish after the last line |
 | Ctrl+← / → | Jump by section, or five seconds if there are no section markers |
 | Ctrl+Home | Return to the start |
-| Ctrl+H | Switch between Asian highlighting (the default) and Western highlighting |
+| Ctrl+H | Keep syllables highlighted for the whole line or only the current syllable |
 | Ctrl+K / Ctrl+L | Center the lyrics / toggle the lyric shadow |
 | Ctrl++ / Ctrl+− / Ctrl+0 | Enlarge lyrics / shrink lyrics / reset to 100% |
 | Ctrl+F5 / Ctrl+F6 | Adjust lyric timing by −10 / +10 ms. Hold Shift for 100 ms steps |
@@ -194,14 +194,11 @@ Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ct
 - **Game** changes the theme, autoplay, playlist timing and guest access.
 - **Lyrics** previews changes using the stage renderer. Press **Enter** to open a group and **Esc** to return.
   - **Layout** controls centering, word wrap, line spacing and zero to two upcoming lines.
-  - **Appearance** controls font family, size, weight, outline and shadow. **Shadow opacity** defaults to **88%** and changes in one-point steps. At **100%** the center is fully opaque.
-  - **Colors and singers** offers theme, custom and high-contrast colors. Set which text uses the singer color, when to show names and how shared lines look. Use arrows for swatches or **Enter** to type a color such as `#FFE080`. In the part picker, highlight a singer and press **C** to cycle a per-song override, including back to automatic.
-  - **Effects** controls instant, wipe or fade highlighting, zoom, line transitions and special notes. **Reduced motion** keeps timed highlights while disabling animation.
+  - **Appearance** controls font family, weight, outline and shadow. **Lyric font size** scales both lines from 50% to 200% in 10-point steps. **Shadow opacity** defaults to **88%** and changes in one-point steps. Set it to **0%** to turn the shadow off or **100%** for a fully opaque center.
+  - **Colors** lets you select **Theme** or a named color for each element. Choose one **Lyrics** color for all lines. Upcoming lines use a slightly darker shade. **Theme** preserves the original theme shading. **High contrast** takes priority over all color choices.
+  - **Effects** controls highlight duration, transitions, zoom and special notes. **Lyric jump** defaults to **Gaps only**, which lifts the first syllable after a pause of at least 1.5 seconds. You can also lift every syllable or turn jumps off. The default jump height is 5 pixels. **Reduced motion** keeps timed highlights while disabling animation.
   - **Languages and readings** lets you choose original, romanized or reading text, add translations or romanization underneath, customize furigana and hide or separate backing vocals. Missing alternatives fall back to the original lyrics.
-  - **Chart styling** lets you choose which suggestions to accept. High contrast takes priority over singer colors. An explicit font takes priority over a chart font.
-  - **Appearance → Lyric font size** adjusts both the current and upcoming lines from 50% to 200% in 10% steps. At 100%, the lyrics use the theme’s original size. The player still fits the lines to the space available for each singer.
-  - **Effects → Lyric jump** defaults to **Gaps only**, which lifts the first syllable after a pause of at least 1.5 seconds. Choose **Every syllable** to lift each syllable before its cue, or **Off** to disable the jump.
-  - **Effects → Lyric jump height** sets the lift from 1 to 100 pixels in one-pixel steps. The default is 5 pixels.
+  - **Chart styling → Use chart colors** lets a chart supply highlight colors for individual singers. It defaults to off. Every singer uses the same selected colors unless you enable this and the chart provides a color. Chart fonts, emphasis, highlight transitions and animations have independent switches.
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
 - **Audio** has separate **Menu volume** (menu music, previews and jukebox) and **Music volume** (singing) controls. You can also configure song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.

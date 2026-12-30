@@ -8,17 +8,12 @@ internal enum PrimaryText { Original, Romanization, Reading }
 internal enum SecondaryText { Off, Translation, Romanization }
 internal enum ReadingMode { Synchronized, FollowParent, Static }
 internal enum BackingMode { Show, Hide, Separate }
-internal enum ColorScheme { Theme, Custom, HighContrast }
-internal enum SingerPalette { Off, Automatic, Custom, Chart }
-internal enum ColorTarget { Highlight, Unhighlighted, Both }
-internal enum NameDisplay { Off, Changes, Always }
 internal enum GoldenEffect { Off, Glow, Sparkle }
 internal enum NoteStyle { Off, Italic, Bold, Color }
 
 /// <summary>Presentation only. Timing, singer identity and alternate text belong to the chart.</summary>
-internal sealed class LyricPreferences
+internal sealed class LyricPreferences : IJsonOnDeserialized
 {
-    public static readonly string[] Palette = ["#03FCF8", "#FF80B5", "#FFD966", "#72E89C", "#C49BFF", "#FFAA66"];
     public string Font { get; set; } = "";
     public int Weight { get; set; }
     public int Outline { get; set; } = -1;
@@ -38,20 +33,11 @@ internal sealed class LyricPreferences
     public int Spacing { get; set => field = Math.Clamp(value, 75, 150); } = 100;
     public int Upcoming { get; set => field = Math.Clamp(value, 0, 2); } = 1;
 
-    public ColorScheme Scheme { get; set; }
-    public string Current { get; set; } = "#FFFFFF";
-    public string Preview { get; set; } = "#D3D7CF";
-    public string Highlight { get; set; } = "#03FCF8";
-    public string Stroke { get; set; } = "#000000";
-    public SingerPalette Singers { get; set; } = SingerPalette.Automatic;
-    public string[] Colors
-    {
-        get;
-        set => field = Palette.Select((fallback, i) => value?.ElementAtOrDefault(i) ?? fallback).ToArray();
-    } = [.. Palette];
-    public string Shared { get; set; } = "";
-    public ColorTarget Target { get; set; }
-    public NameDisplay Names { get; set; } = NameDisplay.Changes;
+    public bool HighContrast { get; set; }
+    public bool ChartColors { get; set; }
+    public string Current { get; set; } = "";
+    public string Highlight { get; set; } = "";
+    public string Stroke { get; set; } = "";
 
     public HighlightTransition Highlighting { get; set; }
     public LineTransition Transition { get; set; }
@@ -76,6 +62,27 @@ internal sealed class LyricPreferences
     public bool ChartFonts { get; set; }
     public bool ChartHighlight { get; set; }
     public bool ChartAnimations { get; set; }
+
+    // The old master selectors hid the individual color fields when using the theme.
+    public enum LegacyScheme { Theme, Custom, HighContrast }
+    public enum LegacyPalette { Off, Automatic, Custom, Chart }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public LegacyScheme? Scheme { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public LegacyPalette? Singers { get; init; }
+
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (Scheme is LegacyScheme.Theme or LegacyScheme.HighContrast)
+        {
+            Current = Highlight = Stroke = "";
+            HighContrast = Scheme == LegacyScheme.HighContrast;
+        }
+        if (Singers == LegacyPalette.Chart)
+            ChartColors = true;
+    }
 
     public AlternateText? Alternative(Phrase line, bool romanized)
     {

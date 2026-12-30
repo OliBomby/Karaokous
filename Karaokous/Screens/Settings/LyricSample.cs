@@ -23,9 +23,11 @@ internal sealed class LyricSample : IDisposable
         ]
     };
 
+    static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
     static readonly Part[] Voices = [
-        new("P1", [Example, new([new(3, 4, "Your turn", Freestyle: true)]), new([new(4.1, 5, "Together")])]),
-        new("P2", [new([new Syllable(0, 1, "One") { Rap = true }, new(1, 2, " two"), new(2, 3, " three")])])
+        new("P1", [Example, new([new(3, 4, "Your turn", Freestyle: true)]), Chorus]) { Color = "#FFAA66" },
+        new("P2", [new([new Syllable(0, 1, "One") { Rap = true }, new(1, 2, " two"), new(2, 3, " three")]), Chorus])
+            { Color = "#72E89C" }
     ];
 
     readonly Canvas canvas;

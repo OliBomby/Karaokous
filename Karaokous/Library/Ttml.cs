@@ -57,14 +57,16 @@ internal static class Ttml
                 tags[key] = string.Join(", ", group.Select(e => Attr(e, "value")));
         }
 
+        string Voice(string id) => agents.GetValueOrDefault(id)?.Elements()
+            .FirstOrDefault(e => e.Name.LocalName == "name")?.Value ?? id;
+
         var lyrics = new TimedLyrics();
         var sections = new HashSet<XElement>();
         foreach (var line in root.Descendants().Where(e => e.Name.LocalName == "p"))
         {
-            string id = Attr(line, "agent") ?? "P1";
-            var agent = agents.GetValueOrDefault(id);
-            string voice = agent?.Elements().FirstOrDefault(e => e.Name.LocalName == "name")?.Value ?? id;
-            bool shared = agent != null && Attr(agent, "type") == "group";
+            string id = Attr(line, "agent")?.Trim() is { Length: > 0 } value ? value : "P1";
+            var ids = id.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray();
+            bool everyone = ids.Any(key => agents.TryGetValue(key, out var agent) && Attr(agent, "type") == "group");
             var section = line.Ancestors().FirstOrDefault(e => Attr(e, "song-part") != null || Attr(e, "songPart") != null);
 
             var content = line.DescendantsAndSelf().Where(e => e == line || Role(e) == "x-bg");
@@ -99,13 +101,23 @@ internal static class Ttml
                     }
                 }
 
-                lyrics.Add(backing ? "Backing" : voice, new Phrase(notes)
+                var phrase = new Phrase(notes)
                 {
-                    Alternatives = alternatives.Where(a => a.Notes.Length > 0).ToArray()
-                }, backing, notes.FirstOrDefault()?.Hints?.Color, everyone: shared && !backing);
+                    Alternatives = alternatives.Where(a => a.Notes.Length > 0).ToArray(),
+                    Shared = !backing && ids.Length > 1
+                };
+                if (backing)
+                    lyrics.Add("Backing", phrase, backing: true);
+                else if (everyone)
+                    lyrics.Add("", phrase, everyone: true);
+                else
+                    foreach (string singer in ids)
+                        lyrics.Add(Voice(singer), phrase, color: notes[0].Hints?.Color);
             }
         }
-        return lyrics.Build();
+        // A singer can appear only in group lines and still needs their own panel.
+        var people = agents.Where(a => Attr(a.Value, "type") is null or "person").Select(a => Voice(a.Key));
+        return lyrics.Build(people);
     }
 
     static Syllable[] Notes(XElement cue, double start, double end, Dictionary<string, XElement> styles)

@@ -108,7 +108,6 @@ internal sealed class Settings : IJsonOnDeserialized
 
     sealed class SongData
     {
-        public Dictionary<string, Dictionary<int, string>> VoiceColors { get; set; } = [];
         public Dictionary<string, int> Gaps { get; set; } = [];
         public Dictionary<string, int> Plays { get; set; } = [];
         public HashSet<string> Broken { get; set; } = [];
@@ -117,8 +116,6 @@ internal sealed class Settings : IJsonOnDeserialized
 
     SongData songs = new();
     bool songsDirty = true;
-
-    [JsonIgnore] public Dictionary<string, Dictionary<int, string>> VoiceColors => songs.VoiceColors;
 
     /// <summary>Per-chart lyric timing adjustments in milliseconds, keyed by chart path.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]

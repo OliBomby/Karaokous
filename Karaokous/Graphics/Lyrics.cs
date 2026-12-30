@@ -3,14 +3,14 @@ using static Karaokous.LyricLayout;
 namespace Karaokous;
 
 /// <summary>Draws the active line and preview for each singer using the current stage clock.</summary>
-internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings, string file = "") : IDisposable
+internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : IDisposable
 {
     const double LookAheadSeconds = 4;
     const double SlideSeconds = .5;
     const double JumpLeadSeconds = 1.5;
     const double FadePerSecond = .6;
 
-    readonly LyricLayout layout = new(canvas.Text, parts, settings, file);
+    readonly LyricLayout layout = new(canvas.Text, parts, settings);
     readonly LyricPreferences options = settings.Lyrics;
 
     // Keep each singer's mask between frames, even in a duet.
@@ -128,14 +128,6 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings, str
             }
         }
 
-        if (parts.Length > 1 && (options.Names == NameDisplay.Always ||
-            options.Names == NameDisplay.Changes && (index == 0 || gap >= JumpLeadSeconds || lines[index - 1].Shared != row.Shared)))
-        {
-            var label = canvas.Text.Raster(row.Shared ? "Together" : part.Name, row.Current.Inks[0].Active, true);
-            canvas.Text.Draw(label, x, y - (layout.ReadingHeight + 40) * scale,
-                Math.Min(.5, layout.Width / Math.Max(1, label.Advance)) * scale, opacity);
-        }
-
         DrawLine(row, row.Current, x, y, scale, time, opacity);
         if (row.Subtitle.Length > 0)
         {
@@ -172,7 +164,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings, str
             if (shape.Readings[i] is not { } positions)
                 continue;
             double size = scale * options.ReadingSize / 100d;
-            if (options.Scheme != ColorScheme.HighContrast && LyricStyles.Parse(options.ReadingColor) is { } color)
+            if (!options.HighContrast && LyricStyles.Parse(options.ReadingColor) is { } color)
                 ink = ink with { Normal = ink.Normal with { Fill = color } };
             for (int j = 0; j < note.Reading.Length; j++)
             {

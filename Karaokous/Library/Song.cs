@@ -39,7 +39,6 @@ internal sealed record Part(string Name, Phrase[] Lines)
 {
     public bool Backing { get; init; }
     public string? Color { get; init; }
-    public int Index { get; init; } = -1;
 }
 
 /// <summary>Timed vocal parts and section markers used for lyric layout and seeking.</summary>
