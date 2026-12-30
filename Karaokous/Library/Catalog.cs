@@ -9,13 +9,25 @@ namespace Karaokous;
 internal sealed class Catalog(Settings? settings = null)
 {
     // Bump when new metadata cannot be inferred from previously cached songs.
-    const int CacheVersion = 5;
+    const int CacheVersion = 6;
 
     /// <summary>
     /// Stored chart metadata and the file revision used to decide whether it can be reused.
     /// </summary>
     record Cached(long Modified, long FolderStamp, Song Song, int Version,
-        string? Subtitle = null, long LyricsStamp = 0);
+        string? Subtitle = null, long LyricsStamp = 0)
+    {
+        public bool CanReuse()
+        {
+            // Only multi-part ASS songs could have a redundant overlap track in v5.
+            if (Version == 5 && CacheVersion == 6)
+            {
+                bool ass = Subtitle != null || Song.File.EndsWith(".ass", StringComparison.OrdinalIgnoreCase);
+                return !ass || Song.Voices == 1;
+            }
+            return Version == CacheVersion;
+        }
+    }
 
     // Keep source changes instant even when a repository contains thousands of charts.
     sealed record Snapshot(Song[] All, Song[] Local, Song[] Remote)
@@ -167,7 +179,7 @@ internal sealed class Catalog(Settings? settings = null)
                 var stamp = File.GetLastWriteTimeUtc(path).Ticks;
                 var dir = directoryStamps.GetOrAdd(Path.GetDirectoryName(path)!,
                     folder => Directory.GetLastWriteTimeUtc(folder).Ticks);
-                if (!force && cache.TryGetValue(path, out var item) && item.Version == CacheVersion &&
+                if (!force && cache.TryGetValue(path, out var item) && item.CanReuse() &&
                     item.Modified == stamp && item.FolderStamp == dir && (item.Subtitle == null ||
                     File.GetLastWriteTimeUtc(item.Subtitle).Ticks == item.LyricsStamp))
                 {

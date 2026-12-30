@@ -116,6 +116,8 @@ Karaokous uses numbered voices and actor names to separate ASS parts. When those
 
 To mark backing vocals, set the ASS event’s **Style** to a name containing `Choir`, such as `Sample KM [Choir]`. Karaokous ignores capitalization and checks the style before the actor name. Timing alone never marks a line as backing vocals.
 
+ASS charts sometimes hold the final syllable into the next line. Karaokous can shorten that hold by up to half a second to keep consecutive lines together. It preserves the start of every syllable and keeps short interjections separate.
+
 When two lines of the same voice overlap, the part picker offers **Main lyrics** and **Overlapping lyrics** for an unnamed voice, or **Robin** and **Robin (overlap)** for a named singer. Choose **Start** to see all parts together.
 
 ### Connect a repository

@@ -5,6 +5,9 @@ namespace Karaokous;
 /// <summary>Collects cues in media seconds. Overlapping vocals need independent rows on stage.</summary>
 internal sealed class TimedLyrics
 {
+    const double TimingPrecision = .001;
+    const double RoundingTolerance = .05;
+
     readonly List<(string Voice, Phrase Phrase, bool Backing, string? Color)> cues = [];
     readonly List<Phrase> shared = [];
     public SortedSet<double> Sections { get; } = [];
@@ -37,7 +40,7 @@ internal sealed class TimedLyrics
             cues.Add((voice, phrase, backing, color));
     }
 
-    public Chart Build(IEnumerable<string>? singers = null, double overlapTolerance = .001)
+    public Chart Build(IEnumerable<string>? singers = null, double overlapTolerance = 0)
     {
         var parts = new List<Part>();
         var tracks = cues.ToLookup(c => (c.Voice, c.Backing));
@@ -64,10 +67,8 @@ internal sealed class TimedLyrics
 
             foreach (var line in phrases.OrderBy(p => p.Start))
             {
-                var lane = lanes.FirstOrDefault(l => l[^1].End <= line.Start + .001);
-                if (lane == null && overlapTolerance > .001)
-                    lane = TrimOverlap(lanes, line.Start, overlapTolerance);
-
+                // Try a short hold on the main track before reusing a free overlap track.
+                var lane = lanes.FirstOrDefault(l => CanFollow(l[^1], line, overlapTolerance));
                 if (lane == null)
                 {
                     if (parts.Count + lanes.Count >= 64)
@@ -75,6 +76,8 @@ internal sealed class TimedLyrics
                     lane = [];
                     lanes.Add(lane);
                 }
+                else if (lane[^1].End > line.Start + TimingPrecision)
+                    lane[^1] = TrimHold(lane[^1], line.Start);
                 lane.Add(line);
             }
 
@@ -88,19 +91,36 @@ internal sealed class TimedLyrics
         }
     }
 
-    // Centisecond rounding can carry a held syllable into the next cue. Trim only
-    // its tail, leaving the original phrase intact for any other singers.
-    static List<Phrase>? TrimOverlap(List<List<Phrase>> lanes, double start, double tolerance)
+    static bool CanFollow(Phrase previous, Phrase next, double tolerance)
     {
-        var lane = lanes.FirstOrDefault(l => l[^1].End <= start + tolerance && l[^1].Notes[^1].Start < start);
-        if (lane == null)
-            return null;
+        if (previous.End <= next.Start + TimingPrecision)
+            return true;
+        var last = previous.Notes[^1];
+        double lastStart = last.Reading.Length > 0 ? last.Reading[^1].Start : last.Start;
+        if (lastStart >= next.Start - TimingPrecision)
+            return false;
 
-        var previous = lane[^1];
+        // Keep short interjections and near-simultaneous lines separate. Beyond
+        // rounding errors, the hold must cover at most half of either line.
+        double shorter = Math.Min(previous.End - previous.Start, next.End - next.Start);
+        double allowed = Math.Min(tolerance, Math.Max(RoundingTolerance, shorter / 2));
+        return previous.End <= next.Start + allowed + TimingPrecision;
+    }
+
+    // A group line can end at different times for each singer. Only shorten
+    // the copy on this track, including any reading of the held syllable.
+    static Phrase TrimHold(Phrase previous, double start)
+    {
         var notes = previous.Notes.ToArray();
-        notes[^1] = notes[^1] with { End = start };
-        lane[^1] = previous with { Notes = notes };
-        return lane;
+        var last = notes[^1];
+        var reading = last.Reading;
+        if (reading.Length > 0 && reading[^1].End > start)
+        {
+            reading = reading.ToArray();
+            reading[^1] = reading[^1] with { End = start };
+        }
+        notes[^1] = last with { End = start, Reading = reading };
+        return previous with { Notes = notes };
     }
 
     public static double Time(string value)

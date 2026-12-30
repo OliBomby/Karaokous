@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Karaokous.Tests;
 
@@ -74,6 +75,34 @@ public sealed class ProfileTests
         var restored = Settings.Load();
         Assert.Empty(restored.Favorites);
         Assert.Equal(1, restored.Plays["a"]);
+    }
+
+    [Fact]
+    public void CatalogRecountsOldAssOverlapTracksWithoutReparsingSingleVoiceCharts()
+    {
+        using var profile = new TestProfile();
+        File.WriteAllBytes(profile.Audio, []);
+        var multi = Path.Combine(profile.Songs, "multi.ass");
+        var single = Path.Combine(profile.Songs, "single.ass");
+        File.WriteAllText(multi, """
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,One
+            Dialogue: 0,0:00:02.56,0:00:05.00,Default,,0,0,0,,Two
+            """);
+        File.Copy(multi, single);
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+
+        var cache = Storage.Load<Dictionary<string, JsonNode>>("catalog.json");
+        cache[multi]["Version"] = 5;
+        cache[multi]["Song"]!["Voices"] = 2;
+        cache[single]["Version"] = 5;
+        cache[single]["Song"]!["Title"] = "Already cached";
+        Storage.Save("catalog.json", cache);
+
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+        Assert.Equal(1, Assert.Single(catalog.Songs, s => s.File == multi).Voices);
+        Assert.Equal("Already cached", Assert.Single(catalog.Songs, s => s.File == single).Title);
     }
 
     [Fact]

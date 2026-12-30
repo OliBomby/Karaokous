@@ -112,7 +112,9 @@ internal static class Ass
                 mugen && (cue.Source || styles.ContainsKey(cue.Style));
             AddLine(lyrics, cue, new Phrase(notes), style.Highlight, singerStyle);
         }
-        return lyrics.Build(overlapTolerance: .05);
+        // Mugen charts often give the last syllable a fixed hold, even when
+        // the next line comes in sooner.
+        return lyrics.Build(overlapTolerance: .5);
     }
 
     static void AddLine(TimedLyrics lyrics, Event cue, Phrase line, string? color, bool singerStyle)

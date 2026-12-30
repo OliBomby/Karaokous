@@ -91,6 +91,70 @@ public sealed class SubtitleTests
     }
 
     [Fact]
+    public void MugenKeepsSequentialLinesTogetherWhenTheFinalSyllableHasAFixedHold()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Comment: 0,0:00:01.00,0:00:03.00,Sample KM [Up],,0,0,0,karaoke,{\k140}First {\k60}hold
+            Comment: 0,0:00:02.56,0:00:04.56,Sample KM [Up],,0,0,0,karaoke,{\k140}Second {\k60}hold
+            Comment: 0,0:00:04.33,0:00:06.33,Sample KM [Up],,0,0,0,karaoke,{\k140}Third {\k60}hold
+            Comment: 0,0:00:06.27,0:00:08.27,Sample KM [Up],,0,0,0,karaoke,{\k200}Last
+            """, new());
+
+        var part = Assert.Single(chart.Parts);
+        Assert.Null(part.OverlapIndex);
+        Assert.Equal([1, 2.56, 4.33, 6.27], part.Lines.Select(l => l.Start));
+        Assert.Equal([2.56, 4.33, 6.27, 8.27], part.Lines.Select(l => l.End));
+        Assert.Equal(2.4, part.Lines[0].Notes[^1].Start, 6);
+    }
+
+    [Fact]
+    public void AssPrefersTheMainTrackEvenWhenAnOverlapTrackIsFree()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Main
+            Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,Echo
+            Dialogue: 0,0:00:03.96,0:00:06.00,Default,,0,0,0,,Next
+            Dialogue: 0,0:00:05.77,0:00:08.00,Default,,0,0,0,,Last
+            """, new());
+
+        Assert.Equal(2, chart.Parts.Length);
+        Assert.Equal([3.96, 5.77, 8], chart.Parts[0].Lines.Select(l => l.End));
+        Assert.Equal("Echo", Assert.Single(chart.Parts[1].Lines).Notes[0].Text);
+    }
+
+    [Fact]
+    public void AssTrimsSharedHoldsAndReadingsOnlyForTheSingerWhoContinues()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:03.00,[Voice 1 & 2],,0,0,0,,{\k140}A{\k60}B|b
+            Dialogue: 0,0:00:02.60,0:00:04.00,[Voice 1],,0,0,0,,Solo
+            """, new());
+
+        Assert.Equal([2.6, 3], chart.Parts.Select(p => p.Lines[0].End));
+        Assert.Equal([2.6, 3], chart.Parts.Select(p => p.Lines[0].Notes[^1].Reading[0].End));
+    }
+
+    [Theory]
+    [InlineData("02.49", "04.00", "Held")] // More than half a second.
+    [InlineData("02.60", "02.80", "Held")] // Short interjection inside the hold.
+    [InlineData("02.60", "04.00", @"{\k180}First{\k20}Last")] // Another syllable still to sing.
+    [InlineData("02.60", "04.00", @"{\k180}A|a{\k20}#|b")] // Another reading still to sing.
+    public void AssPreservesConcurrentVocals(string start, string end, string first)
+    {
+        var chart = Ass.Read($"""
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{first}
+            Dialogue: 0,0:00:{start},0:00:{end},Default,,0,0,0,,Other
+            """, new());
+
+        Assert.Equal([0, 1], chart.Parts.Select(p => p.OverlapIndex));
+        Assert.Equal(3, chart.Parts[0].Lines[0].End);
+    }
+
+    [Fact]
     public void AssKeepsRealOverlapsAndRespectsActorNamesAndOrdinaryFormatting()
     {
         var chart = Ass.Read("""
