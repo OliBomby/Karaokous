@@ -56,7 +56,7 @@ internal sealed class Typography(string theme) : IDisposable
 
         var layout = new TextBlock { FontMapper = Fonts, MaxWidth = maxWidth };
 
-        if (lyric && text.Contains(' '))
+        if (lyric && !style.ChartFont && text.Contains(' '))
         {
             // The theme adds a fifth of an em to each lyric space.
             var space = font.Modify(letterSpacing: font.FontSize / 5);
@@ -241,11 +241,17 @@ internal sealed class Typography(string theme) : IDisposable
         bool outline = stroke > 0 && style.Stroke.A != 0;
 
         if (outline)
-            DrawPath(style.Stroke, stroke);
+        {
+            // Skia centers a stroke on the path. For chart text the requested
+            // width is the part left visible outside the fill.
+            if (style.ChartFont)
+                paint.StrokeJoin = SKStrokeJoin.Round;
+            DrawPath(style.Stroke, style.ChartFont ? 2 * stroke : stroke);
+        }
 
         DrawPath(style.Fill);
 
-        if (outline)
+        if (outline && !style.ChartFont)
         {
             paint.StrokeJoin = SKStrokeJoin.Round;
             DrawPath(style.Stroke, InnerStrokeWidth(layout, style, stroke));

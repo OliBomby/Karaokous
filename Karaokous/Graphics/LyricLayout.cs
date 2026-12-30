@@ -164,6 +164,10 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     Measurements Metrics(Syllable[] notes, Style style, Part part, bool shared)
     {
         var inks = notes.Select(n => styles.Resolve(part, shared, n, style)).ToArray();
+        // Shape a chart line with its own typeface and space widths across
+        // syllable boundaries. Only inline changes need separate measurements.
+        if (inks.Length > 0 && inks[0].Normal.ChartFont)
+            style = inks[0].Normal;
         var bounds = text.Measure(notes, style);
         var readings = new double[notes.Length][];
         double shift = 0;
@@ -171,7 +175,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         {
             var font = inks[i].Normal;
             double advance = bounds[i].Width;
-            if (font.Family != style.Family || font.Weight != style.Weight || font.Border != style.Border)
+            if (font.Family != style.Family || font.Weight != style.Weight ||
+                font.Border != style.Border || font.ChartFont != style.ChartFont)
                 advance = text.Measure([notes[i]], font)[0].Width;
 
             var reading = notes[i].Reading;

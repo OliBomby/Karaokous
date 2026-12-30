@@ -82,6 +82,7 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
             var color = options.Stroke == "" ? Parse(outline.Color) : null;
             style = style with
             {
+                ChartFont = true,
                 Family = font,
                 Weight = options.Weight == 0 ? hints.Weight ?? style.Weight : style.Weight,
                 Border = OutlineWidth(outline, style),

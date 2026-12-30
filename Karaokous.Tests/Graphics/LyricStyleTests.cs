@@ -287,6 +287,43 @@ public sealed class LyricStyleTests
     }
 
     [Fact]
+    public void ChartOutlinesLeaveTheLetterFillIntactAndUseNaturalWordSpacing()
+    {
+        using var profile = new TestProfile();
+        var chart = Ass.Read("""
+            [V4+ Styles]
+            Format: Name, Fontname, Fontsize, Bold, Outline, OutlineColour
+            Style: Lead,FreeSans,24,-1,1.5,&H00000000
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:03.00,Lead,,0,0,0,,One two
+            """, new());
+        var settings = new Settings();
+        settings.Lyrics.ChartFonts = true;
+        using var canvas = new Canvas(settings);
+        var layout = new LyricLayout(canvas.Text, chart.Parts, settings);
+        var shape = layout.Panels(768)[0].Rows[0].Current;
+        var style = Assert.Single(shape.Inks).Normal;
+        using var type = new Typography(settings.Theme);
+
+        var lyric = type.Render("One two", style, lyric: true);
+        using var outlined = lyric.Bitmap;
+        var plain = type.Render("One two", style with { Stroke = System.Drawing.Color.Transparent }, lyric: false);
+        using var fill = plain.Bitmap;
+        Assert.Equal(plain.Advance, lyric.Advance);
+        Assert.Equal(fill.Width, outlined.Width);
+
+        // A black outline should add pixels outside the letters without
+        // covering any fully opaque white pixels inside them.
+        var pixels = outlined.Pixels;
+        Assert.Contains(SkiaSharp.SKColors.Black, pixels);
+        var letters = fill.Pixels;
+        Assert.Contains(SkiaSharp.SKColors.White, letters);
+        for (int i = 0; i < letters.Length; i++)
+            if (letters[i] == SkiaSharp.SKColors.White)
+                Assert.Equal(letters[i], pixels[i]);
+    }
+
+    [Fact]
     public void TtmlChartFontsInheritOutlineAndAllowRegularWeightAndNoOutline()
     {
         using var profile = new TestProfile();
