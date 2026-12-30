@@ -117,15 +117,13 @@ internal sealed class Program(string[] args)
 
         try
         {
-            using var host = DesktopHost.Create(settings);
-            host.Start();
+            if (SDL_Init(SDL_INIT_AUDIO) != 0)
+                throw new IOException(SDL_GetError());
 
+            using var host = DesktopHost.Create(settings);
             try
             {
-                if (SDL_Init(SDL_INIT_AUDIO) != 0)
-                    throw new IOException(SDL_GetError());
-
-                AppBuilder.Configure(() => new KaraokeApplication(host.Services, browser, play))
+                AppBuilder.Configure(() => new KaraokeApplication(host, browser, play))
                     .UsePlatformDetect()
                     .StartWithClassicDesktopLifetime([]);
             }

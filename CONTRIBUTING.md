@@ -78,9 +78,11 @@ The automated checks live in [Karaokous.Tests](Karaokous.Tests). See [Run the te
 
 [DesktopHost](Karaokous/Desktop/DesktopHost.cs) registers the long-lived objects with the .NET Generic Host. To use another service in a screen, add it to the constructor. The host resolves the desktop once, and the rest of the app uses ordinary method calls. Create short-lived objects such as a preview, song selection or pause menu where they are used.
 
+[KaraokeApplication](Karaokous/Desktop/KaraokeApplication.cs) starts the host in `OnFrameworkInitializationCompleted`, after Avalonia owns the UI dispatcher. Keep that order because restoring even an empty queue can post to the dispatcher from a background thread.
+
 [BackgroundJobs](Karaokous/App/BackgroundJobs.cs) runs the initial scan and restores the queue while the window opens. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
 
-[KaraokeApplication](Karaokous/Desktop/KaraokeApplication.cs) opens one Avalonia window, awaits startup and connects the host’s shutdown signal to the window. [Navigation](Karaokous/Desktop/Navigation.cs) chooses the current view model and handles transitions between screens. Configure owns its two pickers. Each picker lives in its own folder under [Settings](Karaokous/Screens/Settings).
+[Navigation](Karaokous/Desktop/Navigation.cs) chooses the current view model and handles transitions between screens. Configure owns its two pickers. Each picker lives in its own folder under [Settings](Karaokous/Screens/Settings).
 
 [MenuPresenter](Karaokous/Desktop/MenuPresenter.cs) listens for input and changes to navigation, the library, previews and the playlist. When something changes, it immediately retires the old [button commands](Karaokous/Desktop/MenuActions.cs). It combines changes from one action into a single `RefreshView` call on the Avalonia dispatcher. Keeping the same view model lets a search keep keyboard focus as results change.
 

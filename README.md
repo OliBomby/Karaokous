@@ -43,6 +43,8 @@ Windows and Mac builds are unsigned, so you may see a warning when opening the i
 
 ## Charts and repositories
 
+Drag a folder onto the window or add it in **Configure → Paths**. Karaokous scans subfolders and indexes supported charts in place. Press **Ctrl+R** in the browser after adding or editing files. You can keep the original format and edit the chart with its usual tools.
+
 For a standalone subtitle, put the recording and lyrics in the same folder with matching names, for example `Studio - Sample.mp4` and `Studio - Sample.ttml`. The MP4 supplies both picture and sound. An audio file works too. A subtitle with a different name can use the only main recording in its folder.
 
 | Format | When to use it |
@@ -106,14 +108,16 @@ repos/kara.moe/
 
 The `.kara.json` manifest selects the default media and subtitle by filename. The filenames can differ. Karaokous also recognizes the same folders without the `json` level and a loose manifest beside its subtitle and media.
 
+[Karaoke Mugen can fetch recordings when you queue songs](https://docs.karaokes.moe/user-guide/download/index.html). In Karaokous, adding the kara.moe catalog alone lets the host browse the titles. On-demand playback also requires a media directory. Karaokous doesn't discover that directory from the catalog or sign in to a media service.
+
 1. To browse a catalog without copying a whole library, choose **Configure → Repositories → Add catalog**. Enter a local Mugen ZIP path or an HTTPS ZIP address. The suggested address is the kara.moe catalog. Updates import metadata, tags and ASS subtitles. Startup updates are optional.
-2. Select the catalog and set **Media library** to a folder or HTTPS directory containing recordings you have permission to use, named as in the manifests. Until then, entries without a cached recording are visible only to the host.
+2. Select the catalog and set **Media library** to a folder or HTTPS directory containing recordings you have permission to use. For example, if the manifest names `sample.mp4` and the file is at `D:\Karaoke\medias\sample.mp4`, enter `D:\Karaoke\medias`. Guests can now request uncached entries. Karaokous checks for each file when preparing it.
 3. **Ctrl+D** caches an individual recording. Playing a remote song or adding it to the desktop queue, including from a phone, also prepares it. Browsing alone never fetches a recording.
 4. **Offline mode** hides uncached songs and disables catalog and Unison requests. **Collection** filters Mugen entries. Set a storage limit for recordings or type **CLEAR** in **Clear cached media** for the selected catalog. Queued songs are kept. Disconnecting a repository leaves the cache on disk.
 
 ### Find synced lyrics with Unison
 
-Select a local recording and press **Ctrl+U**. The search sends the artist and title to [Unison](https://docs.betterlyrics.org/unison). Audio stays on the computer. Choose a match with **↑ / ↓** and press **Enter** to preview the timing. Press **Enter** again to save TTML or LRC beside the recording and rescan. **Esc** cancels. An existing file is never overwritten.
+For recordings without a chart, turn on **Configure → Repositories → Show uncharted music**. Select a local recording outside a Mugen catalog and press **Ctrl+U**. The search sends the artist and title to [Unison](https://docs.betterlyrics.org/unison). Audio stays on the computer. Choose a match with **↑ / ↓** and press **Enter** to preview the timing. Press **Enter** again to save TTML or LRC beside the recording and rescan. **Esc** cancels. An existing file is never overwritten.
 
 Unison and contributor links appear with the lyrics. Credits are stored in the profile by chart path. Check [Unison’s usage terms](https://docs.betterlyrics.org/unison) before using the service. Its API excludes business use.
 
