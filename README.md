@@ -133,7 +133,7 @@ When an enabled repository has songs to browse, press **↑** three times from t
 | **Local** (default) | Charts added through **Paths**, including local Mugen folders |
 | **Local + cached** | Local songs and repository songs whose recordings are already on disk |
 | **Remote** | All songs from connected repositories, including cached songs |
-| **Both** | The entire library |
+| **All** | The entire library |
 
 Cached songs use embedded artwork or a video frame for their cover when available. If no repository songs are available, the browser hides **Source** and shows local songs without overwriting your preference.
 

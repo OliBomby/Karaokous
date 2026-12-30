@@ -225,6 +225,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
             Row.Sort => $"↔ sort order:  {Orders[order]}",
             Row.Filter => $"↔ type filter:  {Filters[filter]}",
             Row.Source when settings.BrowserSource == SongSource.LocalCached => "↔ source:  Local + cached",
+            Row.Source when settings.BrowserSource == SongSource.Both => "↔ source:  All",
             Row.Source => $"↔ source:  {settings.BrowserSource}",
             Row.Details => $"{song?.Genre}   {song?.Year}   {song?.Language}   {song?.Creator}",
             _ when search != "" => search,

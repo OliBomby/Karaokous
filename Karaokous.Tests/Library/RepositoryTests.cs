@@ -155,6 +155,7 @@ public sealed class RepositoryTests
         await ChangeSource(Key.Right);
         await ChangeSource(Key.Right);
         Assert.Equal(2, picker.Count);
+        Assert.Equal("↔ source:  All", picker.Caption(remote, 0));
         Assert.Equal(SongSource.Both, Settings.Load().BrowserSource);
         Assert.Equal(remote, picker.Selected);
         await ChangeSource(Key.Left);
