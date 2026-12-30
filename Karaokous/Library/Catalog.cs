@@ -23,10 +23,6 @@ internal sealed class Catalog(Settings? settings = null)
     public Song[] Songs => songs;
     public string[] Collections { get; private set; } = [];
 
-    // Includes uncharted recordings and disconnected catalogs for the host.
-    Song[]? browse;
-    public Song[] Browse => browse ?? songs;
-
     /// <summary>
     /// Discovers charts under the configured roots and replaces the snapshot after the scan
     /// completes.
@@ -38,9 +34,8 @@ internal sealed class Catalog(Settings? settings = null)
         var cache = Storage.Load<Dictionary<string, Cached>>("catalog.json");
         var fresh = new ConcurrentDictionary<string, Cached>();
         var config = settings?.Repositories;
-        var recordings = new HashSet<string>();
         var paths = new HashSet<string>();
-        Collect(folders, paths, config?.ShowRecordings == true ? recordings : null);
+        Collect(folders, paths);
         Collect(config?.Roots ?? [], paths);
         var manifests = paths.Where(IsManifest).ToArray();
         var index = new Mugen.Index(manifests, config);
@@ -59,7 +54,7 @@ internal sealed class Catalog(Settings? settings = null)
         if (fresh.Count != cache.Count || fresh.Any(pair => cache.GetValueOrDefault(pair.Key) != pair.Value))
             Storage.Save("catalog.json", fresh);
 
-        Publish(fresh.Values.Select(c => c.Song).ToArray(), recordings, config);
+        Publish(fresh.Values.Select(c => c.Song).ToArray(), config);
 
         void Read(string path)
         {
@@ -88,7 +83,7 @@ internal sealed class Catalog(Settings? settings = null)
         }
     }
 
-    static void Collect(IEnumerable<string> roots, HashSet<string> paths, HashSet<string>? recordings = null)
+    static void Collect(IEnumerable<string> roots, HashSet<string> paths)
     {
         var options = new EnumerationOptions
         {
@@ -96,7 +91,6 @@ internal sealed class Catalog(Settings? settings = null)
             IgnoreInaccessible = true,
             AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden
         };
-
 
         foreach (string folder in roots.Where(Directory.Exists))
         {
@@ -106,77 +100,31 @@ internal sealed class Catalog(Settings? settings = null)
                     ".kbp" or ".kfn" or ".lrc" || IsManifest(path) ||
                     Path.GetFileName(path).Equals("song.ini", StringComparison.OrdinalIgnoreCase))
                     paths.Add(path);
-                else if (recordings != null && Charts.IsRecording(path) && !AudioTracks.IsAlternate(path))
-                    recordings.Add(path);
             }
         }
     }
 
-    // Keep host-only discovery separate from the queue and the library published to guests.
-    void Publish(Song[] all, HashSet<string> recordings, RepositorySettings? config)
+    // The host and guests share one list of charts with local or on-demand recordings.
+    void Publish(Song[] charts, RepositorySettings? config)
     {
-        Collections = all.SelectMany(s => s.Collection.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+        Collections = charts.SelectMany(s => s.Collection.Split(", ", StringSplitOptions.RemoveEmptyEntries))
             .Distinct().Order().ToArray();
-        var libraries = (config?.Sources ?? []).Where(r => r.Enabled && r.Library != "").Select(r => r.Id).ToHashSet();
-        var playable = new List<Song>();
-        var hostOnly = new List<Song>();
-        foreach (var song in all)
-        {
-            if (song.Repository != null && config?.Collection is { Length: > 0 } filter &&
-                !song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase))
-                continue;
+        var online = config is { Offline: false }
+            ? config.Sources.Where(r => r.Enabled && r.MediaSource != null).Select(r => r.Id).ToHashSet()
+            : [];
 
-            if (song.Available)
-                playable.Add(song);
-            else if (config is { Offline: false })
-            {
-                if (song.Repository != null && libraries.Contains(song.Repository))
-                    playable.Add(song);
-                else
-                    hostOnly.Add(song with { NeedsLibrary = true });
-            }
+        bool Include(Song song)
+        {
+            if (song.Repository == null)
+                return File.Exists(song.Audio);
+            if (config?.Collection is { Length: > 0 } filter &&
+                !song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase))
+                return false;
+            return song.Available || online.Contains(song.Repository);
         }
 
-        if (recordings.Count > 0)
-            hostOnly.AddRange(Uncharted(recordings, all));
-
-        songs = Sort(playable);
-        browse = hostOnly.Count == 0 ? null : Sort(songs.Concat(hostOnly));
+        songs = charts.Where(Include).OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
     }
 
     static bool IsManifest(string path) => path.EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase);
-
-    static Song[] Sort(IEnumerable<Song> values) =>
-        values.OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
-
-    static IEnumerable<Song> Uncharted(IEnumerable<string> files, Song[] charts)
-    {
-        var used = charts.SelectMany(s => new[] { s.Audio, s.Video, s.Vocals, s.Instrumental })
-            .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var chart in charts.Where(s => s.File.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)))
-            used.UnionWith(AudioTracks.Stems(chart));
-
-        foreach (string file in files.Except(used, StringComparer.OrdinalIgnoreCase))
-        {
-            var tags = new Dictionary<string, string>();
-            TimedLyrics.DefaultTags(file, tags);
-            try
-            {
-                using var media = TagLib.File.Create(file, TagLib.ReadStyle.None);
-                if (!string.IsNullOrWhiteSpace(media.Tag.Title))
-                    tags["TITLE"] = media.Tag.Title;
-                if (!string.IsNullOrWhiteSpace(media.Tag.FirstPerformer))
-                    tags["ARTIST"] = media.Tag.FirstPerformer;
-            }
-            catch (Exception error) when (error is TagLib.CorruptFileException or TagLib.UnsupportedFormatException or IOException)
-            {
-                // Untagged audio and video can still be searched by filename.
-            }
-            yield return new Song(file, tags["ARTIST"], tags["TITLE"], file)
-            {
-                Id = Charts.ChartId(file),
-                Video = Charts.IsVideo(file) ? file : null
-            };
-        }
-    }
 }

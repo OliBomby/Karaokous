@@ -65,8 +65,6 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     public double Duration { get; init; }
     public string Collection { get; init; } = "";
     public string? Repository { get; init; }
-    [JsonIgnore] public bool NeedsLibrary { get; init; }
-    [JsonIgnore] public bool NeedsLyrics => File == Audio && Charts.IsRecording(File);
     [JsonIgnore] public bool Available => Repository == null || System.IO.File.Exists(Audio);
 
     public double Bpm { get; init; }

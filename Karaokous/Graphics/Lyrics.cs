@@ -14,7 +14,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings, str
     readonly LyricPreferences options = settings.Lyrics;
 
     // Keep each singer's mask between frames, even in a duet.
-    readonly Shadow[] shadows = parts.Select(_ => new Shadow(canvas)).ToArray();
+    readonly Shadow[] shadows = parts.Select(_ => new Shadow(canvas, settings.Lyrics)).ToArray();
     readonly Row?[] prepared = new Row?[parts.Length];
 
 
@@ -112,12 +112,11 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings, str
         double extra = layout.ExtraHeight * scale;
         double previewOpacity = next == null ? 0 : Opacity(next);
 
-        if (settings.Shadow)
+        if (settings.Shadow && options.ShadowOpacity > 0)
         {
             var shadow = shadows[voice];
-            double strength = options.ShadowOpacity / 100d;
             if (layout.Spacing == RowSpacing && extra == 0 && later == null)
-                shadow.Draw(x, y, scale, row.Current.HalfWidth, next?.Preview.HalfWidth ?? 0, opacity * strength, previewOpacity);
+                shadow.Draw(x, y, scale, row.Current.HalfWidth, next?.Preview.HalfWidth ?? 0, opacity, previewOpacity);
             else
             {
                 double half = Math.Max(row.Current.HalfWidth, Math.Max(next?.Preview.HalfWidth ?? 0, later?.Preview.HalfWidth ?? 0));
@@ -125,7 +124,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings, str
                     half = Math.Max(half, Math.Min(layout.Width / 2, canvas.Text.Raster(row.Subtitle, layout.Preview, true).Advance * options.SecondarySize / 200));
                 double top = y - layout.ReadingHeight * scale;
                 double bottom = y + extra + spacing * (later != null ? 2 : next != null ? 1 : 0);
-                shadow.Draw(x, top, scale, half, half, opacity * strength, 1, (bottom - top) / scale);
+                shadow.Draw(x, top, scale, half, half, opacity, 1, (bottom - top) / scale);
             }
         }
 

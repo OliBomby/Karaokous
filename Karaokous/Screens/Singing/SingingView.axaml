@@ -3,10 +3,5 @@
              xmlns:app="using:Karaokous"
              x:Class="Karaokous.SingingView" x:ClassModifier="internal"
              x:DataType="app:SingingViewModel" x:CompileBindings="True">
-    <Grid>
-        <Border IsVisible="{Binding Credit, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14">
-            <app:UnisonCreditView DataContext="{Binding Credit}" />
-        </Border>
-        <app:PopupView DataContext="{Binding PauseOptions}" AutomationProperties.Name="Pause menu" />
-    </Grid>
+    <app:PopupView DataContext="{Binding PauseOptions}" AutomationProperties.Name="Pause menu" />
 </UserControl>

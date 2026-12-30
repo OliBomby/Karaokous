@@ -6,8 +6,15 @@ internal sealed partial class SettingsOptions
 {
     LyricPreferences Preferences => settings.Lyrics;
 
-    static Option Group(string title, Option[] options) =>
-        new(title, "Press Enter to open. Esc returns to Lyrics.", () => "Open", _ => { }, () => { }, options);
+    Section[] LyricSections() =>
+    [
+        new("Layout", "Choose where lyrics appear, how they wrap and how many lines to show.", Layout()),
+        new("Appearance", "Adjust the font, size, outline and shadow.", Appearance()),
+        new("Colors and singers", "Choose lyric colors and identify singers.", Colors()),
+        new("Effects", "Adjust highlights, lyric jumps and motion.", Effects()),
+        new("Languages and readings", "Choose translations, furigana and backing vocals.", Languages()),
+        new("Chart styling", "Choose which styling suggestions to accept from charts.", ChartStyling())
+    ];
 
     static Option Count(string title, Func<int> read, Action<int> write, int min, int max, int initial,
         int step = 5, string suffix = "%") => new(title, "Use left and right to adjust.",
@@ -46,19 +53,36 @@ internal sealed partial class SettingsOptions
         };
     }
 
+    Option[] Layout()
+    {
+        var p = Preferences;
+        return [
+            Toggle("Karaoke mode", "Choose normal or centered lyrics.",
+                s => s.Centered, value => settings.Centered = value, "On - centered text", "On - normal text"),
+            Toggle("Dynamic word wrap", "Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.",
+                s => s.Wrap, value => settings.Wrap = value),
+            Count("Line spacing", () => p.Spacing, v => p.Spacing = v, 75, 150, 100),
+            Count("Upcoming lines", () => p.Upcoming, v => p.Upcoming = v, 0, 2, 1, 1, "")
+        ];
+    }
+
     Option[] Appearance()
     {
         var p = Preferences;
         return [
+            new("Lyric font size", "Resize both lyric lines. While singing, use Ctrl + or Ctrl - to adjust and Ctrl 0 to reset.",
+                () => $"{settings.LyricSize}%", settings.ChangeLyricSize,
+                () => settings.LyricSize = Defaults.LyricSize),
             Choice("Lyric font", () => p.Font, v => p.Font = v, "", ["", .. display.Canvas.Text.Fonts.Families],
                 v => v == "" ? "Theme" : v),
             Choice("Font weight", () => p.Weight, v => p.Weight = v, 0, [0, 400, 500, 700, 800],
                 n => n switch { 400 => "Regular", 500 => "Medium", 700 => "Bold", 800 => "Extra bold", _ => "Theme" }),
             Choice("Outline thickness", () => p.Outline, v => p.Outline = v, -1, [-1, 0, 1, 4, 6],
                 n => n switch { 0 => "Off", 1 => "Thin", 4 => "Thick", 6 => "Extra thick", _ => "Theme" }),
-            Count("Shadow opacity", () => p.ShadowOpacity, v => p.ShadowOpacity = v, 0, 100, 100),
-            Count("Line spacing", () => p.Spacing, v => p.Spacing = v, 75, 150, 100),
-            Count("Upcoming lines", () => p.Upcoming, v => p.Upcoming = v, 0, 2, 1, 1, "")
+            Toggle("Lyric shadow", "Place a soft, translucent black background behind the current and upcoming lyrics.",
+                s => s.Shadow, value => settings.Shadow = value),
+            Count("Shadow opacity", () => p.ShadowOpacity, v => p.ShadowOpacity = v, 0, 100, LyricPreferences.DefaultShadowOpacity, 1)
+                with { Hint = "88% preserves the original shadow. At 100% the center is fully opaque." }
         ];
     }
 
@@ -86,6 +110,13 @@ internal sealed partial class SettingsOptions
     {
         var p = Preferences;
         return [
+            Toggle("Lyric highlight style", "Choose how lyrics are highlighted as you sing.",
+                s => s.Progressive, value => settings.Progressive = value, "Asian mode", "Western mode"),
+            new("Lyric jump", "Lift every syllable or just the first one after a pause of at least 1.5 seconds.",
+                () => JumpLabels[(int)settings.LyricJump], CycleLyricJump, () => settings.LyricJump = Defaults.LyricJump),
+            new("Lyric jump height", "Set how far syllables rise before their cue, from 1 to 100 pixels.",
+                () => $"{settings.LyricJumpHeight} px", step => settings.LyricJumpHeight += step,
+                () => settings.LyricJumpHeight = Defaults.LyricJumpHeight),
             Mode("Highlight transition", () => p.Highlighting, v => p.Highlighting = v),
             Count("Highlight zoom", () => p.Zoom, v => p.Zoom = v, 100, 150, 110),
             Mode("Line transition", () => p.Transition, v => p.Transition = v),

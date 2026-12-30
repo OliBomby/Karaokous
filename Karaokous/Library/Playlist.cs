@@ -34,6 +34,9 @@ internal sealed class Playlist(Settings settings)
 
     public event Action? Changed;
 
+    /// <summary>Fires once per new or restored request, independent of subsequent queue edits.</summary>
+    public event Action<Song>? Requested;
+
     long nextId;
 
     // The first confirmedCount entries keep their slots during automatic scheduling.
@@ -68,6 +71,7 @@ internal sealed class Playlist(Settings settings)
                 }
 
                 requests.Add(new(row.Id, song, row.Name, Estimate(duration)));
+                Requested?.Invoke(song);
 
                 if (row.Confirmed)
                     confirmedCount++;
@@ -136,6 +140,7 @@ internal sealed class Playlist(Settings settings)
                 requests.Add(entry);
 
             Update();
+            Requested?.Invoke(song);
         }
     }
 

@@ -15,12 +15,12 @@ internal sealed partial class SettingsOptions(Settings settings, Display display
     public ConfigurationMenu CreateMenu(Action openDevices, Action openFolders) => new(
     [
         new("Game", "Gameplay related options.", GameOptions()),
+        new("Lyrics", "Customize lyric layout, singers, effects and readings.", Children: LyricSections(), Lyrics: true),
         new("Graphic", "Configure rendering and video settings.", GraphicOptions()),
-        new("Audio Devices", "Choose the playback device.", [], openDevices),
+        new("Audio Devices", "Choose the playback device.", Open: openDevices),
         new("Audio", "Configure general audio settings.", AudioOptions()),
-        new("Paths", "Choose where Karaokous looks for songs.", [], openFolders),
-        new("Lyrics", "Customize lyric layout, singers, effects and readings.", LyricOptions()),
-        new("Repositories", "Manage Karaoke Mugen catalogs and offline media.", RepositoryOptions())
+        new("Paths", "Choose where Karaokous looks for songs.", Open: openFolders),
+        new("Repositories", "Manage Karaoke Mugen catalogs and offline media.", Children: RepositorySections())
     ]);
 
     /// <summary>Builds an on/off option with the corresponding display text and reset action.</summary>
@@ -28,38 +28,6 @@ internal sealed partial class SettingsOptions(Settings settings, Display display
         string on = "On", string off = "Off") =>
         new(title, hint, () => read(settings) ? on : off,
             _ => write(!read(settings)), () => write(read(Defaults)));
-
-    Option[] LyricOptions() =>
-    [
-        Toggle("Karaoke mode", "Choose normal or centered lyrics.",
-            s => s.Centered, value => settings.Centered = value, "On - centered text", "On - normal text"),
-
-        Toggle("Lyric highlight style", "Choose how lyrics are highlighted as you sing.",
-            s => s.Progressive, value => settings.Progressive = value, "Asian mode", "Western mode"),
-
-        Toggle("Dynamic word wrap", "Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.",
-            s => s.Wrap, value => settings.Wrap = value),
-
-        Toggle("Lyric shadow", "Place a soft, translucent black background behind the current and upcoming lyrics.",
-            s => s.Shadow, value => settings.Shadow = value),
-
-        new("Lyric font size", "Resize both lyric lines. While singing, use Ctrl + or Ctrl - to adjust and Ctrl 0 to reset.",
-            () => $"{settings.LyricSize}%", settings.ChangeLyricSize,
-            () => settings.LyricSize = Defaults.LyricSize),
-
-        new("Lyric jump", "Lift every syllable or just the first one after a pause of at least 1.5 seconds.",
-            () => JumpLabels[(int)settings.LyricJump], CycleLyricJump, () => settings.LyricJump = Defaults.LyricJump),
-
-        new("Lyric jump height", "Set how far syllables rise before their cue, from 1 to 100 pixels.",
-            () => $"{settings.LyricJumpHeight} px", step => settings.LyricJumpHeight += step,
-            () => settings.LyricJumpHeight = Defaults.LyricJumpHeight),
-
-        Group("Appearance", Appearance()),
-        Group("Colors and singers", Colors()),
-        Group("Effects", Effects()),
-        Group("Languages and readings", Languages()),
-        Group("Chart styling", ChartStyling())
-    ];
 
     Option[] GameOptions() =>
     [

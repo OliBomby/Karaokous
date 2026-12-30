@@ -3,18 +3,18 @@ using System.IO.Compression;
 namespace Karaokous;
 
 /// <summary>Imports Mugen catalog archives and stages recordings from a host-connected library.</summary>
-internal sealed class RepositoryStore(RepositorySettings settings)
+internal sealed class RepositoryStore(RepositorySettings settings, HttpClient? client = null)
 {
     const long MaxArchive = 512_000_000;
     const long MaxExtracted = 2_000_000_000;
-    static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
+    static readonly HttpClient DefaultClient = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromMinutes(5)
     };
 
     readonly SemaphoreSlim transfer = new(1);
 
-    internal static void ValidateSource(string address)
+    static void ValidateSource(string address)
     {
         if (Path.IsPathFullyQualified(address) && !address.Contains("://"))
             return;
@@ -24,11 +24,11 @@ internal sealed class RepositoryStore(RepositorySettings settings)
     }
 
     /// <summary>Download to a temporary file with a hard byte limit even for chunked responses.</summary>
-    static async Task CopyAsync(string address, string path, long limit, CancellationToken token)
+    async Task CopyAsync(string address, string path, long limit, CancellationToken token)
     {
         ValidateSource(address);
         using var remote = Path.IsPathFullyQualified(address) ? null :
-            await Client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, token);
+            await (client ?? DefaultClient).GetAsync(address, HttpCompletionOption.ResponseHeadersRead, token);
         if (remote != null && !remote.IsSuccessStatusCode)
             throw new IOException($"Library returned HTTP {(int)remote.StatusCode}");
         await using var input = remote == null ? File.OpenRead(address) : await remote.Content.ReadAsStreamAsync(token);
@@ -128,14 +128,14 @@ internal sealed class RepositoryStore(RepositorySettings settings)
             if (song.Available)
                 return;
             var source = settings.Sources.FirstOrDefault(r => r.Enabled && r.Id == song.Repository);
-            if (source == null || settings.Offline || source.Library.Length == 0 ||
+            if (source?.MediaSource is not { } media || settings.Offline ||
                 Path.GetDirectoryName(song.Audio) != source.MediaFolder)
                 throw new IOException("Recording unavailable offline or library disconnected");
 
             string name = Path.GetFileName(song.Audio);
-            string address = Path.IsPathFullyQualified(source.Library)
-                ? Path.Combine(source.Library, name)
-                : source.Library.TrimEnd('/') + "/" + Uri.EscapeDataString(name);
+            string address = Path.IsPathFullyQualified(media)
+                ? Path.Combine(media, name)
+                : media.TrimEnd('/') + "/" + Uri.EscapeDataString(name);
             Directory.CreateDirectory(source.MediaFolder);
             string temp = Path.Combine(source.MediaFolder, Guid.NewGuid().ToString("N") + ".part");
             try

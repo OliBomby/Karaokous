@@ -63,7 +63,7 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Phone search suggestions | [search.js](data/themes/default/www/js/search.js) | [SearchTests](Karaokous.Tests/Web/SearchTests.cs) |
 | Cyrillic lookalikes in Latin words | [LyricText](Karaokous/Graphics/LyricText.cs) | `LyricTextTests` and `RenderingTests` |
 | Subtitle timing, readings and alternate text | [TimedLyrics](Karaokous/Library/TimedLyrics.cs), [ASS](Karaokous/Library/Ass.cs) and [TTML](Karaokous/Library/Ttml.cs) | `SubtitleTests` |
-| Catalog metadata, caching and lookup | [Mugen](Karaokous/Library/Mugen.cs), [RepositoryStore](Karaokous/Library/RepositoryStore.cs) and [Unison](Karaokous/Library/Unison.cs) | `RepositoryTests` uses temporary media and a simulated service |
+| Catalog metadata, caching and downloads | [Mugen](Karaokous/Library/Mugen.cs), [RepositoryStore](Karaokous/Library/RepositoryStore.cs) and [MediaDownloads](Karaokous/App/MediaDownloads.cs) | `RepositoryTests` uses temporary media and a simulated service |
 | Singer colors and chart hints | [LyricPreferences](Karaokous/App/LyricPreferences.cs) and [LyricStyles](Karaokous/Graphics/LyricStyles.cs) | `LyricStyleTests` |
 | UltraStar tempo changes | [TempoMap](Karaokous/Library/TempoMap.cs) and [UltraStar](Karaokous/Library/UltraStar.cs) | `TempoTests` |
 | How a line breaks | [LyricLayout](Karaokous/Graphics/LyricLayout.cs) and [Wrap](Karaokous/Graphics/Wrap.cs) | `wrap` and `shrink` captures |

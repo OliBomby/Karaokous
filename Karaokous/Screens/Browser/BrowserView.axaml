@@ -29,20 +29,5 @@
                 </Button>
             </Grid>
         </Viewbox>
-        <Border Background="#A6000000" IsVisible="{Binding Lookup, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <Border MaxWidth="800" Background="#F2131C31" Padding="32" CornerRadius="16"
-                    VerticalAlignment="Center" HorizontalAlignment="Stretch">
-                <StackPanel DataContext="{Binding Lookup}" x:DataType="app:UnisonLookup" Spacing="18">
-                    <TextBlock Foreground="White" Text="Find lyrics on Unison" FontWeight="Bold" FontSize="26" />
-                    <TextBlock Foreground="White" FontSize="19" Text="{Binding Recording}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock FontSize="19" Text="{Binding Match}" TextWrapping="Wrap" Foreground="#ACE5FF" />
-                    <TextBlock Foreground="White" Text="{Binding Line}" FontSize="26" TextWrapping="Wrap" MaxLines="3" />
-                    <Border IsVisible="{Binding Credit, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Left">
-                        <app:UnisonCreditView DataContext="{Binding Credit}" />
-                    </Border>
-                    <TextBlock FontSize="19" Text="{Binding Hint}" TextWrapping="Wrap" Foreground="#FFE09F" />
-                </StackPanel>
-            </Border>
-        </Border>
     </Grid>
 </UserControl>

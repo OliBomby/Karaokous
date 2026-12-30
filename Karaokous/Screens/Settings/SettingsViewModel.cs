@@ -143,9 +143,11 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     {
         try
         {
+            notifications.Clear();
             applyField?.Invoke(FieldText?.Trim() ?? "");
             settings.Save();
-            CloseField();
+            EditingField = false;
+            applyField = null;
         }
         catch (ArgumentException error)
         {

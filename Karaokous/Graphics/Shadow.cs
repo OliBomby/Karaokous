@@ -3,7 +3,7 @@ using SkiaSharp;
 namespace Karaokous;
 
 /// <summary>Builds the soft contrast mask behind lyrics and the guest notice.</summary>
-internal sealed class Shadow(Canvas canvas) : IDisposable
+internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDisposable
 {
     const int Width = 400;
     const int Height = 68;
@@ -17,11 +17,10 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
     const double SoftEdge = .027;
     const double HalfBand = .031;
     const double NextRow = LyricLayout.RowSpacingFraction;
-    const double MaxOpacity = .88;
 
     readonly StageImage texture = new(Width, Height);
     readonly byte[] pixels = new byte[Width * Height * 4];
-    (double Current, double Next, int FadeStep) last;
+    (double Current, double Next, int FadeStep, int Opacity) last;
 
     /// <summary>Positions the mask and adjusts its strength for the visible lines.</summary>
     public void Draw(double x, double y, double scale, double current, double next, double alpha, double fade, double? span = null)
@@ -29,12 +28,12 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
         double halfWidth = Math.Max(current, next) + SideInset;
 
         // Quantize only the cache key. The mask uses the actual preview opacity.
-        var key = (current, next, (int)(fade * 32));
+        var key = (current, next, (int)(fade * 32), preferences.ShadowOpacity);
 
         if (last != key)
         {
             last = key;
-            FillMask(pixels, halfWidth, current, next, fade);
+            FillMask(pixels, halfWidth, current, next, fade, key.ShadowOpacity);
             texture.Update(pixels);
         }
 
@@ -51,13 +50,14 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
         var bitmap = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul);
         bitmap.Erase(SKColors.Transparent);
         double half = textWidth / 2;
-        FillMask(bitmap.GetPixelSpan(), half + SideInset, half, half, 1);
+        FillMask(bitmap.GetPixelSpan(), half + SideInset, half, half, 1, LyricPreferences.DefaultShadowOpacity);
         return bitmap;
     }
 
     /// <summary>Rebuilds the mask for the current text widths and transition between rows.</summary>
-    static void FillMask(Span<byte> pixels, double halfWidth, double current, double next, double fade)
+    static void FillMask(Span<byte> pixels, double halfWidth, double current, double next, double fade, int percent)
     {
+        double maxOpacity = percent / 100d;
         for (int row = 0; row < Height; row++)
         {
             double y = (row + .5) * Span / Height - TopInset;
@@ -76,7 +76,7 @@ internal sealed class Shadow(Canvas canvas) : IDisposable
                 // Subtract the intersection once to avoid a dark seam.
                 double shared = Math.Min(first, second) * overlap;
                 double coverage = first * currentBand + fade * (second * nextBand - shared);
-                double opacity = MaxOpacity * Math.Clamp(coverage, 0, 1);
+                double opacity = maxOpacity * Math.Clamp(coverage, 0, 1);
                 pixels[(row * Width + column) * 4 + 3] = (byte)(255 * (1 - Math.Sqrt(1 - opacity)));
             }
         }

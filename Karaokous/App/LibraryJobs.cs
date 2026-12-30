@@ -2,14 +2,12 @@ namespace Karaokous;
 
 internal sealed partial class BackgroundJobs
 {
-    readonly RepositoryStore store = new(settings.Repositories);
-    readonly Dictionary<string, Task> pending = [];
-    Task transfers = Task.CompletedTask;
+    readonly MediaDownloads downloads = new(store, queue);
     Task update = Task.CompletedTask;
 
     public string[] Collections => catalog.Collections;
 
-    public void UpdateRepositories()
+    public void UpdateRepositories(Repository? selected = null)
     {
         if (settings.Repositories.Offline)
         {
@@ -17,19 +15,21 @@ internal sealed partial class BackgroundJobs
             return;
         }
 
-        if (!update.IsCompleted)
+        if (selected == null && !update.IsCompleted)
             return;
 
-        var sources = settings.Repositories.Sources.Where(s => s.Enabled).ToArray();
+        var sources = settings.Repositories.Sources.Where(s => s.Enabled && (selected == null || s == selected)).ToArray();
         if (sources.Length == 0)
         {
             notifications.Flash("Add or enable a repository first");
             return;
         }
         notifications.Flash("Updating catalogs…");
+        var previous = update;
         update = Task.Run(async () =>
         {
             await InitialLoad;
+            await previous;
             foreach (var source in sources)
             {
                 try
@@ -46,14 +46,6 @@ internal sealed partial class BackgroundJobs
         });
     }
 
-    // Queue edits can originate on the guest server. Always schedule transfers on the dispatcher.
-    void PrepareQueue() => Post(() =>
-    {
-        foreach (var row in queue.Snapshot())
-            if (!row.Entry.Song.Available)
-                Prepare(row.Entry.Song);
-    });
-
     public void Prepare(Song song, Action? ready = null)
     {
         if (song.Available)
@@ -63,30 +55,15 @@ internal sealed partial class BackgroundJobs
             return;
         }
 
-        if (!pending.TryGetValue(song.Audio, out var transfer))
-        {
-            notifications.Flash($"Preparing {song.Title}…");
-            transfer = Task.Run(() => store.PrepareAsync(song, closing.Token));
-            pending.Add(song.Audio, transfer);
-            var watched = Watch(song, transfer);
-            transfers = transfers.IsCompleted ? watched : Task.WhenAll(transfers, watched);
-        }
-
+        var transfer = downloads.PrepareAsync(song);
         if (ready != null)
             _ = WhenPrepared(transfer, ready);
     }
 
-    async Task WhenPrepared(Task transfer, Action ready)
+    async Task WhenPrepared(Task<bool> transfer, Action ready)
     {
-        try
-        {
-            await transfer.ConfigureAwait(false);
-        }
-        catch
-        {
-            // Watch reports the error once per transfer.
+        if (!await transfer.ConfigureAwait(false))
             return;
-        }
 
         Post(() =>
         {
@@ -101,31 +78,9 @@ internal sealed partial class BackgroundJobs
         });
     }
 
-    async Task Watch(Song song, Task transfer)
-    {
-        try
-        {
-            await transfer.ConfigureAwait(false);
-            Post(() =>
-            {
-                pending.Remove(song.Audio);
-                notifications.Flash($"Ready to sing • {song.Title}");
-                LibraryChanged?.Invoke();
-            });
-        }
-        catch (Exception error)
-        {
-            Post(() =>
-            {
-                pending.Remove(song.Audio);
-                notifications.Report(error);
-            });
-        }
-    }
-
     public void ClearRecordings(Repository source)
     {
-        if (pending.Count != 0 || !update.IsCompleted)
+        if (downloads.Busy || !update.IsCompleted)
             throw new ArgumentException("Wait for transfers to finish first");
 
         var waiting = queue.Snapshot().Select(row => row.Entry.Song.Audio).ToHashSet();

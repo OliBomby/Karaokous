@@ -9,7 +9,7 @@ namespace Karaokous;
 internal static class DesktopHost
 {
     /// <summary>Constructs the service registrations and lifetime for one desktop run.</summary>
-    public static IHost Create(Settings settings, Unison? unison = null)
+    public static IHost Create(Settings settings, HttpClient? repositoryClient = null)
     {
         // The player has already read its command line and profile. Ignore
         // unrelated appsettings files in the directory it launched from.
@@ -21,6 +21,7 @@ internal static class DesktopHost
         var services = builder.Services;
 
         services.AddSingleton(settings);
+        services.AddSingleton(new RepositoryStore(settings.Repositories, repositoryClient));
         services.AddSingleton<Catalog>();
         services.AddSingleton<Playlist>();
         services.AddSingleton<GuestServer>();
@@ -35,7 +36,6 @@ internal static class DesktopHost
         services.AddSingleton<Display>();
         services.AddSingleton<MenuMusic>();
         services.AddSingleton<SettingsViewModel>();
-        services.AddSingleton(unison ?? Unison.Default);
         services.AddSingleton<SongBrowser>();
         services.AddSingleton<BrowserPlayback>();
         services.AddSingleton<BrowserViewModel>();

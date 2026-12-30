@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Karaokous;
 
 internal enum HighlightTransition { Instant, Wipe, Fade }
@@ -20,7 +22,19 @@ internal sealed class LyricPreferences
     public string Font { get; set; } = "";
     public int Weight { get; set; }
     public int Outline { get; set; } = -1;
-    public int ShadowOpacity { get; set => field = Math.Clamp(value, 0, 100); } = 100;
+
+    public const int DefaultShadowOpacity = 88;
+
+    [JsonPropertyName("ShadowOpacityPercent")]
+    public int ShadowOpacity { get; set => field = Math.Clamp(value, 0, 100); } = DefaultShadowOpacity;
+
+    // Earlier profiles stored a percentage of the original 88% shadow strength.
+    [JsonPropertyName("ShadowOpacity"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public int LegacyShadowStrength
+    {
+        init => ShadowOpacity = (int)Math.Round(Math.Clamp(value, 0, 100) * DefaultShadowOpacity / 100d);
+    }
+
     public int Spacing { get; set => field = Math.Clamp(value, 75, 150); } = 100;
     public int Upcoming { get; set => field = Math.Clamp(value, 0, 2); } = 1;
 

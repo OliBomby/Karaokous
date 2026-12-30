@@ -1,10 +1,9 @@
 using System.IO.Compression;
 using System.Net;
-using Avalonia.Controls;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Karaokous.Tests;
@@ -80,12 +79,11 @@ public sealed class RepositoryTests
 
         var token = TestContext.Current.CancellationToken;
         await store.UpdateAsync(source, token);
-        source.Library = "";
+        config.Sources = [new Repository { Catalog = source.Catalog }];
         catalog.Scan([]);
         Assert.Empty(catalog.Songs);
-        Assert.True(Assert.Single(catalog.Browse).NeedsLibrary);
 
-        source.Library = profile.Songs;
+        config.Sources = [source];
         catalog.Scan([]);
         var song = Assert.Single(catalog.Songs);
         Assert.False(song.Available);
@@ -117,36 +115,120 @@ public sealed class RepositoryTests
         Assert.Equal(["Tests"], catalog.Collections);
     }
 
-    [AvaloniaFact]
-    public async Task GuestQueuePreparesARecordingFromTheConnectedLibrary()
+    [Fact]
+    public void ServerNamesReuseExistingCatalogsAndNeedNoSeparateMediaLocation()
+    {
+        var config = new RepositorySettings();
+        Assert.Equal(0, config.Connect(" kara.moe "));
+        var source = Assert.Single(config.Sources);
+        Assert.Equal("kara.moe", source.Name);
+        Assert.Equal("https://kara.moe/downloads/master.zip", source.Catalog);
+        Assert.Equal("https://kara.moe/downloads/medias/", source.MediaSource);
+        source.Enabled = false;
+        Assert.Equal(0, config.Connect("https://KARA.MOE/"));
+        Assert.Equal(0, config.Connect(source.Catalog));
+        Assert.Same(source, Assert.Single(config.Sources));
+        Assert.True(source.Enabled);
+        Assert.Equal(1, config.Connect("https://music.example:8443"));
+        Assert.Equal("https://music.example:8443/downloads/medias/", config.Sources[1].MediaSource);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("http://kara.moe")]
+    [InlineData("https://example.test/other.zip")]
+    [InlineData("/tmp/charts.zip")]
+    [InlineData("host.test?secret=123")]
+    [InlineData("https://person@example.test")]
+    [InlineData("file:///C:/downloads/master.zip")]
+    public void RejectsInvalidRepositoryAddresses(string address)
+    {
+        var config = new RepositorySettings();
+        Assert.Throws<ArgumentException>(() => config.Connect(address));
+        Assert.Empty(config.Sources);
+    }
+
+    [Fact]
+    public void RecordingsWithoutChartsAreNeverListed()
     {
         using var profile = new TestProfile();
-        profile.CreateSong(withAudio: true);
-        var source = new Repository { Catalog = "fixture", Library = profile.Songs };
-        var settings = new Settings { Folders = [], Normalize = false };
-        settings.Repositories.Sources = [source];
-        var token = TestContext.Current.CancellationToken;
-        Directory.CreateDirectory(Path.Combine(source.Root, "karaokes"));
-        Directory.CreateDirectory(Path.Combine(source.Root, "lyrics"));
-        File.WriteAllText(Path.Combine(source.Root, "karaokes", "sample.kara.json"), Manifest);
-        File.WriteAllText(Path.Combine(source.Root, "lyrics", "sample.ass"), Subtitle);
+        profile.CreateSong();
+        File.Copy(profile.Audio, Path.Combine(profile.Songs, "unpaired.ogg"));
+        File.WriteAllBytes(Path.Combine(profile.Songs, "movie.mp4"), []);
+        var catalog = new Catalog(new Settings());
+        catalog.Scan([profile.Songs]);
+        Assert.Equal(profile.Main, Assert.Single(catalog.Songs).File);
+        File.Delete(profile.Main);
+        catalog.Scan([profile.Songs]);
+        Assert.Empty(catalog.Songs);
+    }
 
-        using var host = DesktopHost.Create(settings);
+    [AvaloniaFact]
+    public async Task AddingTheDefaultRepositoryDownloadsOnlyChartsUntilAGuestQueuesASong()
+    {
+        using var profile = new TestProfile();
+        var token = TestContext.Current.CancellationToken;
+        string movie = Path.Combine(profile.Songs, "test.mp4");
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=2",
+            "-f", "lavfi", "-i", "anullsrc=d=2", "-c:v", "mpeg4", "-c:a", "aac", movie);
+        await encoder.WaitForExitAsync(token);
+        Assert.Equal(0, encoder.ExitCode);
+
+        var settings = new Settings { Folders = [], Normalize = false, Preview = false, Port = 0, Lan = false };
+        var fixture = new MugenServer(File.ReadAllBytes(movie));
+        using var client = new HttpClient(fixture);
+        using var host = DesktopHost.Create(settings, client);
         var jobs = host.Services.GetRequiredService<BackgroundJobs>();
         var queue = host.Services.GetRequiredService<Playlist>();
-        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        jobs.LibraryChanged += () => ready.TrySetResult();
+        var catalog = host.Services.GetRequiredService<Catalog>();
+        var menu = host.Services.GetRequiredService<SettingsViewModel>();
+        var scanned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        jobs.LibraryChanged += () => scanned.TrySetResult();
         await jobs.StartAsync(token);
         try
         {
             await jobs.InitialLoad;
-            var song = Assert.Single(host.Services.GetRequiredService<Catalog>().Songs);
+            menu.Open();
+            for (int i = 0; i < 6; i++)
+                menu.HandleKey(Key.Down, false);
+            menu.HandleKey(Key.Enter, false);
+            menu.HandleKey(Key.Enter, false);
+            Assert.True(menu.EditingField);
+            Assert.Equal("kara.moe", menu.FieldText);
+            menu.HandleKey(Key.Enter, false);
+            Assert.False(menu.EditingField);
+            await scanned.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            var source = Assert.Single(Settings.Load().Repositories.Sources);
+            var song = Assert.Single(catalog.Songs);
+            Assert.Equal(source.Id, song.Repository);
             Assert.False(song.Available);
-            await Task.Run(() => queue.Add(song, "Guest"), token);
+            Assert.Equal(song.Audio, song.Video);
+
+            await using var app = Remote.Start(settings, catalog, queue);
+            using var phone = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            Assert.Contains("Essai", await phone.GetStringAsync("/api/getDataBase.json", token));
+            Assert.Equal([source.Catalog], fixture.Requests);
+
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            jobs.LibraryChanged += () => ready.TrySetResult();
+            using var response = await phone.PostAsJsonAsync("/api/add",
+                new { ChartId = song.Id, RequestedBy = "Guest" }, JsonSerializerOptions.Default, token);
+            response.EnsureSuccessStatusCode();
+            await fixture.DownloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            Assert.Equal("Guest", Assert.Single(queue.Snapshot()).Entry.Name);
+            queue.Add(song);
+            Assert.False(song.Available);
+            fixture.AllowDownload.SetResult();
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+
             Assert.True(song.Available);
             Assert.Equal(song.Audio, Charts.Read(song.File).Song.Audio);
-            Assert.Equal("Guest", Assert.Single(queue.Snapshot()).Entry.Name);
+            Assert.True(MediaInfo.Probe(song.Audio).HasAudio);
+            settings.Repositories.Offline = true;
+            catalog.Scan([]);
+            Assert.Equal(song, Assert.Single(catalog.Songs));
+            Assert.Equal(2, queue.Count);
+            Assert.Equal([source.Catalog, MugenServer.MediaUrl], fixture.Requests);
         }
         finally
         {
@@ -155,99 +237,72 @@ public sealed class RepositoryTests
     }
 
     [Fact]
-    public async Task UnisonOnlySendsSearchMetadataAndRequiresAnExplicitSave()
+    public async Task RestoredQueueDoesNotCacheAnInvalidResponse()
     {
         using var profile = new TestProfile();
-        profile.CreateSong(withAudio: true);
-        string file = Path.Combine(profile.Songs, "Example - A & B.ogg");
-        File.Copy(profile.Audio, file);
         var settings = new Settings();
-        settings.Repositories.ShowRecordings = true;
+        var config = settings.Repositories;
+        config.Connect("kara.moe");
+        var fixture = new MugenServer([0, 1, 2]);
+        using var client = new HttpClient(fixture);
+        var store = new RepositoryStore(config, client);
+        var token = TestContext.Current.CancellationToken;
+        var source = Assert.Single(config.Sources);
+        await store.UpdateAsync(source, token);
         var catalog = new Catalog(settings);
-        catalog.Scan([profile.Songs]);
-        Assert.Single(catalog.Songs);
-        var uncharted = Assert.Single(catalog.Browse, s => s.NeedsLyrics);
+        catalog.Scan([]);
+        var song = Assert.Single(catalog.Songs);
+        new Playlist(settings).Add(song);
 
-        using var client = new HttpClient(new FakeUnison()) { BaseAddress = new Uri("https://example.test/") };
-        var service = new Unison(client);
-        var match = Assert.Single(await service.SearchAsync(uncharted, TestContext.Current.CancellationToken));
-        var preview = await service.PreviewAsync(match, 3, TestContext.Current.CancellationToken);
-        Assert.False(File.Exists(Path.ChangeExtension(file, ".lrc")));
-        Assert.Equal("Cue", preview.Chart.Parts[0].Lines[0].Notes[0].Text);
-        var path = preview.Save(file);
-        Assert.Equal("Editor", UnisonCredit.For(path)?.DisplayName);
-        Assert.Equal(file, Charts.Read(path).Song.Audio);
-        catalog.Scan([profile.Songs]);
-        Assert.Equal(2, catalog.Songs.Length);
-        Assert.DoesNotContain(catalog.Browse, s => s.NeedsLyrics);
-
-        File.WriteAllText(path, "personal edit");
-        Assert.Throws<IOException>(() => preview.Save(file));
-        Assert.Equal("personal edit", File.ReadAllText(path));
+        var queue = new Playlist(settings);
+        await using var downloads = new MediaDownloads(store, queue);
+        var failed = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        downloads.Failed += error => failed.TrySetResult(error);
+        downloads.Start();
+        fixture.AllowDownload.SetResult();
+        queue.Restore(catalog.Songs);
+        Assert.IsType<InvalidDataException>(await failed.Task.WaitAsync(TimeSpan.FromSeconds(10), token));
+        Assert.Empty(Directory.GetFiles(source.MediaFolder));
+        Assert.False(song.Available);
+        Assert.Single(queue.Snapshot());
     }
 
-    [AvaloniaFact]
-    public async Task BrowserShowsLinkedCreditsAndCanCancelWithoutInstalling()
+    sealed class MugenServer(byte[] movie) : HttpMessageHandler
     {
-        using var profile = new TestProfile();
-        using var output = new DummyAudio();
-        profile.CreateSong(withAudio: true);
-        string file = Path.Combine(profile.Songs, "Example - A & B.ogg");
-        File.Copy(profile.Audio, file);
-        var settings = new Settings { Preview = false, Normalize = false };
-        settings.Repositories.ShowRecordings = true;
-        using var client = new HttpClient(new FakeUnison()) { BaseAddress = new Uri("https://example.test/") };
-        using var host = DesktopHost.Create(settings, new Unison(client));
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
-        var browser = host.Services.GetRequiredService<BrowserViewModel>();
-        await browser.Picker.RefreshAsync();
-        Assert.True(browser.Selected!.NeedsLyrics);
-        Assert.Equal(BrowserViewModel.Result.Stay, browser.ChooseSong());
+        public const string MediaUrl = "https://kara.moe/downloads/medias/Demo%20%231%20%2B%20100%25.mp4";
+        public List<string> Requests { get; } = [];
+        public TaskCompletionSource DownloadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource AllowDownload { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        using var theme = new MenuTheme("default");
-        var window = host.Services.GetRequiredService<MainWindow>();
-        var view = new BrowserView { DataContext = browser };
-        ThemeText.SetPalette(view, theme);
-        window.Content = view;
-        window.Show();
-        browser.HandleKey(Key.U, true, false);
-        var lookup = Assert.IsType<UnisonLookup>(browser.Lookup);
-        Assert.Contains("linesync", lookup.Match);
-        browser.HandleKey(Key.Enter, false, false);
-        for (int i = 0; i < 100 && lookup.Credit == null; i++)
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-
-        Dispatcher.UIThread.RunJobs();
-        Assert.NotNull(lookup.Credit);
-        var links = view.GetVisualDescendants().OfType<HyperlinkButton>().Where(b => b.IsEffectivelyVisible);
-        Assert.Equal([lookup.Credit.SongPage, lookup.Credit.Profile], links.Select(b => b.NavigateUri));
-        browser.Back();
-        Assert.Null(browser.Lookup);
-        Assert.False(File.Exists(Path.ChangeExtension(file, ".lrc")));
-        browser.ClosePreview();
-        window.Close();
-    }
-
-    sealed class FakeUnison : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Null(request.Content);
-            string body = request.RequestUri!.PathAndQuery switch
+            string url = request.RequestUri!.AbsoluteUri;
+            Requests.Add(url);
+            if (url == MediaUrl)
             {
-                "/lyrics/search?q=Example%20A%20%26%20B&limit=20" => """
-                    {"success":true,"data":[
-                     {"id":1,"artist":"Example","song":"A & B","format":"plain","syncType":"plain"},
-                     {"id":2,"artist":"Example","song":"A & B","format":"lrc","syncType":"linesync"}]}
-                    """,
-                "/lyrics/2" => """
-                    {"success":true,"data":{"format":"lrc","videoId":"example","lyrics":"[00:00.50]Cue",
-                     "submitter":{"displayName":"Editor","keyId":"user"}}}
-                    """,
-                _ => throw new InvalidOperationException("Unexpected Unison request")
-            };
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+                DownloadStarted.TrySetResult();
+                await AllowDownload.Task.WaitAsync(token);
+                return new(HttpStatusCode.OK) { Content = new ByteArrayContent(movie) };
+            }
+
+            Assert.Equal("https://kara.moe/downloads/master.zip", url);
+            using var archive = new MemoryStream();
+            using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                void Write(string path, string value)
+                {
+                    using var writer = new StreamWriter(zip.CreateEntry("repo/" + path).Open());
+                    writer.Write(value);
+                }
+
+                Write("karaokes/sample.kara.json", Manifest.Replace("back.ogg", "Demo #1 + 100%.mp4"));
+                Write("lyrics/sample.ass", Subtitle);
+                Write("karaokes/missing.kara.json", Manifest.Replace("sample.ass", "missing.ass"));
+                Write("karaokes/empty.kara.json", Manifest.Replace("sample.ass", "empty.ass"));
+                Write("lyrics/empty.ass", "[Events]");
+            }
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(archive.ToArray()) };
         }
     }
 }

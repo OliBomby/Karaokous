@@ -3,6 +3,45 @@ namespace Karaokous.Tests;
 public sealed class LyricStyleTests
 {
     [Fact]
+    public void ShadowOpacityUsesTheOriginalDefaultAndCanReachSolidBlack()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        Assert.Equal(88, options.ShadowOpacity);
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        using var shadow = new Shadow(canvas, options);
+
+        byte Draw(int percent)
+        {
+            options.ShadowOpacity = percent;
+            surface.Begin(SkiaSharp.SKColors.White);
+            shadow.Draw(500, 300, 1, 200, 200, 1, 1);
+            canvas.End();
+            return surface.Bitmap.GetPixel(500, 300).Red;
+        }
+
+        Assert.InRange(Draw(88), 88, 90);
+        Assert.True(Draw(89) < Draw(88));
+        Assert.Equal(255, Draw(0));
+        Assert.Equal(0, Draw(100));
+        Assert.Equal(255, surface.Bitmap.GetPixel(0, 0).Red);
+    }
+
+    [Fact]
+    public void ShadowStrengthFromOlderProfilesIsConvertedOnlyOnce()
+    {
+        using var profile = new TestProfile();
+        File.WriteAllText(Path.Combine(Storage.Home, "settings.json"), """{"Lyrics":{"ShadowOpacity":100}}""");
+        var settings = Settings.Load();
+        Assert.Equal(88, settings.Lyrics.ShadowOpacity);
+        settings.Lyrics.ShadowOpacity = 100;
+        settings.Save();
+        Assert.Equal(100, Settings.Load().Lyrics.ShadowOpacity);
+    }
+
+    [Fact]
     public void PersonalOverridesSurviveRestartAndHighContrastTakesPriority()
     {
         using var profile = new TestProfile();

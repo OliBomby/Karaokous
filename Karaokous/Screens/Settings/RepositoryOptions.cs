@@ -7,34 +7,24 @@ internal sealed partial class SettingsOptions
     int sourceIndex;
     Repository? Source => settings.Repositories.Sources.ElementAtOrDefault(sourceIndex);
 
-    Option[] RepositoryOptions()
+    Section[] RepositorySections()
     {
         var config = settings.Repositories;
-
-        void Rescan()
-        {
-            settings.Save();
-            jobs.Scan(false);
-        }
-
-        void Add(string address)
-        {
-            RepositoryStore.ValidateSource(address);
-            if (config.Sources.All(s => s.Catalog != address))
-                config.Sources = [.. config.Sources, new Repository { Catalog = address }];
-            sourceIndex = Array.FindIndex(config.Sources, s => s.Catalog == address);
-            settings.Save();
-            if (config.Offline)
-                jobs.Scan(false);
-            else
-                jobs.UpdateRepositories();
-        }
-
-        void Select(int step)
-        {
-            int length = config.Sources.Length;
-            sourceIndex = length == 0 ? 0 : (sourceIndex + step + length) % length;
-        }
+        return [
+            new("Add repository", "Connect a Karaoke Mugen server. Songs download when queued.",
+                Open: () => edit("Add repository", "Enter a server name. Only add libraries you can use.",
+                    "kara.moe", AddRepository)),
+            new("Update catalogs", "Refresh charts from all enabled repositories.", Open: () => jobs.UpdateRepositories()),
+            new("Manage repositories", "Choose a repository to enable, disable, clear or remove.", ManageRepositories()),
+            new("Download settings", "Manage offline access, automatic updates and storage.", [
+                Switch("Offline mode", () => config.Offline, v => { config.Offline = v; Rescan(); }, false,
+                    "Only list songs available locally and pause repository updates."),
+                Switch("Update at startup", () => config.UpdateAtStartup, v => config.UpdateAtStartup = v),
+                Count("Storage limit", () => config.LimitGB, v => config.LimitGB = v, 1, 2000, 20, 1, " GB"),
+                new("Collection", "Filter Mugen songs by collection.", () => config.Collection == "" ? "All" : config.Collection,
+                    Filter, () => { config.Collection = ""; Rescan(); })
+            ])
+        ];
 
         void Filter(int step)
         {
@@ -43,15 +33,50 @@ internal sealed partial class SettingsOptions
             config.Collection = collections[(i + step + collections.Length) % collections.Length];
             Rescan();
         }
+    }
 
-        Repository Selected() => Source ?? throw new ArgumentException("Add a catalog first");
+    void AddRepository(string address)
+    {
+        var config = settings.Repositories;
+        if (config.Offline)
+            throw new ArgumentException("Turn off offline mode in Download settings to add a repository");
+
+        sourceIndex = config.Connect(address);
+        jobs.UpdateRepositories(Source);
+    }
+
+    void Rescan()
+    {
+        settings.Save();
+        jobs.Scan(false);
+    }
+
+    Option[] ManageRepositories()
+    {
+        var config = settings.Repositories;
+
+        void Select(int step)
+        {
+            int length = config.Sources.Length;
+            sourceIndex = length == 0 ? 0 : (sourceIndex + step + length) % length;
+        }
+
+        Option Confirm(string title, string hint, Action<Repository> action, string keyword) =>
+            new(title, hint, () => Source?.Name ?? "None", _ =>
+            {
+                if (Source is not { } source)
+                    return;
+                edit(title, $"{source.Name} — {hint}", "", value =>
+                {
+                    if (value != keyword)
+                        throw new ArgumentException($"Type {keyword} to confirm or Esc to cancel");
+                    action(source);
+                });
+            }, () => { });
 
         return [
-            new("Add catalog", "Enter a Mugen catalog ZIP address or a local archive path.",
-                () => "Open", _ => edit("Add catalog", "Choose a catalog ZIP you have permission to use.",
-                    "https://kara.moe/downloads/master.zip", Add), () => { }),
-            new("Selected repository", "Use the arrows to select a connected catalog.",
-                () => Source?.Catalog ?? "None", Select, () => sourceIndex = 0),
+            new("Repository", "Use the arrows to select a connected repository.",
+                () => Source?.Name ?? "None", Select, () => sourceIndex = 0),
             Switch("Enabled", () => Source?.Enabled == true, v =>
             {
                 if (Source != null)
@@ -60,35 +85,14 @@ internal sealed partial class SettingsOptions
                     Rescan();
                 }
             }, true),
-            Field("Media library", "Absolute folder or HTTPS directory of recordings you have permission to use.",
-                () => Source?.Library ?? "", value =>
-                {
-                    if (value.Length > 0)
-                        RepositoryStore.ValidateSource(value);
-                    Selected().Library = value;
-                    Rescan();
-                }),
-            new("Update catalogs", "Refresh catalog files from all enabled sources.",
-                () => "Update", _ => jobs.UpdateRepositories(), () => { }),
-            Switch("Update at startup", () => config.UpdateAtStartup, v => config.UpdateAtStartup = v),
-            new("Collection", "Filter Mugen songs by collection.", () => config.Collection == "" ? "All" : config.Collection,
-                Filter, () => { config.Collection = ""; Rescan(); }),
-            Switch("Offline mode", () => config.Offline, v => { config.Offline = v; Rescan(); }, false,
-                "Hide uncached songs and disable network lookups."),
-            Switch("Show uncharted music", () => config.ShowRecordings, v => { config.ShowRecordings = v; Rescan(); },
-                false, "Find synced lyrics with Ctrl+U on music in your song folders."),
-            Count("Storage limit", () => config.LimitGB, v => config.LimitGB = v, 1, 2000, 20, 1, " GB"),
-            Field("Clear cached media", "Type CLEAR to remove cached recordings for this catalog. Queued songs are kept.",
-                () => "", value => { if (value == "CLEAR") jobs.ClearRecordings(Selected()); }),
-            Field("Disconnect repository", "Type REMOVE to forget this catalog. Cached files are kept.", () => "", value =>
+            Confirm("Clear cached media", "Type CLEAR to remove cached media. Queued songs are kept.",
+                jobs.ClearRecordings, "CLEAR"),
+            Confirm("Remove repository", "Type REMOVE to disconnect. Cached files are kept.", source =>
             {
-                if (value != "REMOVE")
-                    return;
-                var source = Selected();
                 config.Sources = config.Sources.Where(s => s != source).ToArray();
                 sourceIndex = 0;
                 Rescan();
-            })
+            }, "REMOVE")
         ];
     }
 }

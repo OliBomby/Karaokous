@@ -39,7 +39,7 @@ Windows and Mac builds are unsigned, so you may see a warning when opening the i
 
 ![Karaokous highlighting the current lyric with the next line underneath](.github/images/stage.png)
 
-**No songs showing up?** No songs are included. Add a recording with a chart, then press **Ctrl+R** in the browser to rescan. To see recordings without charts, turn on **Configure → Repositories → Show uncharted music**.
+**No songs showing up?** Karaokous lists only songs with charts. Add a recording with its chart and press **Ctrl+R** in the browser, or connect a [Karaoke Mugen repository](#connect-a-repository).
 
 ## Charts and repositories
 
@@ -108,18 +108,15 @@ repos/kara.moe/
 
 The `.kara.json` manifest selects the default media and subtitle by filename. The filenames can differ. Karaokous also recognizes the same folders without the `json` level and a loose manifest beside its subtitle and media.
 
-[Karaoke Mugen can fetch recordings when you queue songs](https://docs.karaokes.moe/user-guide/download/index.html). In Karaokous, adding the kara.moe catalog alone lets the host browse the titles. On-demand playback also requires a media directory. Karaokous doesn't discover that directory from the catalog or sign in to a media service.
+### Connect a repository
 
-1. To browse a catalog without copying a whole library, choose **Configure → Repositories → Add catalog**. Enter a local Mugen ZIP path or an HTTPS ZIP address. The suggested address is the kara.moe catalog. Updates import metadata, tags and ASS subtitles. Startup updates are optional.
-2. Select the catalog and set **Media library** to a folder or HTTPS directory containing recordings you have permission to use. For example, if the manifest names `sample.mp4` and the file is at `D:\Karaoke\medias\sample.mp4`, enter `D:\Karaoke\medias`. Guests can now request uncached entries. Karaokous checks for each file when preparing it.
-3. **Ctrl+D** caches an individual recording. Playing a remote song or adding it to the desktop queue, including from a phone, also prepares it. Browsing alone never fetches a recording.
-4. **Offline mode** hides uncached songs and disables catalog and Unison requests. **Collection** filters Mugen entries. Set a storage limit for recordings or type **CLEAR** in **Clear cached media** for the selected catalog. Queued songs are kept. Disconnecting a repository leaves the cache on disk.
+Open **Configure → Repositories → Add repository**. Press **Enter** to accept `kara.moe` or enter another compatible Karaoke Mugen server name. Only connect libraries you have permission to use.
 
-### Find synced lyrics with Unison
+Karaokous downloads the catalog, tags and timed subtitles first. The initial scan can take a few minutes. The host and guests can then browse the same charted songs. When someone queues or plays a song, Karaokous downloads its recording and checks for playable audio before adding it to the cache. Browsing alone leaves the recordings on the server. Press **Ctrl+D** in the browser to download a song ahead of time.
 
-For recordings without a chart, turn on **Configure → Repositories → Show uncharted music**. Select a local recording outside a Mugen catalog and press **Ctrl+U**. The search sends the artist and title to [Unison](https://docs.betterlyrics.org/unison). Audio stays on the computer. Choose a match with **↑ / ↓** and press **Enter** to preview the timing. Press **Enter** again to save TTML or LRC beside the recording and rescan. **Esc** cancels. An existing file is never overwritten.
-
-Unison and contributor links appear with the lyrics. Credits are stored in the profile by chart path. Check [Unison’s usage terms](https://docs.betterlyrics.org/unison) before using the service. Its API excludes business use.
+- **Update catalogs** refreshes the charts from enabled repositories.
+- **Manage repositories** lets you disable or remove a repository and clear its cached recordings. Clearing keeps queued recordings. Removing a repository leaves its cache on disk.
+- **Download settings** controls the storage limit, automatic catalog updates, collection filter and **Offline mode**. Offline mode lists only locally available songs and pauses updates.
 
 ## Let guests request songs
 
@@ -172,7 +169,6 @@ In the pause menu, **Quit** returns to the browser. **Abort** also marks the son
 | Page Up / Page Down | Move ten songs |
 | Tab / F5 | Change sort order / cycle filters |
 | Ctrl+F / Ctrl+B | Toggle favorite / toggle broken status |
-| Ctrl+U | Find timed lyrics on Unison |
 | Ctrl+D | Cache a selected remote recording |
 | F4 | Toggle jukebox mode. Use ↑ / ↓ to seek |
 
@@ -197,19 +193,20 @@ Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ct
 
 - **Game** changes the theme, autoplay, playlist timing and guest access.
 - **Lyrics** previews changes using the stage renderer. Press **Enter** to open a group and **Esc** to return.
-  - **Appearance** controls font family and weight, outline thickness, shadow opacity, line spacing and zero to two upcoming lines.
+  - **Layout** controls centering, word wrap, line spacing and zero to two upcoming lines.
+  - **Appearance** controls font family, size, weight, outline and shadow. **Shadow opacity** defaults to **88%** and changes in one-point steps. At **100%** the center is fully opaque.
   - **Colors and singers** offers theme, custom and high-contrast colors. Set which text uses the singer color, when to show names and how shared lines look. Use arrows for swatches or **Enter** to type a color such as `#FFE080`. In the part picker, highlight a singer and press **C** to cycle a per-song override, including back to automatic.
   - **Effects** controls instant, wipe or fade highlighting, zoom, line transitions and special notes. **Reduced motion** keeps timed highlights while disabling animation.
   - **Languages and readings** lets you choose original, romanized or reading text, add translations or romanization underneath, customize furigana and hide or separate backing vocals. Missing alternatives fall back to the original lyrics.
   - **Chart styling** lets you choose which suggestions to accept. High contrast takes priority over singer colors. An explicit font takes priority over a chart font.
-  - **Lyric font size** adjusts both the current and upcoming lines from 50% to 200% in 10% steps. At 100%, the lyrics use the theme’s original size. The player still fits the lines to the space available for each singer.
-  - **Lyric jump** defaults to **Gaps only**, which lifts the first syllable after a pause of at least 1.5 seconds. Choose **Every syllable** to lift each syllable before its cue, or **Off** to disable the jump.
-  - **Lyric jump height** sets the lift from 1 to 100 pixels in one-pixel steps. The default is 5 pixels.
+  - **Appearance → Lyric font size** adjusts both the current and upcoming lines from 50% to 200% in 10% steps. At 100%, the lyrics use the theme’s original size. The player still fits the lines to the space available for each singer.
+  - **Effects → Lyric jump** defaults to **Gaps only**, which lifts the first syllable after a pause of at least 1.5 seconds. Choose **Every syllable** to lift each syllable before its cue, or **Off** to disable the jump.
+  - **Effects → Lyric jump height** sets the lift from 1 to 100 pixels in one-pixel steps. The default is 5 pixels.
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
 - **Audio** has separate **Menu volume** (menu music, previews and jukebox) and **Music volume** (singing) controls. You can also configure song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.
-- **Repositories** manages [Mugen catalogs and Unison searches](#charts-and-repositories).
 - **Paths** adds or removes song folders. Saving with **Ctrl+S** scans changed folders while you stay in the menu. **Backspace** goes up one level. On Windows, press **Backspace** at the root of a drive or select **.. (Drives)** to switch drives.
+- **Repositories** manages [Karaoke Mugen catalogs and on-demand downloads](#connect-a-repository).
 
 Karaokous keeps its settings, favorites, queue and screenshots in its own profile folder. Take a screenshot to see the full path briefly on screen. To install a custom theme, put its files in `themes/MyTheme` inside that folder, then select **MyTheme** under **Configure → Game → Theme**.
 

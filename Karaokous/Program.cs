@@ -78,7 +78,7 @@ internal sealed class Program(string[] args)
         ConfigureLibrary();
 
         if (serverOnly)
-            RunServer();
+            RunServerAsync().GetAwaiter().GetResult();
         else
             RunDesktop();
 
@@ -88,26 +88,21 @@ internal sealed class Program(string[] args)
     /// <summary>
     /// Runs the guest API against the configured library without creating a desktop window.
     /// </summary>
-    void RunServer()
+    async Task RunServerAsync()
     {
         var catalog = new Catalog(settings);
         var queue = new Playlist(settings);
 
+        await using var downloads = new MediaDownloads(new RepositoryStore(settings.Repositories), queue);
+        downloads.Failed += error => Console.Error.WriteLine(error.Message);
+        downloads.Start();
         catalog.Scan(settings.ScanFolders);
         queue.Restore(catalog.Songs);
 
-        var server = Remote.Start(settings, catalog, queue);
-
-        try
-        {
-            var port = new Uri(server.Urls.Single()).Port;
-            Console.WriteLine($"Requests: {GuestAddress.For(settings, port).Url}");
-            server.WaitForShutdownAsync().GetAwaiter().GetResult();
-        }
-        finally
-        {
-            server.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
+        await using var server = Remote.Start(settings, catalog, queue);
+        var port = new Uri(server.Urls.Single()).Port;
+        Console.WriteLine($"Requests: {GuestAddress.For(settings, port).Url}");
+        await server.WaitForShutdownAsync();
     }
 
     /// <summary>Initializes SDL audio for the lifetime of the Avalonia desktop.</summary>

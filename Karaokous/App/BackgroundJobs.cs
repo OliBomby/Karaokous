@@ -7,7 +7,8 @@ namespace Karaokous;
 /// Runs scans, loudness analysis and off-vocal exports outside the UI thread for the lifetime
 /// of the host.
 /// </summary>
-internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog, Playlist queue, Notifications notifications)
+internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog, Playlist queue, Notifications notifications,
+    RepositoryStore store)
     : IHostedService
 {
     readonly CancellationTokenSource closing = new();
@@ -24,7 +25,15 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     /// <summary>Starts the initial scan without blocking display of the home menu.</summary>
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        queue.Changed += PrepareQueue;
+        downloads.Started += song => Post(() => notifications.Flash($"Downloading {song.Title}…"));
+        downloads.Failed += error => Post(() => notifications.Report(error));
+        downloads.Ready += song => Post(() =>
+        {
+            notifications.Flash($"Ready to sing • {song.Title}");
+            LibraryChanged?.Invoke();
+        });
+        downloads.Start();
+
         // Show the menu while the catalog and saved guest queue load.
         InitialLoad = Task.Run(() =>
         {
@@ -42,12 +51,11 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     /// <summary>Cancels outstanding jobs and waits for their resources to be released.</summary>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        queue.Changed -= PrepareQueue;
         closing.Cancel();
 
         try
         {
-            await Task.WhenAll(scanTask, analysis, separation, transfers, update).ConfigureAwait(false);
+            await Task.WhenAll(scanTask, analysis, separation, downloads.DisposeAsync().AsTask(), update).ConfigureAwait(false);
         }
         finally
         {

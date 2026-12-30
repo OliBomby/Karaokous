@@ -206,13 +206,31 @@ internal static class MenuFrames
 
                 if (name == "lyrics")
                 {
-                    for (int i = 0; i < 4; i++)
-                        desktop.KeyDown(Key.Down, KeyModifiers.None, 768);
+                    var menu = host.Services.GetRequiredService<SettingsViewModel>();
+                    Assert.False(menu.Editing);
+                    Assert.Null(menu.Value);
+                    Assert.Null(menu.Sample);
 
-                    desktop.KeyDown(Key.Right, KeyModifiers.None, 768);
+                    void Press(Key key) => desktop.KeyDown(key, KeyModifiers.None, 768);
+                    Press(Key.Down);
+                    Press(Key.Enter); // Appearance
+                    Press(Key.Right);
                     Assert.Equal(110, settings.LyricSize);
+                    for (int i = 0; i < 5; i++)
+                        Press(Key.Down);
+                    Press(Key.Right);
+                    Assert.Equal(89, settings.Lyrics.ShadowOpacity);
+                    Press(Key.Left);
+                    Press(Key.Left);
+                    Assert.Equal(87, settings.Lyrics.ShadowOpacity);
+                    desktop.KeyDown(Key.R, KeyModifiers.Control, 768);
+                    Assert.Equal(88, settings.Lyrics.ShadowOpacity);
+                    desktop.Back();
 
-                    desktop.KeyDown(Key.Down, KeyModifiers.None, 768);
+                    Press(Key.Down);
+                    Press(Key.Down);
+                    Press(Key.Enter); // Effects
+                    Press(Key.Down);
                     desktop.KeyDown(Key.Left, KeyModifiers.None, 768);
                     Assert.Equal(LyricJumpMode.Off, settings.LyricJump);
                     desktop.KeyDown(Key.Left, KeyModifiers.None, 768);
@@ -244,7 +262,10 @@ internal static class MenuFrames
                     desktop.KeyDown(Key.Up, KeyModifiers.None, 768);
                     desktop.KeyDown(Key.R, KeyModifiers.Control, 768);
                     Assert.Equal(LyricJumpMode.GapsOnly, settings.LyricJump);
+                    desktop.Back();
                     desktop.KeyDown(Key.Up, KeyModifiers.None, 768);
+                    desktop.KeyDown(Key.Up, KeyModifiers.None, 768);
+                    desktop.KeyDown(Key.Enter, KeyModifiers.None, 768);
                     desktop.KeyDown(Key.R, KeyModifiers.Control, 768);
                     Assert.Equal(100, settings.LyricSize);
                 }
@@ -264,25 +285,26 @@ internal static class MenuFrames
         await Capture("wrap", Key.Up, Key.Down);
 
         Key[] configure = [Key.Down, Key.Down, Key.Enter];
-        Key[] lyrics = [.. configure, .. Enumerable.Repeat(Key.Down, 5), Key.Enter];
+        Key[] lyrics = [.. configure, Key.Down, Key.Enter];
         Key[] game = [.. configure, Key.Enter];
-        Key[] audio = [.. configure, Key.Down, Key.Down, Key.Down, Key.Enter];
+        Key[] audio = [.. configure, .. Enumerable.Repeat(Key.Down, 4), Key.Enter];
 
         await Capture("options", configure);
         await Capture("last-option", [.. configure, .. Enumerable.Repeat(Key.Down, 6)]);
         await Capture("lyrics", lyrics);
-        await Capture("lyric-effects", [.. lyrics, .. Enumerable.Repeat(Key.Down, 9), Key.Enter]);
+        await Capture("lyric-layout", [.. lyrics, Key.Enter]);
+        await Capture("lyric-effects", [.. lyrics, Key.Down, Key.Down, Key.Down, Key.Enter]);
         await Capture("repositories", [.. configure, .. Enumerable.Repeat(Key.Down, 6), Key.Enter]);
         await Capture("game", game);
         await Capture("game-highlight", [.. game, Key.Down]);
         await Capture("game-last", [.. game, .. Enumerable.Repeat(Key.Down, 5)]);
-        await Capture("graphic", [.. configure, Key.Down, Key.Enter]);
-        await Capture("devices", [.. configure, Key.Down, Key.Down, Key.Enter]);
+        await Capture("graphic", [.. configure, Key.Down, Key.Down, Key.Enter]);
+        await Capture("devices", [.. configure, Key.Down, Key.Down, Key.Down, Key.Enter]);
         await Capture("audio", audio);
         await Capture("menu-volume", [.. audio, Key.Down]);
         await Capture("music-volume", [.. audio, Key.Down, Key.Down]);
         await Capture("audio-last", [.. audio, .. Enumerable.Repeat(Key.Down, 5)]);
-        await Capture("paths", [.. configure, Key.Down, Key.Down, Key.Down, Key.Down, Key.Enter]);
+        await Capture("paths", [.. configure, .. Enumerable.Repeat(Key.Down, 5), Key.Enter]);
 
         // The real playlist picks a random background on entry. Supply just
         // one image in this temporary profile so every capture is repeatable.
