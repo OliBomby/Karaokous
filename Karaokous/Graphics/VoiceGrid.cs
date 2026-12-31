@@ -39,6 +39,40 @@ internal readonly record struct VoiceGrid(int Count, int Columns, int Rows, doub
         return Enumerable.Range(2, count - 1).Select(Layout).MaxBy(grid => grid.Scale);
     }
 
+    // Leave the central row at full width. Add pairs of rows below and above
+    // it, splitting the outer rows into columns only for larger ensembles.
+    public static VoiceGrid Combined(int count, double height, double blockHeight)
+    {
+        double available = Math.Max(MinimumHeight, height - StageMargins);
+        VoiceGrid best = default;
+        for (int pairs = 1; pairs <= count / 2; pairs++)
+        {
+            int rows = 2 * pairs + 1;
+            int columns = (int)Math.Ceiling((count - 1d) / (2 * pairs));
+            double cellHeight = available / rows;
+            double scale = Math.Min(1, Math.Min(cellHeight / blockHeight, 1 / (PanelWidthFraction * columns)));
+            if (scale > best.Scale)
+                best = new(count, columns, rows, cellHeight, scale);
+            if (columns == 1)
+                break;
+        }
+        return best;
+    }
+
+    public (double X, double Y) CombinedOffset(int index, double pitch)
+    {
+        if (index == 0)
+            return (0, 0);
+
+        int side = index % 2 == 1 ? 1 : -1;
+        int slot = (index - 1) / 2;
+        int row = slot / Columns;
+        int onSide = side == 1 ? Count / 2 : (Count - 1) / 2;
+        int occupied = Math.Min(Columns, onSide - row * Columns);
+        double x = (slot % Columns + .5 - occupied / 2d) * Canvas.Width / Columns;
+        return (x, side * (row + 1) * pitch);
+    }
+
     /// <summary>Returns the displacement of one singer's cell from the center of the grid.</summary>
     public (double X, double Y) Offset(int index, double width, double height)
     {

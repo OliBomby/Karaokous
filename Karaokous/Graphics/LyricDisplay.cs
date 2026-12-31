@@ -15,7 +15,7 @@ internal sealed class LyricDisplay : IDisposable
     {
         this.canvas = canvas;
         this.singleSinger = singleSinger;
-        lyrics = new Lyrics(canvas, parts, settings, chart.Parts);
+        lyrics = new Lyrics(canvas, parts, settings);
         if (singleSinger || chart.Subtitles == null)
             return;
 

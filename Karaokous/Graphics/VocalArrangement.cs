@@ -1,4 +1,5 @@
 using System.Drawing;
+using static Karaokous.CombinedGrid;
 
 namespace Karaokous;
 
@@ -8,7 +9,7 @@ internal sealed class VocalArrangement
     readonly Dictionary<Phrase, Color> colors = new(ReferenceEqualityComparer.Instance);
     readonly HashSet<Phrase> chorus = new(ReferenceEqualityComparer.Instance);
 
-    public Part[] Panels { get; }
+    public Passage[] Passages { get; }
     public Part[] Chorus { get; } = [];
     public bool Combined { get; }
     public Color? Accent(Phrase phrase) => colors.TryGetValue(phrase, out var color) ? color : null;
@@ -24,7 +25,7 @@ internal sealed class VocalArrangement
             yield return (part.OverlapIndex > 0 ? main.GetValueOrDefault(part.Name, part) : part, part);
     }
 
-    public VocalArrangement(Part[] parts, LyricPreferences options, LyricStyles styles, Part[]? allParts = null)
+    public VocalArrangement(Part[] parts, LyricPreferences options, LyricStyles styles)
     {
         // Keep the part picker's order. Give each singer a display copy of
         // group cues so two members of a trio can sing in their own colors.
@@ -50,52 +51,36 @@ internal sealed class VocalArrangement
                 Chorus = [.. Merge(together), .. backing];
         }
 
-        // Resolve against the full cast even when only one singer was selected.
-        var palette = styles.Palette(allParts ?? parts);
-        foreach (var (singer, part) in leads)
-            if (palette.TryGetValue(singer, out var accent))
-                foreach (var line in part.Lines)
-                    if (!Everyone(line))
-                        colors[line] = accent;
-
+        var palette = styles.Palette(parts);
         if (Combined)
         {
-            // One chronological stream, including simultaneous cues. Reserving a panel
-            // per overlap would split the screen even during a solo elsewhere in the song.
-            var lines = leads.SelectMany(p => p.Part.Lines).Where(l => !Everyone(l)).Concat(together);
-            var main = new Part("", Timeline(lines));
-            Panels = [main, .. backing];
+            var individual = leads.SelectMany(p => p.Part.Lines.Where(l => !Everyone(l)).Select(l => new Cue(p.Singer, l)));
+            var support = backing.SelectMany(p => p.Lines.Select(l => new Cue(p, l)));
+            var timeline = Timeline(individual.Concat(together.Select(l => new Cue(null, l))).Concat(support));
+            foreach (var cue in timeline)
+            {
+                if (cue.Singer == null)
+                    chorus.Add(cue.Line);
+                else if (palette.TryGetValue(cue.Singer, out var accent))
+                    colors[cue.Line] = accent;
+            }
+            Passages = Plan(timeline);
         }
         else
-            Panels = [.. leads.Select(p => p.Part), .. backing];
+        {
+            Part[] panels = [.. leads.Select(p => p.Part), .. backing];
+            Passages = [new(double.NegativeInfinity, panels)];
+            foreach (var (singer, part) in leads)
+                if (palette.TryGetValue(singer, out var accent))
+                    foreach (var line in part.Lines)
+                        if (!Everyone(line))
+                            colors[line] = accent;
+        }
     }
 
     static Part CopyShared(Part part) => part.Lines.Any(l => l.Shared)
         ? part with { Lines = part.Lines.Select(line => line.Shared ? line with { } : line).ToArray() }
         : part;
-
-    // A held final syllable can extend a few frames into the next singer's
-    // entrance. Apply the same tolerance as the ASS importer to the display copy.
-    Phrase[] Timeline(IEnumerable<Phrase> lines)
-    {
-        var ordered = lines.OrderBy(l => l.Start).ToArray();
-        for (int i = 1; i < ordered.Length; i++)
-        {
-            var previous = ordered[i - 1];
-            var next = ordered[i];
-            if (previous.End <= next.Start || previous.Notes[^1].Start >= next.Start ||
-                !TimedLyrics.CanFollow(previous, next, .5))
-                continue;
-
-            var trimmed = TimedLyrics.TrimHold(previous, next.Start);
-            ordered[i - 1] = trimmed;
-            if (colors.TryGetValue(previous, out var color))
-                colors[trimmed] = color;
-            if (Everyone(previous))
-                chorus.Add(trimmed);
-        }
-        return ordered;
-    }
 
     // In separate mode the central chorus replaces the fixed singer grid.
     static IEnumerable<Part> Merge(IEnumerable<Phrase> phrases)

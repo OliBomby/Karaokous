@@ -8,6 +8,8 @@ namespace Karaokous;
 /// <summary>Draw a sample through the stage renderer so every setting uses its real metrics.</summary>
 internal sealed class LyricSample : IDisposable
 {
+    public const double Duration = 10;
+
     static readonly Phrase Example = new([
         new Syllable(0, 1, "明日")
         {
@@ -21,9 +23,15 @@ internal sealed class LyricSample : IDisposable
 
     static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
     static readonly Part[] Voices = [
-        new("P1", [Example, Chorus]) { Color = "#FFAA66" },
-        new("P2", [new([new(3, 3.3, "One", Bold: true), new(3.3, 3.6, " two", Italic: true), new(3.6, 4, " three", Underline: true)]),
-            Chorus]) { Color = "#72E89C" }
+        new("P1", [
+            Example, Chorus,
+            new([new(7, 7.5, "Here"), new(7.5, 8, " we"), new(8, 9.5, " go")])
+        ]) { Color = "#FFAA66" },
+        new("P2", [
+            new([new(3, 3.3, "One", Bold: true), new(3.3, 3.6, " two", Italic: true), new(3.6, 4, " three", Underline: true)]),
+            Chorus,
+            new([new(8, 8.5, "Here"), new(8.5, 9, " we"), new(9, Duration, " go")])
+        ]) { Color = "#72E89C" }
     ];
 
     readonly Canvas canvas;

@@ -53,7 +53,7 @@ internal sealed partial class SettingsView : UserControl
         {
             if (sample == null)
                 return false;
-            sample.Draw((.55 + clock.Elapsed.TotalSeconds) % 5);
+            sample.Draw((.55 + clock.Elapsed.TotalSeconds) % LyricSample.Duration);
             Preview.InvalidateVisual();
             return true;
         }, TimeSpan.FromMilliseconds(50));

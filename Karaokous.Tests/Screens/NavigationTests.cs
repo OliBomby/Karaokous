@@ -344,7 +344,7 @@ public sealed class NavigationTests
     }
 
     [AvaloniaFact]
-    public void VocalPickerUsesTheSameColorsAsTheFullCastAndSoloSelection()
+    public void VocalPickerMatchesTheFullCastAndSoloSelectionUsesPersonalColors()
     {
         using var profile = new TestProfile();
         var settings = new Settings();
@@ -394,10 +394,10 @@ public sealed class NavigationTests
             var stage = new VocalArrangement(parts, options, styles);
             for (int i = 0; i < 3; i++)
             {
-                var solo = new VocalArrangement([parts[i]], options, styles, parts);
+                var solo = new VocalArrangement([parts[i]], options, styles);
                 var phrase = parts[i].Lines[0];
                 Assert.Equal(names[i + 1].TextColor, stage.Accent(phrase));
-                Assert.Equal(names[i + 1].TextColor, solo.Accent(phrase));
+                Assert.Null(solo.Accent(phrase));
             }
         }
     }

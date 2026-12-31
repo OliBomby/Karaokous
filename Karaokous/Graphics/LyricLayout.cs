@@ -33,6 +33,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     public double ReadingHeight => hasReadings.Contains(true)
         ? Current.Size * (options.ReadingSize / 100d + .12) : 0;
     public double ExtraHeight => secondary ? Current.Size * (RomanizationScale + .18) : 0;
+    public double MaxLift { get; private set; } = double.PositiveInfinity;
     public double Spacing => RowSpacing * options.Spacing / 100;
 
     // Reserve room for the tallest slide, but only add space above lines that show readings.
@@ -55,12 +56,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         public double End => Notes[^1].End;
     }
 
-    Row[][] rows = [];
-    double width;
-    public double Width => width * UsableWidth;
-
-    /// <summary>Wrapped rows and the position and scale assigned to one singer.</summary>
-    public readonly record struct Panel(Row[] Rows, double X, double Y, double Scale);
+    /// <summary>Wrapped rows and the position, scale and available text width for one cell.</summary>
+    public readonly record struct Panel(Row[] Rows, double X, double Y, double Scale, double Width);
 
     readonly Panel[] panels = new Panel[parts.Length];
 
@@ -68,13 +65,14 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     /// Reuses measured rows until the viewport or lyric size changes the available width.
     /// </summary>
     /// <param name="height">Available height in the stage's logical coordinate system.</param>
-    public ReadOnlySpan<Panel> Panels(double height)
+    /// <param name="pixelScale">Pixels per logical unit, for the jump height.</param>
+    public ReadOnlySpan<Panel> Panels(double height, double pixelScale = 1)
     {
-        // Combined streams stack at a single full-width anchor. The current cues
-        // determine the height of that stack, even if a song has backing parts.
-        int count = arrangement?.Combined == true ? 1 : parts.Length;
-        var grid = VoiceGrid.Fit(count, height);
+        if (arrangement?.Combined == true && parts.Length > 1)
+            return CombinedPanels(height, pixelScale);
 
+        int count = parts.Length;
+        var grid = VoiceGrid.Fit(count, height);
         double size = settings.LyricSize / 100d;
         double scale = count switch
         {
@@ -90,19 +88,53 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
 
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
 
-        if (width != available)
-        {
-            width = available;
-            rows = parts.Select(Arrange).ToArray();
-        }
-
         for (int i = 0; i < parts.Length; i++)
         {
             var (x, y) = PanelCenter(grid, i, scale, height, tallest);
-            panels[i] = new Panel(rows[i], x, y, scale);
+            SetPanel(i, x, y, scale, available);
         }
 
         return panels;
+    }
+
+    ReadOnlySpan<Panel> CombinedPanels(double height, double pixelScale)
+    {
+        // Reserve the entire moving block, even when previews are temporarily
+        // empty. A singer's entrance must never push a held line out of its cell.
+        int slide = options.Transition == LineTransition.Slide && options.Upcoming > 0 ? 1 : 0;
+        double halfLine = Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
+        double above = ReadingHeight + halfLine;
+        double below = (Spacing + ReadingHeight) * (options.Upcoming + slide) + ExtraHeight + halfLine;
+        var grid = VoiceGrid.Combined(parts.Length, height, above + below);
+        MaxLift = settings.LyricJump == LyricJumpMode.Off ? 0
+            : Math.Min(settings.LyricJumpHeight / pixelScale, grid.CellHeight / 4);
+        double scale = Math.Min(settings.LyricSize / 100d * grid.Scale, (grid.CellHeight - MaxLift) / (above + below));
+
+        // Keep the main line at mid-screen when possible. Move the outer rows
+        // closer before shifting the whole grid to fit a tall preview.
+        int pairs = grid.Rows / 2;
+        double halfHeight = grid.Rows * grid.CellHeight / 2;
+        double top = above * scale + MaxLift;
+        double bottom = below * scale;
+        double centeredPitch = (halfHeight - Math.Max(top, bottom)) / pairs;
+        double pitch = Math.Clamp(centeredPitch, Math.Min(top + bottom, grid.CellHeight), grid.CellHeight);
+        double margin = halfHeight - pairs * pitch;
+        double baseline = height / 2 + Math.Max(0, top - margin) - Math.Max(0, bottom - margin);
+
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var (x, y) = grid.CombinedOffset(i, pitch);
+            double width = i == 0 || grid.Columns == 1 ? Canvas.Width : Canvas.Width * ColumnWidthFraction / grid.Columns;
+            SetPanel(i, Canvas.Width / 2d + x, baseline + y, scale, width / scale);
+        }
+        return panels;
+    }
+
+    void SetPanel(int index, double x, double y, double scale, double available)
+    {
+        double width = available * UsableWidth;
+        var rows = panels[index].Width == width ? panels[index].Rows : Arrange(parts[index], width);
+        panels[index] = new Panel(rows, x, y, scale, width);
     }
 
     /// <summary>Converts a singer's grid cell to the anchor of the two lyric rows.</summary>
@@ -134,7 +166,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     }
 
     /// <summary>Wraps one vocal part and records the preceding end time for row transitions.</summary>
-    Row[] Arrange(Part part)
+    Row[] Arrange(Part part, double width)
     {
         var result = new List<Row>();
         double previousEnd = 0;
@@ -150,13 +182,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             if (settings.Wrap)
             {
                 var widths = current.Bounds.Zip(preview.Bounds, (a, b) => Math.Max(a.Width, b.Width)).ToArray();
-                lines = Wrap.Rows(notes, widths, width * UsableWidth);
+                lines = Wrap.Rows(notes, widths, width);
             }
 
             foreach (var line in lines)
             {
                 Shape Measure(Style style, Measurements full) =>
-                    Fit(line == notes ? full : Metrics(line, style, phrase));
+                    Fit(line == notes ? full : Metrics(line, style, phrase), width);
                 var row = new Row(line, Measure(Current, current), Measure(Preview, preview), previousEnd)
                 {
                     Everyone = arrangement?.Everyone(phrase) == true,
@@ -168,8 +200,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             }
         }
 
-        // A singer can start during a wrapped line from another singer.
-        return arrangement?.Combined == true ? result.OrderBy(row => row.Start).ToArray() : result.ToArray();
+        return result.ToArray();
     }
 
     sealed record Measurements((double X, double Width)[] Bounds, LyricStyles.Ink[] Inks, double[][] Readings);
@@ -207,14 +238,14 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return new(bounds, inks, readings);
     }
 
-    Shape Fit(Measurements measured)
+    Shape Fit(Measurements measured, double width)
     {
         var metrics = measured.Bounds;
         double middle = metrics.Max(note => note.X + note.Width) / 2;
         var centers = metrics.Select(note => note.X + note.Width / 2 - middle).ToArray();
         double zoom = options.Zoom / 100d;
         double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + zoom / 2 * note.Width).Max();
-        double scale = Math.Min(1, UsableWidth / 2 * width / Math.Max(1, edge));
+        double scale = Math.Min(1, width / 2 / Math.Max(1, edge));
         return new Shape(centers, scale, edge * scale) { Inks = measured.Inks, Readings = measured.Readings };
     }
 }

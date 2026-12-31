@@ -24,12 +24,12 @@ public sealed class VocalArrangementTests
         var styles = new LyricStyles(canvas.Text, p);
         var arrangement = new VocalArrangement(Singers, p, styles);
         Assert.Equal(combined, arrangement.Combined);
-        Assert.Equal(combined ? 1 : 3, arrangement.Panels.Length);
-        Assert.Equal(combined ? 3 : 1, arrangement.Panels[0].Lines.Length);
+        Assert.Equal(combined ? 2 : 3, arrangement.Passages[0].Panels.Length);
+        Assert.Equal(combined ? 2 : 1, arrangement.Passages[0].Panels[0].Lines.Length);
         var colors = Singers.Select(s => arrangement.Accent(s.Lines[0])!.Value).ToArray();
         Assert.Equal(LyricStyles.Parse("#FF5566"), colors[0]);
         Assert.Equal(3, colors.Distinct().Count());
-        var layout = new LyricLayout(canvas.Text, arrangement.Panels, settings, arrangement);
+        var layout = new LyricLayout(canvas.Text, arrangement.Passages[0].Panels, settings, arrangement);
         var row = layout.Panels(768)[0].Rows[0];
         var ink = row.Current.Inks[0];
         Assert.Equal(combined ? colors[0] : LyricStyles.Parse(p.Current), ink.Normal.Fill);
@@ -53,18 +53,18 @@ public sealed class VocalArrangementTests
         Assert.False(Arrange(parts[..2]).Combined);
         var arrangement = Arrange(parts);
         Assert.True(arrangement.Combined);
-        var timeline = Assert.Single(arrangement.Panels);
+        var timeline = arrangement.Passages[0].Panels[0];
         var shared = Assert.Single(timeline.Lines, l => l.Shared);
         Assert.True(arrangement.Everyone(shared));
         Assert.Null(arrangement.Accent(shared));
         p.Highlight = "#FFFF00";
-        var layout = new LyricLayout(canvas.Text, arrangement.Panels, settings, arrangement);
+        var layout = new LyricLayout(canvas.Text, arrangement.Passages[0].Panels, settings, arrangement);
         var row = layout.Panels(768)[0].Rows[^1];
         Assert.Equal(LyricStyles.Parse(p.Highlight), row.Current.Inks[0].Active.Fill);
     }
 
     [Fact]
-    public void CombinedOnlyStacksVoicesWhileTheyOverlapAndRestoresTheSoloAnchorOnSeek()
+    public void CombinedKeepsTheHeldLineInPlaceAsAnEchoAppearsAndOnSeek()
     {
         using var profile = new TestProfile();
         var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
@@ -92,9 +92,10 @@ public sealed class VocalArrangementTests
 
         var solo = WhitePixels(1);
         Assert.NotEmpty(solo);
-        Assert.True(solo.Min() / Canvas.Width > 550);
+        Assert.InRange(solo.Min() / Canvas.Width, 300, 385);
         var both = WhitePixels(3);
-        Assert.True(both.Min() / Canvas.Width < solo.Min() / Canvas.Width - 40);
+        Assert.Equal(solo, both.Where(p => p / Canvas.Width < 480));
+        Assert.Contains(both, p => p / Canvas.Width > 510);
         Assert.Equal(solo, WhitePixels(5));
         Assert.Equal(both, WhitePixels(3));
     }
@@ -111,11 +112,112 @@ public sealed class VocalArrangementTests
             new("Next", [new([new(2, 4, "Next")])])
         };
         var arrangement = new VocalArrangement(parts, settings.Lyrics, new LyricStyles(canvas.Text, settings.Lyrics));
-        var lines = Assert.Single(arrangement.Panels).Lines;
+        var lines = Assert.Single(arrangement.Passages[0].Panels).Lines;
         Assert.Equal(2, lines[0].End);
         Assert.Equal(2.04, parts[0].Lines[0].End);
         Assert.NotNull(arrangement.Accent(lines[0]));
         Assert.NotEqual(arrangement.Accent(lines[0]), arrangement.Accent(lines[1]));
+    }
+
+    [Fact]
+    public void CombinedKeepsAlternatingSingersInTheirCellsAndReturnsToCenterForSequentialLines()
+    {
+        static Phrase Line(double start, double end) => new([new(start, end, "Line")]);
+        Part first = new("One", [Line(0, 3), Line(5, 7), Line(9, 11), Line(15, 17)]);
+        Part second = new("Two", [Line(3, 5), Line(6.8, 8), Line(8.1, 9.2), Line(11, 15)]);
+        var cues = new[] { first, second }.SelectMany(p => p.Lines.Select(l => new CombinedGrid.Cue(p, l)));
+        var passage = Assert.Single(CombinedGrid.Plan(CombinedGrid.Timeline(cues)));
+
+        Assert.Equal(2, passage.Panels.Length);
+        // The second singer was already in the middle when the first duet started.
+        Assert.Equal([0, 3, 6.8, 8.1, 11, 15], passage.Panels[0].Lines.Select(l => l.Start));
+        Assert.Equal([5, 9], passage.Panels[1].Lines.Select(l => l.Start));
+    }
+
+    [Fact]
+    public void CombinedGivesNestedRepliesAndBackingTheirOwnCellsUntilEveryoneRests()
+    {
+        Part lead = new("Lead", []);
+        Part reply = new("Reply", []);
+        Part backing = new("Backing", []) { Backing = true };
+        var timeline = CombinedGrid.Timeline([
+            new(lead, new([new(0, 2, "Intro")])),
+            new(lead, new([new(4, 12, "Hold")])),
+            new(reply, new([new(5, 6, "Reply")])),
+            new(backing, new([new(5.5, 7, "Backing")])),
+            new(reply, new([new(6.1, 6.8, "Answer")])),
+            new(reply, new([new(14, 16, "Solo")]))
+        ]);
+
+        var passages = CombinedGrid.Plan(timeline);
+        Assert.Equal([1, 3, 1], passages.Select(p => p.Panels.Length));
+        Assert.Equal(2, passages[1].From);
+        Assert.Equal(12, passages[2].From);
+        var cells = passages[1].Panels;
+        Assert.Equal([4], cells[0].Lines.Select(l => l.Start));
+        Assert.Equal([5, 6.1], cells[1].Lines.Select(l => l.Start));
+        Assert.Equal([5.5], cells[2].Lines.Select(l => l.Start));
+    }
+
+    [Fact]
+    public void OneSingerWithAnOverlapAndBackingKeepsTheUsersHighlight()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        options.SingerColors = SingerColorMode.Chart;
+        options.Highlight = "#FFCC00";
+        using var canvas = new Canvas(settings);
+        var styles = new LyricStyles(canvas.Text, options);
+        var lead = Singers[0] with { OverlapIndex = 0 };
+        Part[] parts = [lead, lead with { OverlapIndex = 1, Lines = Singers[1].Lines }, Singers[2] with { Backing = true }];
+
+        Assert.Empty(styles.Palette(parts));
+        var arrangement = new VocalArrangement(parts, options, styles);
+        var layout = new LyricLayout(canvas.Text, parts, settings, arrangement);
+        foreach (var panel in layout.Panels(768))
+            Assert.Equal(LyricStyles.Parse(options.Highlight), panel.Rows[0].Current.Inks[0].Active.Fill);
+    }
+
+    [Theory]
+    [InlineData(2, 360)]
+    [InlineData(3, 768)]
+    [InlineData(5, 540)]
+    [InlineData(9, 1080)]
+    public void CombinedReservesSpaceForMovingPreviewsReadingsAndJumps(int singers, int height)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { LyricSize = 175, LyricJumpHeight = 100 };
+        var options = settings.Lyrics;
+        options.Layout = SingerLayout.Combined;
+        options.Upcoming = 2;
+        options.RomanizationBelow = true;
+        options.ReadingSize = 80;
+        using var canvas = new Canvas(settings);
+        var parts = Enumerable.Range(0, singers).Select(i =>
+        {
+            var note = new Syllable(0, 2, "空") { Reading = [new(0, 2, "そら")] };
+            return new Part($"Singer {i}", [new Phrase([note]) { Romanization = [new(0, 2, "Sora")] }]);
+        }).ToArray();
+        var arrangement = new VocalArrangement(parts, options, new LyricStyles(canvas.Text, options));
+        var layout = new LyricLayout(canvas.Text, Assert.Single(arrangement.Passages).Panels, settings, arrangement);
+        var panels = layout.Panels(height);
+        Assert.Equal(singers, panels.Length);
+        double above = layout.ReadingHeight + LyricLayout.RowSpacing / 2;
+        double below = 3 * (layout.Spacing + layout.ReadingHeight) + layout.ExtraHeight + LyricLayout.RowSpacing / 2;
+        for (int i = 0; i < panels.Length; i++)
+        {
+            var panel = panels[i];
+            Assert.InRange(panel.Y - above * panel.Scale - layout.MaxLift, 0, height);
+            Assert.InRange(panel.Y + below * panel.Scale, 0, height);
+            for (int j = 0; j < i; j++)
+            {
+                var other = panels[j];
+                double horizontal = (panel.Width + other.Width) * panel.Scale / 2;
+                double vertical = (above + below) * panel.Scale + layout.MaxLift;
+                Assert.True(Math.Abs(panel.X - other.X) >= horizontal || Math.Abs(panel.Y - other.Y) >= vertical - .001);
+            }
+        }
     }
 
     [Fact]
@@ -149,7 +251,7 @@ public sealed class VocalArrangementTests
         settings.Lyrics.Layout = SingerLayout.Combined;
         var arrangement = new VocalArrangement(parts, settings.Lyrics, new LyricStyles(canvas.Text, settings.Lyrics));
         Assert.Empty(arrangement.Chorus);
-        var pair = arrangement.Panels.SelectMany(p => p.Lines).Where(p => p.Shared);
+        var pair = arrangement.Passages[0].Panels.SelectMany(p => p.Lines).Where(p => p.Shared);
         Assert.Equal(2, pair.Select(arrangement.Accent).Distinct().Count());
     }
 
@@ -178,7 +280,7 @@ public sealed class VocalArrangementTests
 
         Assert.Equal(["Singer A", "Singer B"], chart.Parts.Select(p => p.Name));
         var arrangement = new VocalArrangement(chart.Parts, options, new LyricStyles(canvas.Text, options));
-        var lines = Assert.Single(arrangement.Panels).Lines;
+        var lines = Assert.Single(arrangement.Passages[0].Panels).Lines;
         Assert.Equal(["#2BA5FF", "#0070FF", "#0070FF", "#2BA5FF"],
             lines.Select(line => $"#{arrangement.Accent(line)!.Value.ToArgb() & 0xFFFFFF:X6}"));
     }

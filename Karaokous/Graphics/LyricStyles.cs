@@ -62,6 +62,10 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
         // Claim authored colors first so an automatic choice cannot displace
         // a later singer. Nearby shades may be intentional, especially in ASS.
         var singers = VocalArrangement.Leads(parts).GroupBy(l => l.Singer, l => l.Part).ToArray();
+        // Overlap tracks and backing lines do not make a solo a duet.
+        if (singers.Length < 2)
+            return palette;
+
         var normal = Theme(false).Fill;
         var used = new List<Color> { normal, Highlight, Color.White };
 
