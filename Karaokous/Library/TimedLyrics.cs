@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Karaokous;
 
 /// <summary>Collects cues in media seconds. Overlapping vocals need independent rows on stage.</summary>
@@ -10,20 +8,57 @@ internal sealed class TimedLyrics
 
     readonly List<(string Voice, Phrase Phrase, bool Backing, string? Color)> cues = [];
     readonly List<Phrase> shared = [];
+    string? sharedColor;
     public SortedSet<double> Sections { get; } = [];
 
-    // Missing weight and explicit regular weight have different meanings in a bold theme.
-    public static int? FontWeight(string? value) => value switch
-    {
-        "-1" or "1" or "bold" => 700,
-        "0" or "normal" => 400,
-        _ when int.TryParse(value, out int weight) && weight is >= 100 and <= 900 => weight,
-        _ => null
-    };
+    public static bool Bold(string? weight) =>
+        weight is "-1" or "1" or "bold" || int.TryParse(weight, out int value) && value >= 600;
 
-    public static double? Length(string? value) =>
-        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
-            && double.IsFinite(n) && n >= 0 ? n : null;
+    // Mugen's Choir style can mean a response over the lead, or a full chorus.
+    // Only reassign sustained passages with very little simultaneous lead singing.
+    public void ClassifyChoir()
+    {
+        var choir = cues.Where(c => c.Backing && c.Voice == "Choir").Select(c => c.Phrase)
+            .OrderBy(p => p.Start).ToArray();
+        if (choir.Length == 0)
+            return;
+
+        var leads = cues.Where(c => !c.Backing).Select(c => c.Phrase).Concat(shared).OrderBy(p => p.Start);
+        var intervals = new List<(double Start, double End)>();
+        foreach (var line in leads)
+        {
+            if (intervals.Count > 0 && line.Start <= intervals[^1].End)
+                intervals[^1] = (intervals[^1].Start, Math.Max(intervals[^1].End, line.End));
+            else
+                intervals.Add((line.Start, line.End));
+        }
+
+        var chorus = new HashSet<Phrase>(ReferenceEqualityComparer.Instance);
+        int lead = 0;
+        for (int first = 0, next; first < choir.Length; first = next)
+        {
+            double duration = 0, overlap = 0, end = choir[first].Start;
+            next = first;
+            while (next < choir.Length && choir[next].Start <= end + .8 && choir[next].Start >= end - .5)
+            {
+                var line = choir[next++];
+                double start = Math.Max(end, line.Start);
+                end = Math.Max(end, line.End);
+                duration += end - start;
+                while (lead < intervals.Count && intervals[lead].End <= start)
+                    lead++;
+                for (int i = lead; i < intervals.Count && intervals[i].Start < end; i++)
+                    overlap += Math.Min(end, intervals[i].End) - Math.Max(start, intervals[i].Start);
+            }
+            if (next - first >= 2 && duration >= 3 && overlap <= .15 * duration)
+                foreach (var line in choir[first..next])
+                {
+                    chorus.Add(line);
+                    shared.Add(line with { Shared = true });
+                }
+        }
+        cues.RemoveAll(c => chorus.Contains(c.Phrase));
+    }
 
     public void Add(string voice, Phrase phrase, bool backing = false, string? color = null, bool everyone = false)
     {
@@ -35,13 +70,33 @@ internal sealed class TimedLyrics
             throw new InvalidDataException("Invalid lyric timing or length");
 
         if (everyone)
+        {
+            sharedColor ??= color;
             shared.Add(phrase with { Shared = true });
+        }
         else
             cues.Add((voice, phrase, backing, color));
     }
 
     public Chart Build(IEnumerable<string>? singers = null, double overlapTolerance = 0)
     {
+        // Whole-chart bold is a typeface choice. Preserve local changes as emphasis.
+        var notes = cues.Select(c => c.Phrase).Concat(shared).SelectMany(p => p.Notes);
+        bool uniformBold = notes.Where(n => !string.IsNullOrWhiteSpace(n.Text)).All(n => n.Bold);
+        var normalized = new Dictionary<Phrase, Phrase>(ReferenceEqualityComparer.Instance);
+
+        Phrase Normalize(Phrase line)
+        {
+            if (!uniformBold)
+                return line;
+            if (!normalized.TryGetValue(line, out var result))
+            {
+                result = line with { Notes = line.Notes.Select(n => n with { Bold = false }).ToArray() };
+                normalized.Add(line, result);
+            }
+            return result;
+        }
+
         var parts = new List<Part>();
         var tracks = cues.ToLookup(c => (c.Voice, c.Backing));
         var leads = tracks.Where(t => !t.Key.Backing).Select(t => t.Key.Voice);
@@ -78,14 +133,15 @@ internal sealed class TimedLyrics
                 }
                 else if (lane[^1].End > line.Start + TimingPrecision)
                     lane[^1] = TrimHold(lane[^1], line.Start);
-                lane.Add(line);
+                lane.Add(Normalize(line));
             }
 
             for (int i = 0; i < lanes.Count; i++)
                 parts.Add(new Part(name, lanes[i].ToArray())
                 {
                     OverlapIndex = lanes.Count > 1 ? i : null,
-                    Color = voice.FirstOrDefault(c => !c.Phrase.Shared).Color,
+                    Color = voice.FirstOrDefault(c => !c.Phrase.Shared && c.Color != null).Color ??
+                        (!isBacking && !voice.Any() ? sharedColor : null),
                     Backing = isBacking
                 });
         }

@@ -286,7 +286,6 @@ internal static class MenuFrames
 
         Key[] configure = [Key.Down, Key.Down, Key.Enter];
         Key[] lyrics = [.. configure, Key.Down, Key.Enter];
-        Key[] chartStyling = [.. lyrics, .. Enumerable.Repeat(Key.Down, 5), Key.Enter];
         Key[] game = [.. configure, Key.Enter];
         Key[] audio = [.. configure, .. Enumerable.Repeat(Key.Down, 4), Key.Enter];
 
@@ -296,8 +295,8 @@ internal static class MenuFrames
         await Capture("lyric-layout", [.. lyrics, Key.Enter]);
         await Capture("lyric-colors", [.. lyrics, Key.Down, Key.Down, Key.Enter, Key.Right]);
         await Capture("lyric-effects", [.. lyrics, .. Enumerable.Repeat(Key.Down, 3), Key.Enter]);
-        await Capture("lyric-chart-colors", [.. chartStyling, Key.Right]);
-        await Capture("lyric-chart-positions", [.. chartStyling, Key.Right, Key.Right, Key.Down, Key.Right]);
+        await Capture("lyric-pronunciation", [.. lyrics, .. Enumerable.Repeat(Key.Down, 4), Key.Enter]);
+        await Capture("lyric-combined", [.. lyrics, Key.Enter, Key.Down, Key.Left]);
         await Capture("repositories", [.. configure, .. Enumerable.Repeat(Key.Down, 6), Key.Enter]);
         await Capture("game", game);
         await Capture("game-highlight", [.. game, .. Enumerable.Repeat(Key.Down, 4)]);

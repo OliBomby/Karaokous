@@ -61,7 +61,7 @@ public sealed class NavigationTests
     }
 
     [AvaloniaFact]
-    public void LyricMenusOfferNamedColorsAndKeepChartColorsIndependent()
+    public void LyricMenusOfferNamedColorsAndKeepSingerColorsIndependent()
     {
         using var profile = new TestProfile();
         var settings = new Settings();
@@ -91,36 +91,32 @@ public sealed class NavigationTests
         Assert.Equal("Theme", menu.Value);
         Assert.True(menu.Back());
 
-        menu.Activate(Row("Chart styling"));
-        menu.Select(Row("Chart highlights"));
-        Assert.Equal("Off", menu.Value);
-        Assert.Contains("left to right", menu.Hint);
+        Assert.Equal(["Layout", "Appearance", "Colors", "Effects", "Pronunciation"],
+            Enumerable.Range(0, menu.Count).Select(menu.Title));
+        menu.Activate(Row("Layout"));
+        Assert.Equal("Karaokous", menu.Value);
+        menu.Activate(Row("Rendering mode"));
+        Assert.Equal("Subtitles", menu.Value);
+        Assert.Contains("F8", menu.Hint);
+        menu.Activate(Row("Singer layout"));
         menu.Step(1);
-        Assert.True(settings.Lyrics.ChartHighlight);
-        Assert.Equal(ChartColorMode.Off, settings.Lyrics.ChartColors);
-        settings.Save();
-        Assert.True(Settings.Load().Lyrics.ChartHighlight);
-        menu.HandleKey(Key.R, true);
-        Assert.False(settings.Lyrics.ChartHighlight);
-        menu.Activate(Row("Use chart colors"));
-        Assert.Equal(ChartColorMode.HighlightOnly, settings.Lyrics.ChartColors);
-        Assert.Equal("Highlight-only", menu.Value);
+        Assert.Equal(SingerLayout.Combined, settings.Lyrics.Layout);
+        Assert.Equal(SingerColorMode.Automatic, settings.Lyrics.SingerColors);
+        Assert.True(menu.Back());
+        menu.Activate(Row("Colors"));
+        menu.Activate(Row("Singer colors"));
+        Assert.Equal(SingerColorMode.Chart, settings.Lyrics.SingerColors);
         Assert.Equal(selected, settings.Lyrics.Current);
-        menu.Activate(Row("Use chart colors"));
-        Assert.Equal(ChartColorMode.All, settings.Lyrics.ChartColors);
-        Assert.Equal("All", menu.Value);
-        menu.Activate(Row("Chart positions"));
-        Assert.True(settings.Lyrics.ChartPositions);
         settings.Save();
         var saved = Settings.Load().Lyrics;
-        Assert.True(saved.ChartPositions);
-        Assert.Equal(ChartColorMode.All, saved.ChartColors);
+        Assert.Equal(RenderingMode.Subtitles, saved.Rendering);
+        Assert.Equal(SingerLayout.Combined, saved.Layout);
+        Assert.Equal(SingerColorMode.Chart, saved.SingerColors);
         menu.HandleKey(Key.R, true);
-        Assert.False(settings.Lyrics.ChartPositions);
-        menu.Activate(Row("Use chart colors"));
-        Assert.Equal(ChartColorMode.Off, settings.Lyrics.ChartColors);
+        Assert.Equal(SingerColorMode.Off, settings.Lyrics.SingerColors);
+        Assert.Equal(SingerLayout.Separate, settings.Lyrics.Layout);
         Assert.True(menu.Back());
-        menu.Activate(Row("Languages and readings"));
+        menu.Activate(Row("Pronunciation"));
         Assert.DoesNotContain("Backing vocals", Enumerable.Range(0, menu.Count).Select(menu.Title));
         Assert.True(menu.Back());
         menu.Activate(Row("Colors"));

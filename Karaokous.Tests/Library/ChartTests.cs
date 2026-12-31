@@ -20,7 +20,7 @@ public sealed class ChartTests
     }
 
     [Fact]
-    public void OnlyUltraStarFreestyleNotesAreMarked()
+    public void UltraStarRapAndFreestyleAreItalicAndGoldIsIgnored()
     {
         var chart = UltraStar.Read("""
             #BPM:120
@@ -33,10 +33,9 @@ public sealed class ChartTests
             """, new());
 
         var notes = chart.Parts.Single().Lines.Single().Notes;
-        Assert.Equal([false, true, false, false, false], notes.Select(note => note.Freestyle));
-        Assert.Equal([false, false, true, false, true], notes.Select(note => note.Golden));
-        Assert.Equal([false, false, false, true, true], notes.Select(note => note.Rap));
-        Assert.Equal(new Syllable(.5, 1, " freely", 5, Freestyle: true), notes[1]);
+        Assert.Equal([false, true, false, true, true], notes.Select(note => note.Italic));
+        Assert.All(notes, n => Assert.False(n.Bold || n.Underline));
+        Assert.Equal(new Syllable(.5, 1, " freely", 5, Italic: true), notes[1]);
     }
 
     [Fact]

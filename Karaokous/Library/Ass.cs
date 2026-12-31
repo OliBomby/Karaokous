@@ -3,11 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace Karaokous;
 
-/// <summary>Extracts timed text and presentation hints from ASS without executing automation.</summary>
-internal static partial class Ass
+/// <summary>Extracts voices, timing, readings and emphasis without executing ASS automation.</summary>
+internal static class Ass
 {
     static readonly Regex Token = new(@"\{([^}]*)\}|([^{]+)", RegexOptions.NonBacktracking);
-    static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|(fn|(?:[123]?c|bord|fs|[ibp])(?![A-Za-z])|r)([^\\}]*))");
+    static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|([ibup](?![A-Za-z])|r)([^\\}]*))");
     static readonly Regex NumberedVoices = new(@"(?:^|\[)Voice\s*(\d+(?:\s*&\s*\d+)*)\]?$", RegexOptions.IgnoreCase);
     static readonly Regex Position = new(@"^(?:Sample KM\s*)?\[(?:Up|Down)\](?:\s*-\s*(.+))?$", RegexOptions.IgnoreCase);
     static readonly Regex Hex = new(@"&?H([A-Fa-f0-9]{6,8})", RegexOptions.IgnoreCase);
@@ -20,28 +20,14 @@ internal static partial class Ass
         return "#" + bgr[^2..] + bgr[^4..^2] + bgr[^6..^4];
     }
 
-    sealed record Event(double Start, double End, string Style, string Actor, string Effect, string Text,
-        bool Source, Margins Margins, int Layer);
+    sealed record Event(double Start, double End, string Style, string Actor, string Effect, string Text, bool Source);
 
-    sealed record AssStyle(string? Font = null, string? Primary = null, string? Secondary = null,
-        int? Weight = null, bool Italic = false, double? Outline = null, string? OutlineColor = null, double? FontSize = null,
-        int Alignment = 0, Margins Margins = default)
-    {
-        // ASS normally highlights in the primary color. Some Mugen charts put
-        // white first and the singer's accent second. Keep the user's text color.
-        public string? Highlight => string.Equals(Primary, "#FFFFFF", StringComparison.OrdinalIgnoreCase)
-            ? Secondary ?? Primary : Primary ?? Secondary;
+    sealed record AssStyle(string? Accent = null, bool Bold = false, bool Italic = false, bool Underline = false);
 
-        public LyricHints Hints(bool jump, HighlightTransition? transition = null) =>
-            new(Font, Highlight, Weight, Italic, transition, jump, new(Outline, OutlineColor, FontSize),
-                TextColor: Secondary, HighlightColor: Primary);
-    }
-
-    public static Chart Read(string text, Dictionary<string, string> tags)
+    public static Chart Read(string text, Dictionary<string, string> tags, string? folder = null)
     {
         string section = "";
         string[] fields = [];
-        int width = 0, height = 0;
         var styles = new Dictionary<string, AssStyle>(StringComparer.OrdinalIgnoreCase);
         var events = new List<Event>();
         foreach (var row in text.Split('\n', StringSplitOptions.TrimEntries))
@@ -64,10 +50,6 @@ internal static partial class Ass
                     tags[type] = body;
                 if (type == "original timing")
                     tags["CREATOR"] = body;
-                if (type == "playresx")
-                    width = Integer(body);
-                if (type == "playresy")
-                    height = Integer(body);
                 continue;
             }
 
@@ -88,13 +70,13 @@ internal static partial class Ass
                 return i < 0 || i >= values.Length ? "" : values[i].Trim();
             }
 
-            var margins = new Margins(Integer(Field("MarginL")), Integer(Field("MarginR")), Integer(Field("MarginV")));
             if (type == "style")
             {
-                styles[Field("Name")] = new(Field("Fontname"), Color(Field("PrimaryColour")), Color(Field("SecondaryColour")),
-                    TimedLyrics.FontWeight(Field("Bold")), Field("Italic") is "-1" or "1",
-                    TimedLyrics.Length(Field("Outline")), Color(Field("OutlineColour")), TimedLyrics.Length(Field("Fontsize")),
-                    Integer(Field("Alignment")), margins);
+                string? primary = Color(Field("PrimaryColour")), secondary = Color(Field("SecondaryColour"));
+                string? accent = string.Equals(primary, "#FFFFFF", StringComparison.OrdinalIgnoreCase)
+                    ? secondary : primary ?? secondary;
+                styles[Field("Name")] = new(accent, TimedLyrics.Bold(Field("Bold")),
+                    Field("Italic") is "-1" or "1", Field("Underline") is "-1" or "1");
             }
             else if (section == "[events]")
             {
@@ -105,14 +87,12 @@ internal static partial class Ass
 
                 string actor = Field("Name");
                 events.Add(new(TimedLyrics.Time(Field("Start")), TimedLyrics.Time(Field("End")),
-                    Field("Style"), actor.Length > 0 ? actor : Field("Actor"), effect, Field("Text"), source,
-                    margins, Integer(Field("Layer"))));
+                    Field("Style"), actor.Length > 0 ? actor : Field("Actor"), effect, Field("Text"), source));
             }
         }
 
         var lyrics = new TimedLyrics();
         bool templates = events.Any(e => e.Source);
-        var placement = new Placement(width, height, templates ? events : []);
         bool mugen = events.Any(e => e.Style.StartsWith("Sample KM [", StringComparison.OrdinalIgnoreCase));
         foreach (var cue in events.Distinct())
         {
@@ -122,12 +102,14 @@ internal static partial class Ass
             var notes = ParseText(cue, style, styles);
             bool singerStyle = styles.ContainsKey(cue.Style + "-furigana") ||
                 mugen && (cue.Source || styles.ContainsKey(cue.Style));
-            var line = new Phrase(notes) { Position = placement.Resolve(cue, style) };
-            AddLine(lyrics, cue, line, style.Highlight, singerStyle);
+            AddLine(lyrics, cue, new Phrase(notes), style.Accent, singerStyle);
         }
         // Mugen charts often give the last syllable a fixed hold, even when
         // the next line comes in sooner.
-        return lyrics.Build(overlapTolerance: .5);
+        lyrics.ClassifyChoir();
+        var chart = lyrics.Build(overlapTolerance: .5);
+        // Comments alone are editable karaoke sources. libass needs visible dialogue.
+        return events.Any(e => !e.Source) ? chart with { Subtitles = new(text, SubtitleFormat.Ass, folder) } : chart;
     }
 
     static void AddLine(TimedLyrics lyrics, Event cue, Phrase line, string? color, bool singerStyle)
@@ -177,8 +159,7 @@ internal static partial class Ass
         var notes = new List<Syllable>();
         var buffer = new StringBuilder();
         var style = basis;
-        var hints = style.Hints(cue.Effect == "jump");
-        var bufferedHints = hints;
+        var bufferedStyle = style;
         double start = cue.Start, end = cue.Start;
         bool timed = false, drawing = false;
         foreach (Match token in Token.Matches(cue.Text))
@@ -189,9 +170,11 @@ internal static partial class Ass
                     continue;
                 // A style override can come before the next timing tag, while
                 // the previous syllable is still waiting to be flushed.
+                if (buffer.Length > 0 && bufferedStyle != style)
+                    Flush();
                 if (buffer.Length == 0)
-                    bufferedHints = hints;
-                buffer.Append(token.Value.Replace(@"\N", "\n").Replace(@"\n", " ").Replace(@"\h", " "));
+                    bufferedStyle = style;
+                buffer.Append(token.Value.Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
                 continue;
             }
 
@@ -207,12 +190,7 @@ internal static partial class Ass
                     if (kind == "kt")
                         start = end = cue.Start + seconds;
                     else
-                    {
                         end = start + seconds;
-                        var transition = kind is "K" or "kf" ? HighlightTransition.Wipe : HighlightTransition.Instant;
-                        if (transition != hints.Transition)
-                            hints = hints with { Transition = transition };
-                    }
                     continue;
                 }
 
@@ -226,33 +204,16 @@ internal static partial class Ass
                         style = styles.GetValueOrDefault(argument) ?? basis;
                         drawing = false;
                         break;
-                    case "fn":
-                        style = style with { Font = argument };
-                        break;
                     case "b":
-                        style = style with { Weight = TimedLyrics.FontWeight(argument) ?? basis.Weight };
-                        break;
-                    case "bord":
-                        style = style with { Outline = TimedLyrics.Length(argument) ?? basis.Outline };
-                        break;
-                    case "3c":
-                        style = style with { OutlineColor = Color(argument) ?? basis.OutlineColor };
-                        break;
-                    case "fs":
-                        style = style with { FontSize = TimedLyrics.Length(argument) ?? basis.FontSize };
+                        style = style with { Bold = argument == "" ? basis.Bold : TimedLyrics.Bold(argument) };
                         break;
                     case "i":
-                        style = style with { Italic = argument != "0" };
+                        style = style with { Italic = argument == "" ? basis.Italic : argument != "0" };
                         break;
-                    case "c" or "1c":
-                        style = style with { Primary = Color(argument) ?? basis.Primary };
-                        break;
-                    case "2c":
-                        style = style with { Secondary = Color(argument) ?? basis.Secondary };
+                    case "u":
+                        style = style with { Underline = argument == "" ? basis.Underline : argument != "0" };
                         break;
                 }
-                // Inline formatting can follow the timing tag in the same syllable.
-                hints = style.Hints(hints.Jump, hints.Transition);
             }
         }
         Flush();
@@ -277,7 +238,8 @@ internal static partial class Ass
             bool joined = timed && fragments[0] is "#" or "＃" && notes.Count > 0;
             var reading = fragments.Length == 2 ? fragments[1].TrimStart('!', '<') : "";
             var note = joined ? notes[^1] with { End = stop } :
-                new Syllable(start, stop, fragments[0]) { Hints = bufferedHints };
+                new Syllable(start, stop, fragments[0], Italic: bufferedStyle.Italic, Bold: bufferedStyle.Bold,
+                    Underline: bufferedStyle.Underline);
             if (note.Reading.Length >= 256)
                 throw new InvalidDataException("Too many readings for one syllable");
             if (reading.Length > 0)

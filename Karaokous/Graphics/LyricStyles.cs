@@ -25,12 +25,14 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
     {
         if (Parse(options.Current) is not { } color)
             return style.Fill;
-        if (!preview)
-            return color;
+        return preview ? Dim(color) : color;
+    }
 
+    static Color Dim(Color color)
+    {
         // The bundled themes dim white (255) to approximately 211 for upcoming lines.
-        static int Dim(byte channel) => (channel * 211 + 127) / 255;
-        return Color.FromArgb(color.A, Dim(color.R), Dim(color.G), Dim(color.B));
+        static int Channel(byte channel) => (channel * 211 + 127) / 255;
+        return Color.FromArgb(color.A, Channel(color.R), Channel(color.G), Channel(color.B));
     }
 
     public static Color? Parse(string? value)
@@ -47,67 +49,59 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
         return color.IsKnownColor && !color.IsSystemColor && color.A == 255 ? color : null;
     }
 
-    Color Highlight(Part part, bool shared, LyricHints? hints, Color normal)
+    // Keep each voice recognizable before its cue in combined mode, and during
+    // the highlight in separate panels. Reject chart colors that hide the change.
+    public Color[] Palette(Part[] singers)
     {
-        var fallback = Parse(options.Highlight) ?? highlight.Fill;
-        if (options.ChartColors == ChartColorMode.Off)
-            return fallback;
+        // Reserve both shared colors so a solo cannot be confused with a group line.
+        var used = new List<Color> { Theme(false).Fill, Highlight };
+        foreach (var singer in singers)
+        {
+            var accent = options.SingerColors == SingerColorMode.Chart ? Parse(singer.Color) : null;
+            if (accent == null || accent.Value.GetBrightness() < .28f || used.Any(c => Distance(c, accent.Value) < 80))
+            {
+                accent = PaletteColors.MaxBy(c => used.Min(other => Distance(c, other)));
+            }
+            used.Add(accent.Value);
+        }
+        return used.Skip(2).ToArray();
 
-        // The ASS primary color is the sung color, even on charts that turn white.
-        if (options.ChartColors == ChartColorMode.All && Parse(hints?.HighlightColor) is { } primary)
-            return primary.ToArgb() == normal.ToArgb() ? fallback : primary;
-
-        // During a group line prefer the individual voice color over the group style.
-        var voice = Parse(part.Color);
-        var cue = Parse(hints?.Color);
-        var chart = shared ? voice ?? cue : cue ?? voice;
-        return chart is { } color && color.ToArgb() != normal.ToArgb() ? color : fallback;
+        static double Distance(Color a, Color b) =>
+            Math.Sqrt(Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2));
     }
+
+    // A spread of bright colors for the largest supported ensembles.
+    static readonly int[] Levels = [90, 120, 150, 180, 215, 250];
+    static readonly Color[] PaletteColors = (
+        from red in Levels
+        from green in Levels
+        from blue in Levels
+        let brightest = Math.Max(red, Math.Max(green, blue))
+        where brightest >= 210 && brightest - Math.Min(red, Math.Min(green, blue)) >= 65
+            && .299 * red + .587 * green + .114 * blue >= 150
+        select Color.FromArgb(red, green, blue)).ToArray();
+
+    Color Highlight => Parse(options.Highlight) ?? highlight.Fill;
 
     public readonly record struct Ink(Style Normal, Style Active, bool Italic);
 
-    double OutlineWidth(ChartOutline outline, Style style)
+    public Ink Resolve(Color? singer, bool combined, Syllable note, Style style, bool preview)
     {
-        if (options.Outline >= 0 || outline.Width is not double width)
-            return style.Border;
-
-        if (outline.FontSize is > 0)
-            width = width / outline.FontSize.Value * style.Size;
-        return Math.Clamp(width, 0, 8);
-    }
-
-    public Ink Resolve(Part part, bool shared, Syllable note, Style style)
-    {
-        var stroke = Parse(options.Stroke) ?? highlight.Stroke;
-        if (options.ChartFonts && options.Font == "" &&
-            note.Hints is { Font: { Length: > 0 and <= 100 } font } hints)
+        if (options.TextEmphasis)
         {
-            var outline = hints.Outline;
-            var color = options.Stroke == "" ? Parse(outline.Color) : null;
-            style = style with
-            {
-                ChartFont = true,
-                Family = font,
-                Weight = options.Weight == 0 ? hints.Weight ?? style.Weight : style.Weight,
-                Border = OutlineWidth(outline, style),
-                Stroke = color ?? style.Stroke
-            };
-            stroke = color ?? stroke;
+            if (note.Bold)
+                style = style with { Weight = Math.Min(900, Math.Max(700, style.Weight + 200)) };
+            if (note.Underline)
+                style = style with { Underline = true };
         }
 
-        var special = note.Freestyle ? options.Freestyle : note.Rap ? options.Rap : NoteStyle.Off;
-        bool italic = special == NoteStyle.Italic || options.ChartEmphasis && note.Hints?.Italic == true;
-        bool bold = special == NoteStyle.Bold || options.ChartEmphasis && note.Hints?.Bold == true;
-        if (bold && options.Weight == 0)
-            style = style with { Weight = Math.Max(700, style.Weight) };
-
-        if (options.ChartColors == ChartColorMode.All && Parse(note.Hints?.TextColor) is { } textColor)
-            style = style with { Fill = textColor };
-        var fill = Highlight(part, shared, note.Hints, style.Fill);
-        if (special == NoteStyle.Color)
-            fill = Parse(options.Emphasis) ?? fill;
-
-        var active = style with { Fill = fill, Stroke = stroke };
-        return new(style, active, italic);
+        if (combined && singer is { } accent)
+            style = style with { Fill = preview ? Dim(accent) : accent };
+        var active = style with
+        {
+            Fill = combined ? Highlight : singer ?? Highlight,
+            Stroke = Parse(options.Stroke) ?? highlight.Stroke
+        };
+        return new(style, active, options.TextEmphasis && note.Italic);
     }
 }

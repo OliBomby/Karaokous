@@ -49,7 +49,7 @@ internal static class Mugen
     public static (Song, Chart) Read(string file)
     {
         var (song, lyrics) = Resolve(file, new Tags(Root(file)), null);
-        var chart = Ass.Read(Charts.ReadText(lyrics), new(StringComparer.OrdinalIgnoreCase));
+        var chart = Ass.Read(Charts.ReadText(lyrics), new(StringComparer.OrdinalIgnoreCase), Root(file));
         if (chart.Parts.Length == 0)
             throw new InvalidDataException("No Mugen vocal lines");
         return (song with { Voices = chart.Parts.Length }, chart);

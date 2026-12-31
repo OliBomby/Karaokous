@@ -3,21 +3,22 @@ using static Karaokous.LyricLayout;
 namespace Karaokous;
 
 /// <summary>Draws the active line and preview for each singer using the current stage clock.</summary>
-internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : IDisposable
+internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement arrangement) : IDisposable
 {
     const double LookAheadSeconds = 4;
     const double SlideSeconds = .5;
     const double JumpLeadSeconds = 1.5;
     const double FadePerSecond = .6;
 
-    readonly LyricLayout layout = new(canvas.Text, parts, settings);
+    readonly LyricLayout layout = new(canvas.Text, arrangement.Panels, settings, arrangement);
+    readonly LyricLayout? chorus = arrangement.Chorus.Length == 0 ? null
+        : new(canvas.Text, arrangement.Chorus, settings, arrangement, center: true);
     readonly LyricPreferences options = settings.Lyrics;
-    readonly ChartLayout? chart = settings.Lyrics.ChartPositions &&
-        parts.Any(p => p.Lines.Any(l => l.Position != null)) ? new(parts, settings) : null;
-
-    // Chart events can overlap even when they belong to the same singer.
     readonly List<Shadow> shadows = [];
-    readonly Row?[] prepared = new Row?[parts.Length];
+    readonly Row?[] prepared = new Row?[Math.Max(arrangement.Panels.Length, arrangement.Chorus.Length)];
+
+    public Lyrics(Canvas canvas, Part[] parts, Settings settings)
+        : this(canvas, settings, new VocalArrangement(parts, settings.Lyrics, new LyricStyles(canvas.Text, settings.Lyrics))) { }
 
     Shadow ShadowFor(int index)
     {
@@ -30,13 +31,10 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     /// <param name="time">Playback position in seconds with the lyric offset applied.</param>
     public void Draw(double time)
     {
-        if (chart != null)
-        {
-            DrawChart(chart.Visible(layout, canvas.Height, time), time);
-            return;
-        }
-
         var panels = layout.Panels(canvas.Height);
+        bool showChorus = chorus != null && ChorusFirst(panels, time);
+        if (showChorus)
+            panels = chorus!.Panels(canvas.Height);
         bool canPrepare = true;
 
         for (int i = 0; i < panels.Length; i++)
@@ -53,7 +51,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             var row = panel.Rows[index];
 
             if (row.Start < time + LookAheadSeconds)
-                DrawPair(panel, index, i, time);
+                DrawPair(panel, index, i, time, showChorus ? chorus!.Width : layout.Width);
 
             // Share one extra rasterization per frame across all singers.
             // Keep the slide itself free of work for future rows.
@@ -67,6 +65,29 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         }
     }
 
+    // When everyone sings the next line, replace the grid with one full-size
+    // center panel. Retain the grid while any soloist is still singing.
+    bool ChorusFirst(ReadOnlySpan<Panel> panels, double time)
+    {
+        double group = double.PositiveInfinity, solo = double.PositiveInfinity;
+        for (int i = 0; i < panels.Length; i++)
+        {
+            if (arrangement.Panels[i].Backing)
+                continue;
+            foreach (var row in panels[i].Rows)
+            {
+                if (row.End < time)
+                    continue;
+                if (row.Everyone)
+                    group = Math.Min(group, row.Start);
+                else
+                    solo = Math.Min(solo, row.Start);
+                break;
+            }
+        }
+        return group < time + LookAheadSeconds && group < solo && solo > time;
+    }
+
     readonly record struct Subtitle(Glyph? Glyph, double Scale, double Offset)
     {
         public Shadow.Band Band(Row row) => new(Math.Max(row.Current.HalfWidth,
@@ -78,26 +99,8 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         if (row.Subtitle.Length == 0)
             return default;
         var glyph = canvas.Text.Raster(row.Subtitle, layout.Preview, true);
-        double scale = Math.Min(options.SecondarySize / 100d, width / Math.Max(1, glyph.Advance));
+        double scale = Math.Min(RomanizationScale, width / Math.Max(1, glyph.Advance));
         return new(glyph, scale, (RowSpacing + layout.ExtraHeight) / 2);
-    }
-
-    void DrawChart(IReadOnlyList<ChartLayout.Line> lines, double time)
-    {
-        // Paint all shadows first so tightly spaced lines cannot darken one another's text.
-        if (settings.Shadow && options.ShadowOpacity > 0)
-        {
-            for (int i = 0; i < lines.Count; i++)
-            {
-                var (row, x, y, scale, width) = lines[i];
-                ShadowFor(i).Draw(x, y, scale, 1, MeasureSubtitle(row, width).Band(row));
-            }
-        }
-        for (int i = 0; i < lines.Count; i++)
-        {
-            var (row, x, y, scale, width) = lines[i];
-            DrawCurrent(row, MeasureSubtitle(row, width), x, y, scale, time, 1);
-        }
     }
 
     /// <summary>Spreads rasterization across the frames leading up to a line change.</summary>
@@ -126,7 +129,8 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
     /// <param name="index">Index of the current row in the panel.</param>
     /// <param name="voice">Singer and shadow index.</param>
     /// <param name="time">Current lyric time in seconds.</param>
-    void DrawPair(Panel panel, int index, int voice, double time)
+    /// <param name="width">Available width in the current layout.</param>
+    void DrawPair(Panel panel, int index, int voice, double time, double width)
     {
         var (lines, x, y, scale) = panel;
         var row = lines[index];
@@ -150,7 +154,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             lines[index + distance].Start < time + LookAheadSeconds ? lines[index + distance] : null;
         var next = Preview(1);
         var later = Preview(2);
-        var subtitle = MeasureSubtitle(row, layout.Width);
+        var subtitle = MeasureSubtitle(row, width);
         double extra = subtitle.Glyph == null ? 0 : layout.ExtraHeight;
 
         double nextOffset = extra + layout.Spacing + (next?.ReadingHeight ?? 0);
@@ -192,8 +196,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
                 continue;
 
             bool jump = settings.LyricJump == LyricJumpMode.EverySyllable ||
-                settings.LyricJump == LyricJumpMode.GapsOnly && i == 0 && row.Start - row.PreviousEnd >= JumpLeadSeconds ||
-                options.ChartAnimations && note.Hints?.Jump == true;
+                settings.LyricJump == LyricJumpMode.GapsOnly && i == 0 && row.Start - row.PreviousEnd >= JumpLeadSeconds;
             double lift = jump ? Lift(note.Start - time, settings.LyricJumpHeight) / canvas.Scale : 0;
             double center = x + shape.Centers[i] * scale;
             double zoom = options.Zoom == 100 ? 1 :
@@ -223,7 +226,7 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
         double scale, double time, double opacity)
     {
         bool active = time >= note.Start && note.End > note.Start && (settings.Progressive || time < note.End);
-        var transition = options.ChartHighlight ? note.Hints?.Transition ?? options.Highlighting : options.Highlighting;
+        var transition = options.Highlighting;
         double progress = active ? Math.Clamp((time - note.Start) / (note.End - note.Start), 0, 1) : 0;
         if (transition == HighlightTransition.Instant)
             progress = active ? 1 : 0;
@@ -237,10 +240,6 @@ internal sealed class Lyrics(Canvas canvas, Part[] parts, Settings settings) : I
             return;
 
         var glyph = text.Raster(value, ink.Active, true, ink.Italic);
-        if (note.Golden && options.Golden != GoldenEffect.Off && time <= note.End)
-            canvas.Golden(glyph, x, y, scale, opacity, (time - note.Start) / (note.End - note.Start),
-                options.Golden == GoldenEffect.Sparkle);
-
         if (progress < 1 && transition == HighlightTransition.Wipe)
             canvas.Wipe(glyph, x, y, scale, opacity, progress);
         else

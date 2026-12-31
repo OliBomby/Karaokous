@@ -10,33 +10,19 @@ namespace Karaokous;
 /// <param name="End">Time in seconds when the note ends.</param>
 /// <param name="Text">Lyric fragment, including spaces used to identify word boundaries.</param>
 /// <param name="Pitch">Chart pitch used for the optional guide tone.</param>
-/// <param name="Freestyle">Whether the chart marks this syllable as freestyle.</param>
-internal sealed record Syllable(double Start, double End, string Text, double? Pitch = null, bool Freestyle = false)
+/// <param name="Italic">Slanted emphasis, including rap and freestyle passages.</param>
+/// <param name="Bold">Local emphasis in the source lyrics.</param>
+/// <param name="Underline">Underline this fragment when emphasis is enabled.</param>
+internal sealed record Syllable(double Start, double End, string Text, double? Pitch = null,
+    bool Italic = false, bool Bold = false, bool Underline = false)
 {
-    public bool Golden { get; init; }
-    public bool Rap { get; init; }
     public Syllable[] Reading { get; init; } = [];
-    public LyricHints? Hints { get; init; }
 }
-
-/// <summary>Optional suggestions. No embedded scripts or drawing commands reach the renderer.</summary>
-internal sealed record LyricHints(string? Font = null, string? Color = null, int? Weight = null,
-    bool Italic = false, HighlightTransition? Transition = null, bool Jump = false, ChartOutline Outline = default,
-    string? TextColor = null, string? HighlightColor = null)
-{
-    public bool Bold => Weight >= 700;
-}
-
-/// <summary>Font size is a reference for scaling the outline. The player still controls lyric size.</summary>
-internal readonly record struct ChartOutline(double? Width, string? Color, double? FontSize = null);
-
-internal sealed record AlternateText(string Language, bool Romanized, Syllable[] Notes);
 
 /// <summary>A chart line whose first and last syllables determine its visible time span.</summary>
 internal sealed record Phrase(Syllable[] Notes)
 {
-    public AlternateText[] Alternatives { get; init; } = [];
-    public ChartPosition? Position { get; init; }
+    public Syllable[] Romanization { get; init; } = [];
     public bool Shared { get; init; }
     public double Start => Notes[0].Start;
     public double End => Notes[^1].End;
@@ -54,7 +40,11 @@ internal sealed record Part(string Name, Phrase[] Lines)
 /// <summary>Timed vocal parts and section markers used for lyric layout and seeking.</summary>
 /// <param name="Parts">Vocal parts in singer order.</param>
 /// <param name="Sections">Section start times in seconds, used by the skip shortcuts.</param>
-internal sealed record Chart(Part[] Parts, double[] Sections);
+internal sealed record Chart(Part[] Parts, double[] Sections)
+{
+    // Keep the original document separate from the normalized singing data.
+    public SubtitleSource? Subtitles { get; init; }
+}
 
 // Values are persisted in the host profile. The browser has its own display order.
 internal enum SongSource { Both, Local, Remote, LocalCached }

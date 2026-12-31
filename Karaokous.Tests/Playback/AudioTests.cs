@@ -375,6 +375,38 @@ public sealed class AudioTests
     }
 
     [AvaloniaFact]
+    public async Task SubtitleShortcutKeepsTheSamePerformanceAndSongGap()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        profile.CreateSong(withAudio: true);
+        string file = Path.ChangeExtension(profile.Audio, ".ass");
+        File.WriteAllText(file, """
+            [Script Info]
+            ScriptType: v4.00+
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            Dialogue: 0,0:00:00.00,0:00:06.00,Default,Lead,0,0,0,,Test
+            """);
+
+        var settings = new Settings { Normalize = false, Port = 0 };
+        using var host = DesktopHost.Create(settings);
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        await desktop.OpenAsync(openBrowser: false, play: file);
+        var session = host.Services.GetRequiredService<PlaybackSession>();
+        var stage = session.Live;
+        desktop.KeyDown(Key.F6, KeyModifiers.None, 768);
+        foreach (var expected in new[] { "Subtitles", "Karaokous" })
+        {
+            desktop.KeyDown(Key.F8, KeyModifiers.None, 768);
+            Assert.Equal(expected, host.Services.GetRequiredService<Notifications>().Message);
+            Assert.Same(stage, session.Live);
+            Assert.Equal(10, stage.Gap);
+            Assert.Equal(RenderingMode.Karaokous, settings.Lyrics.Rendering);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task LiveShortcutsKeepQueuedFramesPainting()
     {
         using var profile = new TestProfile();
@@ -426,6 +458,9 @@ public sealed class AudioTests
         Assert.Equal(100, stage.Gap);
         Press(Key.F7);
         Assert.Equal(0, stage.Gap);
+        Press(Key.F8, KeyModifiers.None);
+        Assert.Contains("Subtitles unavailable", host.Services.GetRequiredService<Notifications>().Message);
+        Assert.Same(stage, host.Services.GetRequiredService<PlaybackSession>().Live);
 
         foreach (var key in new[] { Key.H, Key.K, Key.OemComma, Key.OemPeriod, Key.S, Key.B, Key.Up, Key.Down })
             Press(key);

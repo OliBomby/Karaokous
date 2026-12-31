@@ -20,6 +20,7 @@
     <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" />
     <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" />
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
+    <PackageReference Include="YTSubConverter.Shared" Version="1.6.5" />
     <PackageReference Include="Topten.RichTextKit" Version="0.7.178" />
     <PackageReference Include="Svg.Skia" Version="6.0.0" />
     <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />

@@ -4,7 +4,8 @@ namespace Karaokous;
 /// Measures phrases once and places one pair of lyric rows per singer as the viewport
 /// changes.
 /// </summary>
-internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings)
+internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings,
+    VocalArrangement? arrangement = null, bool center = false)
 {
     // Row spacing and the bottom margin are fractions of the theme width.
     // The clipping bounds must fit the largest highlighted syllable.
@@ -25,12 +26,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     readonly bool[] hasReadings = parts.Select(p => settings.Lyrics.Furigana &&
         settings.Lyrics.Primary != PrimaryText.Reading &&
         p.Lines.Any(l => settings.Lyrics.Main(l).Any(n => n.Reading.Length > 0))).ToArray();
-    readonly bool secondary = settings.Lyrics.Secondary != SecondaryText.Off && parts.Any(p =>
-        p.Lines.Any(l => settings.Lyrics.Alternative(l, settings.Lyrics.Secondary == SecondaryText.Romanization) != null));
+    readonly bool secondary = settings.Lyrics.RomanizationBelow && settings.Lyrics.Primary != PrimaryText.Romanization &&
+        parts.Any(p => p.Lines.Any(l => l.Romanization.Length > 0));
+    public const double RomanizationScale = .65;
 
     public double ReadingHeight => hasReadings.Contains(true)
         ? Current.Size * (options.ReadingSize / 100d + .12) : 0;
-    public double ExtraHeight => secondary ? Current.Size * (options.SecondarySize / 100d + .18) : 0;
+    public double ExtraHeight => secondary ? Current.Size * (RomanizationScale + .18) : 0;
     public double Spacing => RowSpacing * options.Spacing / 100;
 
     // Reserve room for the tallest slide, but only add space above lines that show readings.
@@ -46,6 +48,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     /// <summary>A timed line with separate metrics for the current and upcoming styles.</summary>
     internal record Row(Syllable[] Notes, Shape Current, Shape Preview, double PreviousEnd)
     {
+        public bool Everyone { get; init; }
         public string Subtitle { get; init; } = "";
         public double ReadingHeight { get; init; }
         public double Start => Notes[0].Start;
@@ -73,7 +76,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         double scale = parts.Length switch
         {
             // A centered line needs room for two rows and half a glyph below it.
-            1 => Math.Min(size, height / (settings.Centered ? 5 * RowSpacing : SlidingHeight)),
+            1 => Math.Min(size, height / ((center || settings.Centered) ? 5 * RowSpacing : SlidingHeight)),
             2 => size * Math.Clamp(height / 2 / (VoiceGrid.PairHeight + BottomMargin), .05, 1),
             _ => Math.Min(size * grid.Scale, grid.CellHeight / SlidingHeight)
         };
@@ -112,7 +115,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             double margin = scale <= 1 ? BottomMargin * scale : BottomMargin + SlidingHeight * (scale - 1);
             double baseline = height - margin - Math.Max(0, block - SlidingHeight) * scale;
 
-            if (parts.Length == 1 && settings.Centered)
+            if (parts.Length == 1 && (center || settings.Centered))
                 baseline = Math.Min(baseline, middle);
             else if (parts.Length == 2 && index == 0)
                 baseline = Math.Min(middle, baseline - Math.Max(SlidingHeight, tallest) * scale);
@@ -136,12 +139,10 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         foreach (var phrase in part.Lines)
         {
             var notes = LyricText.ForDisplay(options.Main(phrase));
-            if (notes.Any(n => n.Text.Contains('\n')))
-                notes = notes.Select(n => n with { Text = n.Text.Replace('\n', ' ') }).ToArray();
-            string subtitle = Subtitle(phrase);
+            string subtitle = secondary ? string.Concat(phrase.Romanization.Select(n => n.Text)) : "";
 
-            var current = Metrics(notes, Current, part, phrase.Shared);
-            var preview = Metrics(notes, Preview, part, phrase.Shared);
+            var current = Metrics(notes, Current, phrase);
+            var preview = Metrics(notes, Preview, phrase);
             IEnumerable<Syllable[]> lines = [notes];
             if (settings.Wrap)
             {
@@ -152,9 +153,10 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             foreach (var line in lines)
             {
                 Shape Measure(Style style, Measurements full) =>
-                    Fit(line == notes ? full : Metrics(line, style, part, phrase.Shared), Width);
+                    Fit(line == notes ? full : Metrics(line, style, phrase));
                 var row = new Row(line, Measure(Current, current), Measure(Preview, preview), previousEnd)
                 {
+                    Everyone = arrangement?.Everyone(phrase) == true,
                     Subtitle = subtitle,
                     ReadingHeight = line.Any(n => n.Reading.Length > 0) ? ReadingHeight : 0
                 };
@@ -166,69 +168,15 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return result.ToArray();
     }
 
-    string Subtitle(Phrase phrase)
-    {
-        var extra = options.Secondary == SecondaryText.Off ? null :
-            options.Alternative(phrase, options.Secondary == SecondaryText.Romanization);
-        return extra == null || options.Primary == PrimaryText.Romanization && extra.Romanized
-            ? "" : string.Concat(extra.Notes.Select(n => n.Text)).Replace('\n', ' ');
-    }
-
-    // Chart events occupy one block for their entire display window. Preserve hard
-    // breaks and fit each row to the region without introducing timed wrap points.
-    public Row[] ChartRows(Part part, Phrase phrase, double available, double previousEnd)
-    {
-        var notes = LyricText.ForDisplay(options.Main(phrase));
-        var result = new List<Row>();
-        foreach (var line in HardBreaks(notes))
-        {
-            var shape = Fit(Metrics(line, Current, part, phrase.Shared), available);
-            result.Add(new Row(line, shape, shape, previousEnd)
-            {
-                ReadingHeight = line.Any(n => n.Reading.Length > 0) ? ReadingHeight : 0
-            });
-        }
-        if (result.Count > 0)
-            result[^1] = result[^1] with { Subtitle = Subtitle(phrase) };
-        return result.ToArray();
-    }
-
-    static IEnumerable<Syllable[]> HardBreaks(Syllable[] notes)
-    {
-        if (!notes.Any(n => n.Text.Contains('\n')))
-        {
-            yield return notes;
-            yield break;
-        }
-        var line = new List<Syllable>();
-        foreach (var note in notes)
-        {
-            var words = note.Text.Split('\n');
-            for (int i = 0; i < words.Length; i++)
-            {
-                if (i > 0 && line.Count > 0)
-                {
-                    yield return line.ToArray();
-                    line.Clear();
-                }
-                if (words[i].Length > 0)
-                    line.Add(note with { Text = words[i] });
-            }
-        }
-        if (line.Count > 0)
-            yield return line.ToArray();
-    }
-
     sealed record Measurements((double X, double Width)[] Bounds, LyricStyles.Ink[] Inks, double[][] Readings);
 
     // Keep a wide reading glued to its base even when a phrase wraps between two kanji.
-    Measurements Metrics(Syllable[] notes, Style style, Part part, bool shared)
+    Measurements Metrics(Syllable[] notes, Style style, Phrase phrase)
     {
-        var inks = notes.Select(n => styles.Resolve(part, shared, n, style)).ToArray();
-        // Shape a chart line with its own typeface and space widths across
-        // syllable boundaries. Only inline changes need separate measurements.
-        if (inks.Length > 0 && inks[0].Normal.ChartFont)
-            style = inks[0].Normal;
+        var accent = arrangement?.Accent(phrase);
+        bool preview = ReferenceEquals(style, Preview);
+        bool combined = arrangement?.Combined == true;
+        var inks = notes.Select(n => styles.Resolve(accent, combined, n, style, preview)).ToArray();
         var bounds = text.Measure(notes, style);
         var readings = new double[notes.Length][];
         double shift = 0;
@@ -236,8 +184,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         {
             var font = inks[i].Normal;
             double advance = bounds[i].Width;
-            if (font.Family != style.Family || font.Weight != style.Weight ||
-                font.Border != style.Border || font.ChartFont != style.ChartFont)
+            if (font.Weight != style.Weight)
                 advance = text.Measure([notes[i]], font)[0].Width;
 
             var reading = notes[i].Reading;
@@ -256,14 +203,14 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return new(bounds, inks, readings);
     }
 
-    Shape Fit(Measurements measured, double available)
+    Shape Fit(Measurements measured)
     {
         var metrics = measured.Bounds;
         double middle = metrics.Max(note => note.X + note.Width) / 2;
         var centers = metrics.Select(note => note.X + note.Width / 2 - middle).ToArray();
         double zoom = options.Zoom / 100d;
         double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + zoom / 2 * note.Width).Max();
-        double scale = Math.Min(1, available / 2 / Math.Max(1, edge));
+        double scale = Math.Min(1, UsableWidth / 2 * width / Math.Max(1, edge));
         return new Shape(centers, scale, edge * scale) { Inks = measured.Inks, Readings = measured.Readings };
     }
 }

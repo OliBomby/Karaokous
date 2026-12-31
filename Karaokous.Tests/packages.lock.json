@@ -535,6 +535,11 @@
           "xunit.v3.runner.common": "[3.2.2]"
         }
       },
+      "YTSubConverter.Shared": {
+        "type": "Transitive",
+        "resolved": "1.6.5",
+        "contentHash": "Vv6AdTGBeovFc/sOHZrrMIZTt06bhM4TKKuIi7Je5E74Er3ybLJQXld4lVYqoWwv/5rZFLSN5Iu9s71RMGfMCA=="
+      },
       "karaokous": {
         "type": "Project",
         "dependencies": {
@@ -556,6 +561,7 @@
           "TagLibSharp": "[2.3.0, )",
           "Topten.RichTextKit": "[0.7.178, )",
           "Vortice.DXGI": "[3.9.0, )",
+          "YTSubConverter.Shared": "[1.6.5, )",
           "ppy.SDL2-CS": "[1.0.741-alpha, )"
         }
       }

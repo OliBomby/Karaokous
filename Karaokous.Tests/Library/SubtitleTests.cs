@@ -27,10 +27,9 @@ public sealed class SubtitleTests
         Assert.Equal(2.8, lead[0].Start, 6);
         Assert.Equal(3.3, lead[0].End, 6);
         Assert.Null(lead[0].Pitch);
-        Assert.True(lead[0].Hints!.Bold);
-        Assert.Equal("#FF5500", lead[0].Hints!.Color);
-        Assert.Equal(HighlightTransition.Wipe, lead[0].Hints!.Transition);
-        Assert.Equal(HighlightTransition.Instant, lead[1].Hints!.Transition);
+        Assert.True(lead[0].Bold);
+        Assert.Equal("#FF5500", chart.Parts[0].Color);
+        Assert.Contains("fx,ignored", chart.Subtitles!.Text);
         Assert.Equal(3.3, lead[1].Start, 6);
         Assert.Equal(3.8, lead[1].End, 6);
         Assert.Equal(5.1, chart.Parts[1].Lines[0].Start);
@@ -38,19 +37,45 @@ public sealed class SubtitleTests
     }
 
     [Fact]
-    public void AssKeepsPrimaryAndSecondaryOverridesIndependentUntilReset()
+    public void AssKeepsLocalEmphasisAndIgnoresWholeChartBold()
     {
         var chart = Ass.Read("""
             [V4+ Styles]
-            Format: Name, PrimaryColour, SecondaryColour
-            Style: Default,&H00008AFF,&H00FFFFFF
+            Format: Name, Bold, Italic, Underline
+            Style: Default,-1,0,0
             [Events]
-            Dialogue: 0,0:00:00.00,0:00:04.00,Default,,0,0,0,,{\k100\1c&H0000FF&\2c&HFFFFFF&}A{\k100\2c&HFF0000&}B{\k100\c&HFFFFFF&}C{\k100\r}D
+            Dialogue: 0,0:00:00.00,0:00:04.00,Default,,0,0,0,,{\k100}A{\k100\i1}B{\k100\u1}C{\k100\r}D
             """, new());
 
         var notes = Assert.Single(Assert.Single(chart.Parts).Lines).Notes;
-        Assert.Equal(["#FF0000", "#FF0000", "#0000FF", "#FF8A00"], notes.Select(n => n.Hints?.Color));
-        Assert.All(notes, note => Assert.Equal(HighlightTransition.Instant, note.Hints?.Transition));
+        Assert.All(notes, n => Assert.False(n.Bold));
+        Assert.Equal([false, true, true, false], notes.Select(n => n.Italic));
+        Assert.Equal([false, false, true, false], notes.Select(n => n.Underline));
+        var plain = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:00.00,0:00:04.00,Default,,0,0,0,,Plain {\b1}loud{\r} quiet
+            """, new());
+        Assert.Equal([false, true, false], plain.Parts.Single().Lines.Single().Notes.Select(n => n.Bold));
+    }
+
+    [Fact]
+    public void SustainedChoirWithoutALeadIsSharedButShortAndOverlappingResponsesAreBacking()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:04.00,Default,One,0,0,0,,Lead
+            Dialogue: 0,0:00:04.00,0:00:06.00,Default,Two,0,0,0,,Solo
+            Dialogue: 0,0:00:01.00,0:00:03.00,Choir,,0,0,0,,Echo
+            Dialogue: 0,0:00:03.00,0:00:05.00,Choir,,0,0,0,,Echo
+            Dialogue: 0,0:00:08.00,0:00:10.00,Choir,,0,0,0,,Together
+            Dialogue: 0,0:00:10.40,0:00:12.40,Choir,,0,0,0,,Again
+            Dialogue: 0,0:00:14.00,0:00:15.00,Choir,,0,0,0,,Response
+            """, new());
+        Assert.Equal(3, chart.Parts.Length);
+        Assert.All(chart.Parts.Take(2), p =>
+            Assert.Equal(["Together", "Again"], p.Lines.Where(l => l.Shared).Select(l => l.Notes[0].Text)));
+        var backing = Assert.Single(chart.Parts, p => p.Backing);
+        Assert.Equal(["Echo", "Echo", "Response"], backing.Lines.Select(l => l.Notes[0].Text));
     }
 
     [Fact]
@@ -173,7 +198,7 @@ public sealed class SubtitleTests
     }
 
     [Fact]
-    public void AssUsesTheEventStyleForChoirRegardlessOfActorOrTiming()
+    public void ConcurrentChoirLinesRemainIndependentBackingParts()
     {
         var chart = Ass.Read("""
             [Events]
@@ -196,7 +221,7 @@ public sealed class SubtitleTests
             """, new());
         Assert.Equal(3, chart.Parts.Length);
         Assert.True(chart.Parts[0].Lines[0].Shared);
-        Assert.False(chart.Parts[0].Lines[0].Notes[0].Hints!.Bold);
+        Assert.False(chart.Parts[0].Lines[0].Notes[0].Bold);
         Assert.False(Assert.Single(chart.Parts[2].Lines).Shared);
     }
 
@@ -224,7 +249,25 @@ public sealed class SubtitleTests
     }
 
     [Fact]
-    public void TtmlRetainsReadingsTranslationsBackingAndSingers()
+    public void TtmlInheritsSingerColorAndKeepsLocalEmphasis()
+    {
+        var chart = Ttml.Read("""
+            <tt xmlns:tts="http://www.w3.org/ns/ttml#styling">
+              <head><styling><style xml:id="strong" tts:fontWeight="bold" tts:textDecoration="underline"/></styling></head>
+              <body tts:color="#8855AA"><div><p begin="1s" end="3s"><span style="strong" end="2s">One</span>
+                <span tts:fontStyle="italic" begin="2s">Two</span></p></div></body>
+            </tt>
+            """, new());
+        var part = Assert.Single(chart.Parts);
+        Assert.Equal("#8855AA", part.Color);
+        var notes = Assert.Single(part.Lines).Notes;
+        Assert.True(notes[0].Bold && notes[0].Underline);
+        Assert.False(notes[1].Bold || notes[1].Underline);
+        Assert.True(notes[1].Italic);
+    }
+
+    [Fact]
+    public void TtmlRetainsPronunciationBackingAndSingersWithoutTranslations()
     {
         var tags = new Dictionary<string, string>();
         var chart = Ttml.Read("""
@@ -253,9 +296,9 @@ public sealed class SubtitleTests
         Assert.Equal(["青 ", "空"], line.Notes.Select(n => n.Text));
         Assert.Equal(2.4, line.Notes[0].Reading[1].Start);
         Assert.Equal(4, line.End);
-        var display = new LyricPreferences { Language = "de", Primary = PrimaryText.Romanization };
+        var display = new LyricPreferences { Primary = PrimaryText.Romanization };
         Assert.Equal("ao", Assert.Single(display.Main(line)).Text);
-        Assert.Equal("Blau", display.Alternative(line, false)!.Notes[0].Text);
+        Assert.Single(line.Romanization);
         display.Primary = PrimaryText.Reading;
         Assert.Equal("あお 空", string.Concat(display.Main(line).Select(n => n.Text)));
     }
@@ -308,7 +351,7 @@ public sealed class SubtitleTests
         Assert.Equal(.5, line.Start);
         Assert.Equal(1.3, line.End);
         Assert.Equal("One two", string.Concat(line.Notes.Select(n => n.Text)));
-        Assert.All(line.Notes, note => Assert.Equal(HighlightTransition.Wipe, note.Hints?.Transition));
+
     }
 
     [Fact]

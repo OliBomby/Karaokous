@@ -78,6 +78,10 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
                     return Result.Next;
                 break;
 
+            case Key.F8:
+                notifications.Flash(live.ToggleLyrics());
+                break;
+
             case Key.F5 or Key.F6 or Key.F7:
                 int step = shift ? 100 : 10;
                 int? change = key switch

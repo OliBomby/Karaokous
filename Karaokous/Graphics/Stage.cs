@@ -13,7 +13,9 @@ internal sealed class Stage : IDisposable
     readonly Settings settings;
     readonly Chart? chart;
     readonly Part[] parts;
-    readonly Lyrics? lyrics;
+    readonly LyricDisplay? lyrics;
+
+    public string ToggleLyrics() => lyrics!.Toggle();
 
     public Song Song { get; }
     public AudioPlayer Audio { get; }
@@ -41,8 +43,9 @@ internal sealed class Stage : IDisposable
     /// <param name="parts">Vocal parts to display in the chosen singer order.</param>
     /// <param name="start">Initial audio time in seconds, including any lead-in.</param>
     /// <param name="prepared">Optional background and decoder transferred from the part picker.</param>
+    /// <param name="singleSinger">An explicit part selection always uses the filtered chart.</param>
     public Stage(Canvas canvas, Settings settings, Song song, Chart? chart, Part[] parts, double start,
-        StageView? prepared = null)
+        StageView? prepared = null, bool singleSinger = false)
     {
         this.canvas = canvas;
 
@@ -58,7 +61,7 @@ internal sealed class Stage : IDisposable
         view = prepared ?? new StageView(canvas, settings, song, preview: chart == null);
 
         if (chart != null)
-            lyrics = new Lyrics(canvas, parts, settings);
+            lyrics = new LyricDisplay(canvas, settings, chart, parts, singleSinger);
 
         try
         {

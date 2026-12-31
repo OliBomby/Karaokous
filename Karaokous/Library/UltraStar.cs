@@ -155,11 +155,9 @@ internal static class UltraStar
             string lyric = note.Groups[4].Value;
 
             // A tempo change can fall inside the note. Convert both boundaries independently.
-            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric, pitch, Freestyle: row[0] == 'F')
-            {
-                Golden = row[0] is '*' or 'G',
-                Rap = row[0] is 'R' or 'G'
-            });
+            // G is golden rap. Gold has no visual meaning in the normalized chart.
+            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric, pitch,
+                Italic: row[0] is 'F' or 'R' or 'G'));
 
             if (relative && first)
                 shift = tick;

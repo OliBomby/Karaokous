@@ -162,9 +162,6 @@ internal sealed class Settings : IJsonOnDeserialized
             Lyrics.Zoom = 100;
             Lyrics.Transition = LineTransition.Instant;
             Lyrics.Highlighting = HighlightTransition.Instant;
-            Lyrics.Golden = GoldenEffect.Off;
-            Lyrics.ChartHighlight = false;
-            Lyrics.ChartAnimations = false;
         }
     }
 

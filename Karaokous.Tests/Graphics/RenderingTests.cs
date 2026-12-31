@@ -421,18 +421,18 @@ public sealed class RenderingTests
     [InlineData(.5)] // Preview
     [InlineData(1.75)] // Current line, before the cue
     [InlineData(2.5)] // Highlighted
-    public void FreestyleSyllablesHaveDistinctInk(double time)
+    public void ItalicSyllablesHaveDistinctInk(double time)
     {
         using var profile = new TestProfile();
         using var canvas = new Canvas(new());
         using var surface = new TestSurface(canvas);
         surface.Resize(Canvas.Width, 240);
 
-        byte[] Render(bool freestyle)
+        byte[] Render(bool italic)
         {
             var part = new Part("Voice", [
                 new Phrase([new(0, 1, "Sing")]),
-                new Phrase([new(1, 2, "Sing"), new(2, 3, " freely", Freestyle: freestyle)])
+                new Phrase([new(1, 2, "Sing"), new(2, 3, " freely", Italic: italic)])
             ]);
             using var lyrics = new Lyrics(canvas, [part], new Settings());
             surface.Begin();
@@ -451,7 +451,7 @@ public sealed class RenderingTests
     {
         using var profile = new TestProfile();
         var settings = new Settings { Centered = true };
-        Syllable[] next = [new(2, 2.5, "Next"), new(2.5, 3, " line", Freestyle: true)];
+        Syllable[] next = [new(2, 2.5, "Next"), new(2.5, 3, " line", Italic: true)];
         Syllable[] following = [new(3, 4, "Preview")];
         var part = new Part("Voice", [new Phrase([new(1, 2, "First")]), new Phrase(next), new Phrase(following)]);
 

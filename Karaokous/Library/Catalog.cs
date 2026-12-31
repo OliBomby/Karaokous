@@ -9,7 +9,7 @@ namespace Karaokous;
 internal sealed class Catalog(Settings? settings = null)
 {
     // Bump when new metadata cannot be inferred from previously cached songs.
-    const int CacheVersion = 6;
+    const int CacheVersion = 7;
 
     /// <summary>
     /// Stored chart metadata and the file revision used to decide whether it can be reused.
@@ -19,10 +19,10 @@ internal sealed class Catalog(Settings? settings = null)
     {
         public bool CanReuse()
         {
-            // Only multi-part ASS songs could have a redundant overlap track in v5.
-            if (Version == 5 && CacheVersion == 6)
+            // Recount only multi-part ASS charts affected by hold trimming or choir classification.
+            if (Version is 5 or 6)
             {
-                bool ass = Subtitle != null || Song.File.EndsWith(".ass", StringComparison.OrdinalIgnoreCase);
+                bool ass = Subtitle != null || Path.GetExtension(Song.File).ToLowerInvariant() is ".ass" or ".ssa";
                 return !ass || Song.Voices == 1;
             }
             return Version == CacheVersion;
@@ -238,7 +238,7 @@ internal sealed class Catalog(Settings? settings = null)
             foreach (string path in Directory.EnumerateFiles(Path.GetFullPath(folder), "*", options))
             {
                 token.ThrowIfCancellationRequested();
-                if (Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".xml" or ".ass" or ".ttml" or
+                if (Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".xml" or ".ass" or ".ssa" or ".ttml" or
                     ".kbp" or ".kfn" or ".lrc" || Charts.IsManifest(path) ||
                     Path.GetFileName(path).Equals("song.ini", StringComparison.OrdinalIgnoreCase))
                     paths.Add(path);

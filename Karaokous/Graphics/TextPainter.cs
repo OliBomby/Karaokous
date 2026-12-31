@@ -59,7 +59,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         {
             var note = notes[i];
             var normal = inks?[i].Normal ?? style;
-            bool italic = inks?[i].Italic ?? note.Freestyle;
+            bool italic = inks?[i].Italic ?? note.Italic;
             if (string.IsNullOrWhiteSpace(note.Text) || cache.ContainsKey((note.Text, normal, true, italic)))
                 continue;
 

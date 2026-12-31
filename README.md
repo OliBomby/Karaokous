@@ -51,20 +51,27 @@ For audio-only songs, Karaokous can use a picture embedded in the recording as t
 
 | Format | When to use it |
 | --- | --- |
-| UltraStar `.txt` | Choose this to author pitched notes for the guide tone. Singer names, player markers, shared lines, freestyle, golden and rap notes drive the display settings. |
-| Music TTML `.ttml` | Choose this for timed furigana, translations, romanization, named singers and backing vocals. Use timed spans, `tts:ruby`, `ttm:agent` and the `x-bg`, `x-roman` and `x-translation` roles. |
-| [ASS](https://aegisub.org/docs/latest/ass_tags/) `.ass` | Useful for Aegisub and Mugen. Karaoke tags `\k`, `\K`, `\kf`, `\ko` and `\kt` use centiseconds. Untimed text within a dialogue event uses the line times. The reader understands `base\|reading` and `#\|continuation` in timed syllables. |
+| UltraStar `.txt` | Choose this to author pitched notes for the guide tone. Player markers assign singers and shared lines. Freestyle and rap use italics. Golden status has no effect. |
+| Music TTML `.ttml` | Choose this for timed furigana, romanization, named singers and backing vocals. Use timed spans, `tts:ruby`, `ttm:agent` and the `x-bg` and `x-roman` roles. |
+| [ASS](https://aegisub.org/docs/latest/ass_tags/) `.ass` and `.ssa` | Useful for Aegisub and Mugen. Karaoke tags `\k`, `\K`, `\kf`, `\ko` and `\kt` use centiseconds. Untimed text within a dialogue event uses the line times. The reader understands `base\|reading` and `#\|continuation` in timed syllables. |
 | LRC `.lrc` | Use line timestamps or enhanced word timestamps. |
 | Karaoke Builder Studio `.kbp` | Import synchronized PAGEV2 lines with a companion recording. Static captions and page graphics are skipped. |
 | KaraFun `.kfn` | Import unprotected KFNB or ZIP projects with synchronized `Song.ini` lyrics and embedded media. The player extracts supported tracks into its profile. Encrypted projects, compressed KFNB entries and KaraFun subscriptions are unsupported. |
 | SingStar melody XML and Frets on Fire | Keep the original `.xml` or `song.ini` and vocal MIDI alongside the recording. |
 
-By default, each singer has a separate panel without a name label. Lines sung together appear in each participating singer’s panel. Chart colors, fonts, positioning, transitions and jumps are optional. Scripts, embedded fonts and drawing commands are ignored. The guide tone requires pitched notes.
+### Choose how lyrics look
+
+Open **Configure → Lyrics → Layout → Rendering mode**. Press **F8** while singing to switch for the current performance. Both modes follow the same playback clock and song timing correction.
+
+- **Karaokous** is the default. Your settings control fonts, layout, highlights and motion across chart formats. The chart supplies the words, singers, timing, readings and emphasis. Pitched notes also drive the optional guide tone.
+- **Subtitles** renders the original ASS or SSA document with [libass](https://github.com/libass/libass), including Mugen display events, positions, animations, drawings and embedded fonts. The appearance depends on the available fonts. You can put extra fonts in a `fonts` folder next to a standalone chart or in a Mugen repository root. TTML uses [YTSubConverter](https://github.com/arcusmaximus/YTSubConverter) to convert compatible documents to ASS in memory. Karaokous restores word timing when the converted lines match. TTML styling may differ from the original.
+
+Selecting an individual part always uses **Karaokous** so you see only your lyrics and shared lines. The same fallback applies to UltraStar, other charts without playable subtitles, and TTML that cannot be converted faithfully enough to match the lyrics.
 
 <details>
 <summary>Try a timed reading in TTML or ASS</summary>
 
-Save this as `Studio - Sample.ttml` beside `Studio - Sample.mp4`. At two seconds, the two reading syllables above the character light up in sequence. Choose **Lyrics → Languages and readings → Secondary lyrics → Translation** to see the English line.
+Save this as `Studio - Sample.ttml` beside `Studio - Sample.mp4`. At two seconds, the two reading syllables above the character light up in sequence. Choose **Lyrics → Pronunciation → Romanization below** to see the Latin reading.
 
 ```xml
 <tt xmlns="http://www.w3.org/ns/ttml" xml:lang="ja"
@@ -79,7 +86,7 @@ Save this as `Studio - Sample.ttml` beside `Studio - Sample.mp4`. At two seconds
           <span tts:ruby="text" begin="2.5s" end="3s">ら</span>
         </span>
       </span>
-      <span ttm:role="x-translation" xml:lang="en">Sky</span>
+      <span ttm:role="x-roman">sora</span>
     </p>
   </div></body>
 </tt>
@@ -114,7 +121,7 @@ For a downloaded `.karabundle.json`, keep the manifest, recording and ASS file t
 
 Karaokous uses numbered voices and actor names to separate ASS parts. When those fields are missing, it can infer singers from named Mugen styles. It shares unassigned `[Up]` and `[Down]` lines among the leads.
 
-To give a choir its own part, set the ASS event’s **Style** to a name containing `Choir`, such as `Sample KM [Choir]`. Karaokous ignores capitalization and checks the style before the actor name. Choir and TTML backing parts get the same text size and previews as the leads.
+Mugen authors use styles containing `Choir` for both group singing and backing vocals. In **Karaokous** mode, two or more consecutive choir lines with at least three seconds of singing and little overlap with the leads count as a shared chorus. Short responses and overlapping passages keep a separate part. This is a timing estimate. TTML’s explicit `x-bg` always means backing vocals.
 
 ASS charts sometimes hold the final syllable into the next line. Karaokous can shorten that hold by up to half a second to keep consecutive lines together. It preserves the start of every syllable and keeps short interjections separate.
 
@@ -182,6 +189,7 @@ On macOS, use **Command** in place of **Ctrl**.
 | Ctrl++ / Ctrl+− / Ctrl+0 | Enlarge lyrics / shrink lyrics / reset to 100% |
 | Ctrl+F5 / Ctrl+F6 | Adjust lyric timing by −10 / +10 ms. Hold Shift for 100 ms steps |
 | Ctrl+F7 | Reset lyric timing for this song |
+| F8 | Switch between Karaokous and Subtitles for this performance |
 | Ctrl+, / Ctrl+. | Adjust video delay |
 | Ctrl+R / Ctrl+Shift+R | Reload from the start / reload at the current position |
 | Ctrl+S | Toggle the guide tone on pitched charts |
@@ -221,16 +229,13 @@ The first time you create a mix, Karaokous downloads the tools and model. Your a
 Use **↑ / ↓** to choose an option and **← / →** to change it. Press **Ctrl+S** to save and look for **Settings saved**. **Ctrl+R** resets the selected option and **Esc** goes back.
 
 - **Game** changes the theme, autoplay, playlist timing and guest access.
-- **Lyrics** previews changes using the stage renderer. Press **Enter** to open a group and **Esc** to return.
-  - **Layout** controls centering, word wrap, line spacing and zero to two upcoming lines.
+- **Lyrics** previews your Karaokous settings using the stage renderer. Press **Enter** to open a group and **Esc** to return.
+  - **Layout** selects the [rendering mode](#choose-how-lyrics-look), singer layout, centering, word wrap, line spacing and up to two upcoming lines. **Separate** gives singers fixed panels. **Combined** puts alternating singers on the same timeline and uses extra rows when voices overlap. **Automatic** combines three or more singers when singer colors are on. A chorus sung by everyone appears once in the center.
   - **Appearance** controls font family, weight, outline and shadow. **Lyric font size** scales both lines from 50% to 200% in 10-point steps. **Shadow opacity** defaults to **88%** and changes in one-point steps. Set it to **0%** to turn the shadow off or **100%** for a fully opaque center.
   - **Colors** lets you select **Theme** or a named color for each element. Choose one **Lyrics** color for all lines. Upcoming lines use a slightly darker shade. **Theme** preserves the original theme shading.
-  - **Effects → Highlight transition** sets the default for each syllable. Choose **Instant**, **Wipe** or **Fade**. **Lyric jump** defaults to **Gaps only**, which lifts the first syllable after a pause of at least 1.5 seconds. You can also lift every syllable or turn jumps off. The default jump height is 5 pixels. For timed highlights without animation, turn off **Lyric jump** and **Golden notes**, set **Highlight zoom** to **100%**, and choose **Instant** for both transitions. Under **Chart styling**, turn off **Chart highlights** and **Chart animations**.
-  - **Languages and readings** lets you choose original, romanized or reading text, add translations or romanization underneath and customize furigana. Missing alternatives fall back to the original lyrics.
-  - **Chart styling → Use chart colors** defaults to **Off**. **Highlight-only** uses each singer’s chart accent while keeping your regular lyric color. **All** also uses chart colors for unsung syllables and upcoming lines. For [ASS karaoke](https://aegisub.org/docs/latest/ass_tags/#karaoke-effect), this means secondary color before the cue and primary color when sung, including colored text that turns white. Missing colors fall back to your settings.
-  - **Chart styling → Chart positions** defaults to **Off**. Turn it on to use the chart’s placement and display times in place of singer panels and automatic previews. Shared cues appear once. ASS supports style alignment, margins, hard breaks, `\an`, `\pos` and `\move`. Matching Mugen display events supply lead-in and hold times. TTML supports region origins and extents in percentages or pixels, plus text and block alignment. Songs without positioning keep the standard singer layout.
-  - **Chart styling → Chart fonts** uses the chart’s font, weight, outline thickness and outline color when **Lyric font** is **Theme**. Karaokous keeps the font’s natural word spacing and draws the outline outside the letters. If the font is unavailable, the player uses a fallback. Setting a specific weight, thickness or outline color overrides that part of the chart style. Highlight colors, emphasis and jumps have independent switches.
-  - **Chart styling → Chart highlights** lets the chart light up each syllable all at once (**Instant**) or from left to right (**Wipe**). It defaults to off. Syllables without a transition use your **Highlight transition** setting. This option leaves the colors unchanged.
+  - **Colors → Singer colors** defaults to **Off**. **Automatic** assigns distinct colors. **Chart** uses the chart’s singer colors and fills in missing or similar colors. With separate panels, each singer’s color appears on highlights. In **Combined**, it appears on unsung and upcoming words so you can see your turn coming. Your usual highlight color marks sung words. Choosing **Combined** enables colors, and turning them off returns to **Separate**.
+  - **Effects** controls highlight duration, transitions, zoom and jumps. For timed highlights without motion, turn off **Lyric jump**, set **Highlight zoom** to **100%** and choose **Instant** for both transitions. **Text emphasis** enables bold, italic and underlined lyrics. Bold applied to the entire chart is ignored.
+  - **Pronunciation** lets you sing from the original, romanized or phonetic text. You can show romanization below the current line and adjust furigana above it. Missing readings fall back to the original words.
 - **Graphic** selects the display, fullscreen mode and video options.
 - **Audio Devices** selects the playback device. **Ctrl+R** selects the system default. **Enter** saves the choice for the next song and **Esc** cancels.
 - **Audio** has separate **Menu volume** (menu music, previews and jukebox) and **Music volume** (singing) controls. You can also configure song previews, vocal removal and volume normalization. **Write ReplayGain tags to files** is off by default. Turning it on lets Karaokous modify your audio files.

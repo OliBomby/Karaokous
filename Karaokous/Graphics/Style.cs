@@ -6,9 +6,7 @@ namespace Karaokous;
 /// <summary>Text appearance extracted from a theme SVG.</summary>
 internal record Style(string Family, int Size, int Weight, int Slant, double Border, Color Fill, Color Stroke, string Anchor)
 {
-    // Chart fonts use their natural word spacing and an outline outside the letter.
-    // Keep this in the style so cached theme glyphs cannot be reused for a chart.
-    public bool ChartFont { get; init; }
+    public bool Underline { get; init; }
 
     /// <summary>Reads the selected text asset and converts SVG attributes to drawing metrics.</summary>
     internal static Style Load(string path)

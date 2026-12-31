@@ -31,7 +31,7 @@ internal static class Charts
         var text = ReadText(file);
 
         string extension = Path.GetExtension(file).ToLowerInvariant();
-        if (extension is ".ass" or ".ttml" or ".lrc" or ".kbp")
+        if (extension is ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp")
         {
             TimedLyrics.DefaultTags(file, tags);
             var recording = Recording(file, files);
@@ -42,7 +42,7 @@ internal static class Charts
 
         Chart chart = extension switch
         {
-            ".ass" => Ass.Read(text, tags),
+            ".ass" or ".ssa" => Ass.Read(text, tags, folder),
             ".ttml" => Ttml.Read(text, tags),
             ".lrc" => Lrc.Read(text, tags, Duration(Path.Combine(folder, tags["AUDIO"]))),
             ".kbp" => KaraokeBuilder.Read(text, tags),
@@ -56,7 +56,7 @@ internal static class Charts
 
         var song = ReadSong(file, folder, files, tags, chart.Parts.Length);
 
-        if (tags.ContainsKey("AUDIO") && extension is ".ass" or ".ttml" or ".lrc" or ".kbp")
+        if (tags.ContainsKey("AUDIO") && extension is ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp")
             song = song with { Video = tags.ContainsKey("VIDEO") ? song.Audio : null };
 
         return (song, chart);

@@ -12,34 +12,18 @@ internal sealed class LyricSample : IDisposable
         new Syllable(0, 1, "明日")
         {
             Reading = [new(0, .3, "あ"), new(.3, .7, "し"), new(.7, 1, "た")],
-            Hints = new(Transition: HighlightTransition.Wipe),
-            Golden = true
         },
         new(1, 2, " の"), new(2, 3, " 空")
     ])
     {
-        Position = new(0, 3, .1, .14, 7),
-        Alternatives = [
-            new("en", false, [new(0, 3, "Tomorrow’s sky")]),
-            new("ja-Latn", true, [new(0, 1, "Ashita"), new(1, 2, " no"), new(2, 3, " sora")])
-        ]
+        Romanization = [new(0, 1, "Ashita"), new(1, 2, " no"), new(2, 3, " sora")]
     };
 
-    static readonly LyricHints SampleFont = new("FreeSans", Weight: 400, Outline: new(1.5, "#10264A"),
-        TextColor: "#72E89C", HighlightColor: "#FFFFFF");
-    static readonly Phrase Chorus = new([new(4.1, 5, "Together")])
-    {
-        Shared = true,
-        Position = new(3.6, 5, .5, .5, 5)
-    };
+    static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
     static readonly Part[] Voices = [
-        new("P1", [Example, new([new(3, 4, "Your turn", Freestyle: true)]) { Position = new(2.6, 4, .1, .3, 7) }, Chorus])
-            { Color = "#FFAA66" },
-        new("P2", [new([
-            new Syllable(0, 1, "One") { Rap = true, Hints = SampleFont with { Transition = HighlightTransition.Instant } },
-            new(1, 2, " two") { Hints = SampleFont }, new(2, 3, " three") { Hints = SampleFont }
-        ]) { Position = new(0, 3, .9, .86, 3) }, Chorus])
-            { Color = "#72E89C" }
+        new("P1", [Example, new([new(3, 4, "Your turn", Italic: true)]), Chorus]) { Color = "#FFAA66" },
+        new("P2", [new([new(0, 1, "One", Bold: true), new(1, 2, " two"), new(2, 3, " three", Underline: true)]),
+            Chorus]) { Color = "#72E89C" }
     ];
 
     readonly Canvas canvas;
@@ -51,8 +35,7 @@ internal sealed class LyricSample : IDisposable
     public static bool HasMotion(Settings settings) =>
         settings.LyricJump != LyricJumpMode.Off || settings.Lyrics.Zoom > 100 ||
         settings.Lyrics.Transition != LineTransition.Instant ||
-        settings.Lyrics.Highlighting != HighlightTransition.Instant || settings.Lyrics.ChartHighlight ||
-        settings.Lyrics.Golden != GoldenEffect.Off;
+        settings.Lyrics.Highlighting != HighlightTransition.Instant;
 
     public LyricSample(Settings settings)
     {

@@ -78,7 +78,8 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     /// </summary>
     Stage Open(SongSelection selection, double start)
     {
-        var next = new Stage(display.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start, prepared);
+        var next = new Stage(display.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start,
+            prepared, selection.PartIndex.HasValue);
         prepared = null; // The live stage now owns the background and video decoder.
         lastProgress = Math.Max(0, next.Audio.Position);
         next.Audio.Progressed += ReportPlaybackTime;

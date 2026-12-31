@@ -158,6 +158,12 @@
           "Vortice.DirectX": "3.9.0"
         }
       },
+      "YTSubConverter.Shared": {
+        "type": "Direct",
+        "requested": "[1.6.5, )",
+        "resolved": "1.6.5",
+        "contentHash": "Vv6AdTGBeovFc/sOHZrrMIZTt06bhM4TKKuIi7Je5E74Er3ybLJQXld4lVYqoWwv/5rZFLSN5Iu9s71RMGfMCA=="
+      },
       "Avalonia": {
         "type": "Transitive",
         "resolved": "12.2.2",

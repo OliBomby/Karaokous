@@ -56,7 +56,7 @@ internal sealed class Typography(string theme) : IDisposable
 
         var layout = new TextBlock { FontMapper = Fonts, MaxWidth = maxWidth };
 
-        if (lyric && !style.ChartFont && text.Contains(' '))
+        if (lyric && text.Contains(' '))
         {
             // The theme adds a fifth of an em to each lyric space.
             var space = font.Modify(letterSpacing: font.FontSize / 5);
@@ -144,7 +144,7 @@ internal sealed class Typography(string theme) : IDisposable
     }
 
     /// <summary>Extracts the glyph contours and the height needed to rasterize the layout.</summary>
-    static SKPath Outline(TextBlock layout, bool italic, out int height)
+    static SKPath Outline(TextBlock layout, Style style, bool italic, out int height)
     {
         // The text box uses rounded ascenders and descenders without line gap.
         var runs = layout.FontRuns.Where(r => r.Style.LetterSpacing == 0).ToArray();
@@ -160,7 +160,8 @@ internal sealed class Typography(string theme) : IDisposable
 
             using var font = new SKFont(run.Typeface, run.Style.FontSize)
             {
-                Embolden = run.Style.FontWeight >= 700 && !run.Typeface.IsBold,
+                // A selective bold cue must still stand out in an already bold theme.
+                Embolden = run.Style.FontWeight >= 900 || run.Style.FontWeight >= 700 && !run.Typeface.IsBold,
                 SkewX = italic && !run.Typeface.IsItalic ? -.22f : 0
             };
 
@@ -173,6 +174,12 @@ internal sealed class Typography(string theme) : IDisposable
             // advances, even for theme fonts without an italic face.
             float shift = font.SkewX * font.Size / 3;
             builder.AddPath(path, offset + shift, above - run.Line.BaseLine - offset);
+        }
+
+        if (style.Underline)
+        {
+            float em = style.Size * Quality;
+            builder.AddRect(SKRect.Create(0, above + em * .07f, layout.MeasuredWidth, em * .055f));
         }
 
         return builder.Detach();
@@ -193,7 +200,7 @@ internal sealed class Typography(string theme) : IDisposable
             var lines = WrapLabel(text, style, MaxTextureWidth * .4 / Quality);
             layout = Layout($"{lines[0]} … {lines[^1]}", style, lyric: false);
         }
-        using var outlinePath = Outline(layout, italic, out int height);
+        using var outlinePath = Outline(layout, style, italic, out int height);
 
         // Bold outlines can overlap. Simplify the finished path so its even-odd
         // fill rule survives and letters like P and e retain their counters.
@@ -241,17 +248,11 @@ internal sealed class Typography(string theme) : IDisposable
         bool outline = stroke > 0 && style.Stroke.A != 0;
 
         if (outline)
-        {
-            // Skia centers a stroke on the path. For chart text the requested
-            // width is the part left visible outside the fill.
-            if (style.ChartFont)
-                paint.StrokeJoin = SKStrokeJoin.Round;
-            DrawPath(style.Stroke, style.ChartFont ? 2 * stroke : stroke);
-        }
+            DrawPath(style.Stroke, stroke);
 
         DrawPath(style.Fill);
 
-        if (outline && !style.ChartFont)
+        if (outline)
         {
             paint.StrokeJoin = SKStrokeJoin.Round;
             DrawPath(style.Stroke, InnerStrokeWidth(layout, style, stroke));

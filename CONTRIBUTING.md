@@ -14,9 +14,9 @@ dotnet run --project Karaokous
 
 Use `dotnet build` to compile the solution or `dotnet test` to build and run the tests. To open a song folder directly, run `dotnet run --project Karaokous -- --browser "/path/to/songs"`.
 
-The first build needs internet access for NuGet and the pinned FFmpeg and ffprobe binaries. [NativeTools.targets](Karaokous/NativeTools.targets) checks their SHA-256 hashes and caches them under `Karaokous/obj/media`. It copies both tools beside the player. The [vocal separator](Karaokous/Separation) builds as part of the player. The same setup works for Windows x64, Linux x64 and both Intel and Apple silicon Macs.
+The first build needs internet access for NuGet and the pinned FFmpeg, ffprobe and subtitle runtime downloads. [NativeTools.targets](Karaokous/NativeTools.targets) checks their SHA-256 hashes and caches them under `Karaokous/obj/media` and `Karaokous/obj/subtitles`. It copies the tools and shared libraries beside the player. The [vocal separator](Karaokous/Separation) builds as part of the player. The same setup works for Windows x64, Linux x64 and both Intel and Apple silicon Macs.
 
-For offline builds, restore NuGet packages in advance and keep the media cache. You can also set `KARAOKOUS_TOOL_CACHE` to a directory with the original release files for your platform, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`.
+For offline builds, restore NuGet packages in advance and keep both tool caches. You can also set `KARAOKOUS_TOOL_CACHE` to a directory with the original release files for your platform, such as `ffmpeg-linux-x64`, `ffprobe-linux-x64` and `ffmpeg-runtime-linux-x64-gpl-shared-9.0.2.zip`.
 
 ## Where to make a change
 
@@ -117,6 +117,8 @@ SDL copies samples during `AudioDevice.Queue`. Skia can hold a video frame after
 [StageSurface](Karaokous/Controls/StageSurface.cs) sits underneath the AXAML menus. On a song, overlay, window size or DPI change, the UI thread sends the current [scene](Karaokous/Graphics/StageScene.cs) and its dimensions to [StageRenderer](Karaokous/Controls/StageRenderer.cs). This Avalonia `CompositionCustomVisualHandler` borrows the compositor’s Skia canvas for one paint pass. Print Screen uses the same drawing code inside the control tree to include the stage below the menus.
 
 [Canvas](Karaokous/Graphics/Canvas.cs) maps theme coordinates to physical pixels. [StageImage](Karaokous/Graphics/StageImage.cs) uses SDL’s fixed-point image filter for scaled theme artwork. For live video, Skia scales the decoded frame and the 32 × 18 blurred backdrop directly as it draws. This keeps the cached images at their original sizes and avoids allocating window-sized bitmaps on the render thread. The compositor reuses those images between video frames while drawing lyrics and progress at fractional positions.
+
+[LyricDisplay](Karaokous/Graphics/LyricDisplay.cs) chooses the renderer for each performance. Both renderers receive the same lyric time, so F8 does not restart audio or video. [AssRenderer](Karaokous/Graphics/AssRenderer.cs) uses the libass API exported by the bundled avfilter library. It composites the native masks into a transparent image only when the subtitle changes. The normalized renderer uses [VocalArrangement](Karaokous/Graphics/VocalArrangement.cs) to lay out singer timelines while keeping individual parts available for selection.
 
 Between slides, [Lyrics](Karaokous/Graphics/Lyrics.cs) prepares up to one missing syllable per frame for the next line change. [TextPainter](Karaokous/Graphics/TextPainter.cs) keeps the raster for screenshots and only uses a prepared texture on the GPU context that created it. The GPU also scales and fades the 400 × 68 lyric shadow as the rows move.
 

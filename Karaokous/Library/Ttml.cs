@@ -4,7 +4,7 @@ using System.Xml.Linq;
 namespace Karaokous;
 
 /// <summary>Music TTML. Keep literal spaces between timed spans, but discard XML indentation.</summary>
-internal static partial class Ttml
+internal static class Ttml
 {
     static string? Attr(XElement node, string key) =>
         node.Attributes().FirstOrDefault(a => a.Name.LocalName == key)?.Value;
@@ -35,7 +35,6 @@ internal static partial class Ttml
             .ToDictionary(e => Attr(e, "id")!);
         var styles = metadata.Where(e => e.Name.LocalName == "style" && Attr(e, "id") != null)
             .ToDictionary(e => Attr(e, "id")!);
-        var placement = new Placement(root, metadata, styles);
         var auxiliary = metadata.Where(e => e.Name.LocalName == "text" && Attr(e, "for") != null)
             .ToLookup(e => Attr(e, "for")!);
 
@@ -80,7 +79,7 @@ internal static partial class Ttml
                 if (end <= start)
                     continue;
 
-                var notes = Notes(cue, start, end, styles);
+                var notes = Notes(cue, start, end, styles, out var color);
                 bool backing = Role(cue) == "x-bg";
                 if (notes.Length == 0)
                     continue;
@@ -88,24 +87,13 @@ internal static partial class Ttml
                 if (section != null && sections.Add(section))
                     lyrics.Sections.Add(start);
 
-                var alternatives = new List<AlternateText>();
-                foreach (var other in cue.Elements().Where(e => Role(e) is "x-translation" or "x-roman"))
-                    alternatives.Add(new(Language(other), Role(other) == "x-roman", Notes(other, start, end, styles)));
-
-                if (!backing && Attr(line, "key") is { } key)
-                {
-                    foreach (var other in auxiliary[key])
-                    {
-                        var track = other.Parent!;
-                        alternatives.Add(new(Language(track), track.Name.LocalName == "transliteration",
-                            Notes(other, start, end, styles)));
-                    }
-                }
+                var roman = cue.Elements().FirstOrDefault(e => Role(e) == "x-roman");
+                if (roman == null && !backing && Attr(line, "key") is { } key)
+                    roman = auxiliary[key].FirstOrDefault(e => e.Parent?.Name.LocalName == "transliteration");
 
                 var phrase = new Phrase(notes)
                 {
-                    Position = placement.Resolve(cue, start, end),
-                    Alternatives = alternatives.Where(a => a.Notes.Length > 0).ToArray(),
+                    Romanization = roman == null ? [] : Notes(roman, start, end, styles, out _),
                     Shared = !backing && ids.Length > 1
                 };
                 if (backing)
@@ -114,66 +102,45 @@ internal static partial class Ttml
                     lyrics.Add("", phrase, everyone: true);
                 else
                     foreach (string singer in ids)
-                        lyrics.Add(Voice(singer), phrase, color: notes[0].Hints?.Color);
+                        lyrics.Add(Voice(singer), phrase, color: color);
             }
         }
         // A singer can appear only in group lines and still needs their own panel.
         var people = agents.Where(a => Attr(a.Value, "type") is null or "person").Select(a => Voice(a.Key));
-        return lyrics.Build(people);
+        return lyrics.Build(people) with { Subtitles = new(text, SubtitleFormat.Ttml) };
     }
 
-    // TTML outlines have an optional color, a thickness and an optional blur radius.
-    static ChartOutline? TextOutline(string? value, string? fontSize)
+    readonly record struct Style(string? Color, bool Bold, bool Italic, bool Underline);
+
+    static Syllable[] Notes(XElement cue, double start, double end, Dictionary<string, XElement> styles,
+        out string? color)
     {
-        if (value == "none")
-            return new(0, null);
-        if (string.IsNullOrWhiteSpace(value))
-            return null;
-
-        var fields = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        bool hasColor = !char.IsDigit(fields[0][0]) && fields[0][0] != '.';
-        string? length = fields.ElementAtOrDefault(hasColor ? 1 : 0);
-        if (length == null)
-            return null;
-
-        bool relative = length.EndsWith("em", StringComparison.Ordinal);
-        if (relative || length.EndsWith("px", StringComparison.Ordinal))
-            length = length[..^2];
-        if (TimedLyrics.Length(length) is not double width)
-            return null;
-        double? reference = fontSize?.EndsWith("px", StringComparison.Ordinal) == true
-            ? TimedLyrics.Length(fontSize[..^2]) : null;
-        return new(width, hasColor ? fields[0] : null, relative ? 1 : reference);
-    }
-
-    static Syllable[] Notes(XElement cue, double start, double end, Dictionary<string, XElement> styles)
-    {
+        string? accent = null;
         var result = new List<Syllable>();
         string prefix = "";
-        // A whole song or section can share one typeface and outline.
-        var defaults = new LyricHints();
+        var defaults = new Style();
         foreach (var ancestor in cue.Ancestors().Reverse())
             defaults = Inherit(ancestor, defaults);
         Visit(cue, start, end, defaults);
+        color = accent;
         return result.ToArray();
 
-        LyricHints Inherit(XElement element, LyricHints inherited)
+        Style Inherit(XElement element, Style inherited)
         {
             var style = styles.GetValueOrDefault(Attr(element, "style") ?? "");
             string? Property(string name) => Attr(element, name) ?? (style != null ? Attr(style, name) : null);
-            string? color = Property("color") ?? inherited.Color;
-            return new LyricHints(Property("fontFamily") ?? inherited.Font, color,
-                TimedLyrics.FontWeight(Property("fontWeight")) ?? inherited.Weight,
+            return new Style(Property("color") ?? inherited.Color,
+                Property("fontWeight") is { } weight ? TimedLyrics.Bold(weight) : inherited.Bold,
                 Property("fontStyle") is { } slant ? slant == "italic" : inherited.Italic,
-                Outline: TextOutline(Property("textOutline"), Property("fontSize")) ?? inherited.Outline,
-                TextColor: color);
+                Property("textDecoration") is { } decoration ? decoration.Split(' ').Contains("underline") : inherited.Underline);
         }
 
-        void Visit(XElement element, double from, double until, LyricHints inherited)
+        void Visit(XElement element, double from, double until, Style inherited)
         {
             from = Clock(element, "begin") ?? from;
             until = End(element, from) ?? until;
-            var hints = Inherit(element, inherited);
+            var style = Inherit(element, inherited);
+            accent ??= style.Color;
 
             if (Attr(element, "ruby") == "container")
             {
@@ -187,8 +154,8 @@ internal static partial class Ttml
                 if (basis != "")
                 {
                     result.Add(new Syllable(reading.FirstOrDefault()?.Start ?? from, reading.LastOrDefault()?.End ?? until,
-                        prefix + basis)
-                    { Reading = reading, Hints = hints });
+                        prefix + basis, Italic: style.Italic, Bold: style.Bold, Underline: style.Underline)
+                    { Reading = reading });
                     prefix = "";
                 }
                 return;
@@ -201,7 +168,7 @@ internal static partial class Ttml
                     if (child.Name.LocalName == "br")
                         Append("\n");
                     else
-                        Visit(child, from, until, hints);
+                        Visit(child, from, until, style);
                 }
                 else if (node is XText literal)
                 {
@@ -214,7 +181,8 @@ internal static partial class Ttml
                         Append(value);
                     else
                     {
-                        result.Add(new Syllable(from, until, prefix + value) { Hints = hints });
+                        result.Add(new Syllable(from, until, prefix + value,
+                            Italic: style.Italic, Bold: style.Bold, Underline: style.Underline));
                         prefix = "";
                     }
                 }

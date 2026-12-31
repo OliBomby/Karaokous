@@ -5,11 +5,10 @@ namespace Karaokous;
 internal enum HighlightTransition { Instant, Wipe, Fade }
 internal enum LineTransition { Slide, Fade, Instant }
 internal enum PrimaryText { Original, Romanization, Reading }
-internal enum SecondaryText { Off, Translation, Romanization }
+internal enum RenderingMode { Karaokous, Subtitles }
+internal enum SingerLayout { Automatic, Separate, Combined }
 internal enum ReadingMode { Synchronized, FollowParent, Static }
-internal enum ChartColorMode { Off, HighlightOnly, All }
-internal enum GoldenEffect { Off, Glow, Sparkle }
-internal enum NoteStyle { Off, Italic, Bold, Color }
+internal enum SingerColorMode { Off, Automatic, Chart }
 
 /// <summary>Presentation only. Timing, singer identity and alternate text belong to the chart.</summary>
 internal sealed class LyricPreferences : IJsonOnDeserialized
@@ -33,16 +32,41 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public int Spacing { get; set => field = Math.Clamp(value, 75, 150); } = 100;
     public int Upcoming { get; set => field = Math.Clamp(value, 0, 2); } = 1;
 
-    [JsonPropertyName("ChartColorMode")]
-    public ChartColorMode ChartColors { get; set => field = Enum.IsDefined(value) ? value : ChartColorMode.Off; }
+    public RenderingMode Rendering { get; set; }
+    public SingerLayout Layout
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value == SingerLayout.Combined && SingerColors == SingerColorMode.Off)
+                SingerColors = SingerColorMode.Automatic;
+        }
+    }
+
+    public SingerColorMode SingerColors
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value == SingerColorMode.Off && Layout == SingerLayout.Combined)
+                Layout = SingerLayout.Separate;
+        }
+    }
+
+    [JsonPropertyName("ChartColorMode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public int LegacyChartColorMode
+    {
+        init => SingerColors = value is 1 or 2 ? SingerColorMode.Chart : SingerColorMode.Off;
+    }
 
     [JsonPropertyName("ChartColors"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public bool LegacyChartColors
     {
-        init => ChartColors = value ? ChartColorMode.HighlightOnly : ChartColorMode.Off;
+        init => SingerColors = value ? SingerColorMode.Chart : SingerColorMode.Off;
     }
 
-    public bool ChartPositions { get; set; }
     public string Current { get; set; } = "";
     public string Highlight { get; set; } = "";
     public string Stroke { get; set; } = "";
@@ -50,24 +74,19 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public HighlightTransition Highlighting { get; set; }
     public LineTransition Transition { get; set; }
     public int Zoom { get; set => field = Math.Clamp(value, 100, 150); } = 110;
-    public NoteStyle Freestyle { get; set; } = NoteStyle.Italic;
-    public NoteStyle Rap { get; set; }
-    public string Emphasis { get; set; } = "#FFD966";
-    public GoldenEffect Golden { get; set; }
-
     public PrimaryText Primary { get; set; }
     public bool Furigana { get; set; } = true;
     public int ReadingSize { get; set => field = Math.Clamp(value, 30, 80); } = 50;
     public string ReadingColor { get; set; } = "";
     public ReadingMode ReadingHighlight { get; set; }
-    public SecondaryText Secondary { get; set; }
-    public string Language { get; set; } = "";
-    public int SecondarySize { get; set => field = Math.Clamp(value, 40, 100); } = 65;
+    public bool RomanizationBelow { get; set; }
+    public bool TextEmphasis { get; set; } = true;
 
-    public bool ChartEmphasis { get; set; } = true;
-    public bool ChartFonts { get; set; }
-    public bool ChartHighlight { get; set; }
-    public bool ChartAnimations { get; set; }
+    [JsonPropertyName("Secondary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public int LegacySecondary { init => RomanizationBelow = value == 2; }
+
+    [JsonPropertyName("ChartEmphasis"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public bool LegacyEmphasis { init => TextEmphasis = value; }
 
     // Older profiles used one switch to override all of the individual motion settings.
     [JsonPropertyName("ReducedMotion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
@@ -89,34 +108,27 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     void IJsonOnDeserialized.OnDeserialized()
     {
         // Both versions of the preset overrode chart colors and inherited the main
-        // lyric and highlight colors for readings and emphasized notes.
+        // lyric and highlight colors for readings.
         if (LegacyHighContrast || Scheme == LegacyScheme.HighContrast)
         {
             Current = "#FFFFFF";
             Highlight = "#FFFF00";
             Stroke = "#000000";
-            ReadingColor = Emphasis = "";
-            ChartColors = ChartColorMode.Off;
+            ReadingColor = "";
+            SingerColors = SingerColorMode.Off;
             return;
         }
 
         if (Scheme == LegacyScheme.Theme)
             Current = Highlight = Stroke = "";
         if (Singers == LegacyPalette.Chart)
-            ChartColors = ChartColorMode.HighlightOnly;
-    }
-
-    public AlternateText? Alternative(Phrase line, bool romanized)
-    {
-        var tracks = line.Alternatives.Where(a => a.Romanized == romanized);
-        return tracks.FirstOrDefault(a => a.Language.Equals(Language, StringComparison.OrdinalIgnoreCase))
-            ?? tracks.FirstOrDefault();
+            SingerColors = SingerColorMode.Chart;
     }
 
     public Syllable[] Main(Phrase line)
     {
-        if (Primary == PrimaryText.Romanization && Alternative(line, true) is { } roman)
-            return roman.Notes;
+        if (Primary == PrimaryText.Romanization && line.Romanization.Length > 0)
+            return line.Romanization;
         return Primary == PrimaryText.Reading ? line.Notes.SelectMany(Readings).ToArray() : line.Notes;
     }
 
@@ -137,7 +149,7 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
                 value = note.Text[..(note.Text.Length - note.Text.TrimStart().Length)] + value;
             if (i == note.Reading.Length - 1)
                 value += note.Text[note.Text.TrimEnd().Length..];
-            yield return reading with { Text = value, Hints = note.Hints };
+            yield return reading with { Text = value, Bold = note.Bold, Italic = note.Italic, Underline = note.Underline };
         }
     }
 }
