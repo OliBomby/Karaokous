@@ -255,7 +255,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         switch (Current)
         {
             case HomeViewModel:
-                lifetime.StopApplication();
+                Home.HandleKey(Key.Escape);
                 break;
 
             case SettingsViewModel:

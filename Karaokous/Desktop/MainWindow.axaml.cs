@@ -19,6 +19,7 @@ internal sealed partial class MainWindow : Window
     readonly Notifications notifications;
     int monitor = -1;
     SongRepeat? repeat;
+    bool escapeHeld;
 
     /// <summary>Connects the host services to the window and its input and display events.</summary>
     public MainWindow(Desktop desktop, Display display, Notifications notifications, MenuPresenter menus)
@@ -34,7 +35,11 @@ internal sealed partial class MainWindow : Window
         DragDrop.AddDropHandler(this, DropFiles);
         DragDrop.AddDragOverHandler(this, DragOver);
         desktop.ScreenshotRequested += RequestScreenshot;
-        Deactivated += (_, _) => repeat = null;
+        Deactivated += (_, _) =>
+        {
+            repeat = null;
+            escapeHeld = false;
+        };
         SizeChanged += OnSizeChanged;
         ScalingChanged += OnScalingChanged;
         display.Changed += ApplyDisplay;
@@ -148,6 +153,18 @@ internal sealed partial class MainWindow : Window
         if (e.Handled)
             return;
 
+        // Holding Escape while backing out of another screen must never
+        // select or activate Quit on the home screen.
+        if (e.Key == Key.Escape)
+        {
+            if (escapeHeld && desktop.Current is HomeViewModel)
+            {
+                e.Handled = true;
+                return;
+            }
+            escapeHeld = true;
+        }
+
         if (e.Key is Key.Left or Key.Right && BrowsingSongs)
         {
             e.Handled = true;
@@ -191,6 +208,8 @@ internal sealed partial class MainWindow : Window
 
     protected override void OnKeyUp(KeyEventArgs e)
     {
+        if (e.Key == Key.Escape)
+            escapeHeld = false;
         if (repeat?.Key == e.Key)
             repeat = null;
 

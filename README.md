@@ -177,6 +177,8 @@ Open **Playlist** from the home screen. In the song browser, **Insert** queues t
 
 On macOS, use **Command** in place of **Ctrl**.
 
+On the main menu, **Esc** selects **Quit**. Press **Esc** again to exit. If **Quit** is already selected, one press exits.
+
 | While singing | Action |
 | --- | --- |
 | Pause or Ctrl+P | Pause or resume |

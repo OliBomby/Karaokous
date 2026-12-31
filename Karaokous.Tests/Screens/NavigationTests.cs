@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Karaokous.Tests;
 
@@ -183,8 +184,41 @@ public sealed class NavigationTests
             home.HandleKey(Key.Down);
         }
 
+        action = null;
         home.HandleKey(Key.Escape);
-        Assert.True(action == "quit", "Escape exits from any home item");
+        Assert.Null(action);
+        home.HandleKey(Key.Up);
+        home.HandleKey(Key.Enter);
+        Assert.Equal("configure", action);
+        home.HandleKey(Key.Escape);
+        Assert.Equal("configure", action);
+        home.HandleKey(Key.Escape);
+        Assert.Equal("quit", action);
+    }
+
+    [AvaloniaFact]
+    public void HomeEscapeRequiresASeparatePressToQuit()
+    {
+        using var profile = new TestProfile();
+        using var host = DesktopHost.Create(new Settings());
+        var window = host.Services.GetRequiredService<MainWindow>();
+        var stopping = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        void EscapeDown() => window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+
+        window.Show();
+        try
+        {
+            EscapeDown();
+            EscapeDown();
+            Assert.False(stopping.IsCancellationRequested);
+            window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = Key.Escape });
+            EscapeDown();
+            Assert.True(stopping.IsCancellationRequested);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [AvaloniaFact]

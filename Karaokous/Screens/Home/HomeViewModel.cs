@@ -48,7 +48,11 @@ internal sealed class HomeViewModel(Action perform, Action playlist, Action conf
                 break;
 
             case Key.Escape:
-                quit();
+                int quitIndex = items.Length - 1;
+                if (selected == quitIndex)
+                    Activate(quitIndex);
+                else
+                    selected = quitIndex;
                 break;
         }
     }
