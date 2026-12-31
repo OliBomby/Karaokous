@@ -72,6 +72,52 @@ public sealed class LyricStyleTests
         Assert.InRange(Math.Abs(split[1].X + split[1].Width - natural), 0, .34);
     }
 
+    [Theory]
+    [InlineData(0, false, 0)]
+    [InlineData(4, false, 2)]
+    [InlineData(3, true, 3)]
+    [InlineData(6, true, 6)]
+    public void CustomFontsLeaveRoomForOneOutlineEdgeBetweenLetters(int width, bool outside, double gap)
+    {
+        using var profile = new TestProfile();
+        using var type = new Typography("default");
+        var options = new LyricPreferences { Font = "DejaVu Sans", Outline = width, OutsideOutline = outside };
+        var style = new LyricStyles(type.StyleFor, options).Theme(false);
+        var plain = style with { Border = 0 };
+        Syllable[] notes = [new(0, 1, "Ti"), new(1, 2, "ght")];
+        var original = type.Measure(notes, plain);
+        var spaced = type.Measure(notes, style);
+
+        Assert.Equal(original[1].X + 2 * gap, spaced[1].X, 4);
+        Assert.Equal(original[0].Width + gap + style.StrokeWidth, spaced[0].Width, 4);
+        var word = type.Render("Tight", style, true);
+        using var bitmap = word.Bitmap;
+        Assert.InRange(Math.Abs(spaced[1].X + spaced[1].Width - word.Advance), 0, .34);
+        Assert.Contains(bitmap.Pixels, pixel => pixel.Alpha > 0);
+    }
+
+    [Fact]
+    public void OutlineSpacingKeepsAccentsAndJoinedLettersTogether()
+    {
+        using var profile = new TestProfile();
+        using var type = new Typography("default");
+        var options = new LyricPreferences { Font = "DejaVu Sans", Outline = 4, OutsideOutline = true };
+        var style = new LyricStyles(type.StyleFor, options).Theme(false);
+
+        double AddedWidth(string text)
+        {
+            var spaced = type.Render(text, style, true);
+            using var spacedBitmap = spaced.Bitmap;
+            var natural = type.Render(text, style, false);
+            using var naturalBitmap = natural.Bitmap;
+            return spaced.Advance - natural.Advance;
+        }
+
+        Assert.Equal(0, AddedWidth("مَرْحَبًا"));
+        Assert.Equal(4, AddedWidth("e\u0301a"), 4);
+        Assert.Equal(4, AddedWidth("a\u0338b"), 4);
+    }
+
     [Fact]
     public void ShadowOpacityUsesTheOriginalDefaultAndCanReachSolidBlack()
     {

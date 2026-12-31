@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Text;
+using HarfBuzzSharp;
 using SkiaSharp;
 using Topten.RichTextKit;
 using FontStyle = Topten.RichTextKit.Style;
@@ -56,7 +58,14 @@ internal sealed class Typography(string theme) : IDisposable
 
         var layout = new TextBlock { FontMapper = Fonts, MaxWidth = maxWidth };
 
-        if (lyric && !style.UseFontSpacing && text.Contains(' '))
+        if (lyric && style.CustomFont && style.StrokeWidth > 0 && style.Stroke.A != 0)
+        {
+            // Make room for one outward edge between letters. Their borders can
+            // meet, but the next syllable's border shouldn't cover the fill.
+            font.LetterSpacing = (float)style.StrokeWidth * Quality / 2;
+            AddSpacedText(layout, text, font);
+        }
+        else if (lyric && !style.CustomFont && text.Contains(' '))
         {
             // Only the theme font gets an extra fifth of an em per lyric space.
             var space = font.Modify(letterSpacing: font.FontSize / 5);
@@ -83,6 +92,52 @@ internal sealed class Typography(string theme) : IDisposable
 
         return layout;
     }
+
+    // Let the shaper space whole clusters, preserving ligatures and accents.
+    // Keep cursive scripts joined even when a line also contains Latin text.
+    static void AddSpacedText(TextBlock layout, string text, FontStyle font)
+    {
+        if (Ascii.IsValid(text))
+        {
+            layout.AddText(text, font);
+            return;
+        }
+
+        var joined = font.Modify(letterSpacing: 0);
+        int start = 0, offset = 0;
+        IStyle current = font;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            int index = offset;
+            offset += rune.Utf16SequenceLength;
+            var script = rune.IsAscii ? Script.Common : UnicodeFunctions.Default.GetScript(rune.Value);
+            if (script.Equals(Script.Inherited))
+                continue;
+
+            bool keepJoined = script.HorizontalDirection == Direction.RightToLeft || script.Equals(Script.Mongolian);
+            var next = keepJoined ? joined : font;
+            if (current == next)
+                continue;
+            if (index > start)
+                layout.AddText(text[start..index], current);
+            start = index;
+            current = next;
+        }
+        layout.AddText(text[start..], current);
+    }
+
+    // RichTextKit also advances after the final cluster. That space belongs
+    // between syllables, outside the bitmap we center and zoom for each one.
+    static float Advance(TextBlock layout, Style style)
+    {
+        if (!style.CustomFont || layout.FontRuns.Count == 0)
+            return layout.MeasuredWidth;
+        return Math.Max(0, layout.MeasuredWidth - layout.FontRuns[^1].Style.LetterSpacing);
+    }
+
+    // Only the theme uses a separate style for widened, blank spaces.
+    static IEnumerable<FontRun> InkRuns(TextBlock layout, Style style) =>
+        style.CustomFont ? layout.FontRuns : layout.FontRuns.Where(run => run.Style.LetterSpacing == 0);
 
     /// <summary>Break at shaped word boundaries before allocating any label bitmaps.</summary>
     public string[] WrapLabel(string text, Style style, double width)
@@ -121,7 +176,7 @@ internal sealed class Typography(string theme) : IDisposable
         {
             var word = notes[i].Text;
             var piece = Layout(word, style, true);
-            double width = Math.Round(piece.MeasuredWidth) / Quality;
+            double width = Math.Round(Advance(piece, style)) / Quality;
 
             int index = joined.FindFontRunForCodePointIndex(offset);
             double x = 0;
@@ -147,7 +202,7 @@ internal sealed class Typography(string theme) : IDisposable
     static SKPath Outline(TextBlock layout, Style style, bool italic, out int height)
     {
         // The text box uses rounded ascenders and descenders without line gap.
-        var runs = layout.FontRuns.Where(r => r.Style.LetterSpacing == 0).ToArray();
+        var runs = InkRuns(layout, style).ToArray();
         int above = (int)Math.Ceiling(runs.Max(r => (float?)-r.Ascent) ?? 0);
         height = above + (int)Math.Ceiling(runs.Max(r => (float?)r.Descent) ?? 0);
 
@@ -179,7 +234,7 @@ internal sealed class Typography(string theme) : IDisposable
         if (style.Underline)
         {
             float em = style.Size * Quality;
-            builder.AddRect(SKRect.Create(0, above + em * .07f, layout.MeasuredWidth, em * .055f));
+            builder.AddRect(SKRect.Create(0, above + em * .07f, Advance(layout, style), em * .055f));
         }
 
         return builder.Detach();
@@ -206,7 +261,7 @@ internal sealed class Typography(string theme) : IDisposable
         // fill rule survives and letters like P and e retain their counters.
         using var merged = style.Weight >= 700 ? outlinePath.Simplify() : null;
         var path = merged ?? outlinePath;
-        double width = Math.Round(layout.MeasuredWidth);
+        double width = Math.Round(Advance(layout, style));
         float stroke = (float)style.StrokeWidth * Quality;
 
         // The text advance excludes overhanging ink (for example an italic
@@ -271,8 +326,7 @@ internal sealed class Typography(string theme) : IDisposable
         // Skia's synthetic bold also needs a slightly thinner inner line.
         float fraction = Math.Clamp(.075f * style.Size / 40, .03125f, .075f);
         float width = Math.Min(stroke, style.Size * Quality * fraction);
-        bool syntheticBold = style.Weight >= 700 &&
-            layout.FontRuns.Any(run => run.Style.LetterSpacing == 0 && !run.Typeface.IsBold);
+        bool syntheticBold = style.Weight >= 700 && InkRuns(layout, style).Any(run => !run.Typeface.IsBold);
 
         return syntheticBold ? width * .89f : width;
     }

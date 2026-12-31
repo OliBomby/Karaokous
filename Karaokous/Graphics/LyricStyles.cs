@@ -19,7 +19,7 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
         {
             Weight = options.Weight is >= 100 and <= 900 ? options.Weight : style.Weight,
             Family = options.Font.Length == 0 ? style.Family : options.Font,
-            UseFontSpacing = customFont,
+            CustomFont = customFont,
             Border = options.Outline is >= 0 and <= 8 ? options.Outline : style.Border,
             OutsideOutline = options.Outline == -1 ? customFont : options.OutsideOutline,
             Fill = LyricColor(style, preview),

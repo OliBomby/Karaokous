@@ -8,7 +8,7 @@ internal record Style(string Family, int Size, int Weight, int Slant, double Bor
 {
     public bool Underline { get; init; }
     public bool OutsideOutline { get; init; }
-    public bool UseFontSpacing { get; init; }
+    public bool CustomFont { get; init; }
 
     // Skia centers strokes on the path. When the fill covers the inner
     // half, use twice the requested width to keep the full border outside.
