@@ -21,7 +21,15 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     readonly LyricStyles styles = new(text, settings.Lyrics);
     readonly LyricPreferences options = settings.Lyrics;
     public Style Current { get => field ??= styles.Theme(false); }
-    public Style Preview { get => field ??= styles.Theme(true); }
+    public Style Preview { get => field ??= PreviewStyle(); }
+
+    // Some themes use a larger preview font. A stationary line may change
+    // color as its turn arrives, but its glyphs must keep their positions.
+    Style PreviewStyle()
+    {
+        var preview = styles.Theme(true);
+        return options.Transition == LineTransition.Slide ? preview : Current with { Fill = preview.Fill };
+    }
 
     readonly bool[] hasReadings = parts.Select(p => settings.Lyrics.Furigana &&
         settings.Lyrics.Primary != PrimaryText.Reading &&
@@ -36,8 +44,10 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     public double MaxLift { get; private set; } = double.PositiveInfinity;
     public double Spacing => RowSpacing * options.Spacing / 100;
 
-    // Reserve room for the tallest slide, but only add space above lines that show readings.
-    double BlockHeight(double readingHeight) => (Spacing + readingHeight) * (options.Upcoming + 2) + ExtraHeight;
+    // A fixed slot reserves its readings and romanization from the first preview.
+    public double FixedPitch(int voice) => Spacing + (hasReadings[voice] ? ReadingHeight : 0) + ExtraHeight;
+    double SubtitleSpace => ExtraHeight * (options.Transition == LineTransition.Slide ? 1 : options.Upcoming + 1);
+    double BlockHeight(double readingHeight) => (Spacing + readingHeight) * (options.Upcoming + 2) + SubtitleSpace;
 
     /// <summary>Horizontal syllable centers, fitted scale and half-width for one text style.</summary>
     internal record Shape(double[] Centers, double Scale, double HalfWidth)
@@ -104,7 +114,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         int slide = options.Transition == LineTransition.Slide && options.Upcoming > 0 ? 1 : 0;
         double halfLine = Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
         double above = ReadingHeight + halfLine;
-        double below = (Spacing + ReadingHeight) * (options.Upcoming + slide) + ExtraHeight + halfLine;
+        double below = (Spacing + ReadingHeight) * (options.Upcoming + slide) + SubtitleSpace + halfLine;
         var grid = VoiceGrid.Combined(parts.Length, height, above + below);
         MaxLift = settings.LyricJump == LyricJumpMode.Off ? 0
             : Math.Min(settings.LyricJumpHeight / pixelScale, grid.CellHeight / 4);
@@ -161,7 +171,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         var (x, y) = grid.Offset(index, (double)Canvas.Width / grid.Columns, grid.CellHeight);
 
         // Place the current and preview lines on opposite sides of the center.
-        double span = (Spacing + reading) * options.Upcoming + ExtraHeight - reading;
+        double span = (Spacing + reading) * options.Upcoming + SubtitleSpace - reading;
         return (Canvas.Width / 2d + x, middle + y - span / 2 * scale);
     }
 

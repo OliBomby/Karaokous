@@ -226,6 +226,111 @@ public sealed class LyricStyleTests
         Assert.Equal(Draw(2), Draw(3.9));
     }
 
+    [Theory]
+    [InlineData((int)LineTransition.Instant, 0)]
+    [InlineData((int)LineTransition.Instant, 1)]
+    [InlineData((int)LineTransition.Instant, 2)]
+    [InlineData((int)LineTransition.Fade, 0)]
+    [InlineData((int)LineTransition.Fade, 1)]
+    [InlineData((int)LineTransition.Fade, 2)]
+    public void StationaryTransitionsRotateRowsAndKeepTheSamePositionsOnSeek(int mode, int upcoming)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = true, Shadow = false, LyricJump = LyricJumpMode.Off };
+        var options = settings.Lyrics;
+        options.Transition = (LineTransition)mode;
+        options.Upcoming = upcoming;
+        options.Zoom = 100;
+        options.Current = "#FFFFFF";
+        options.Highlight = "#FF0000";
+        options.Highlighting = HighlightTransition.Instant;
+
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(683, 384);
+        var lines = Enumerable.Range(0, 6).Select(i => new Phrase([new(i + 2, i + 3, "Word")])).ToArray();
+        using var lyrics = new Lyrics(canvas, [new Part("Voice", lines)], settings);
+
+        // Only the active word is red. Look for its first solid pixel without
+        // depending on a particular theme's font ascenders or antialiasing.
+        int HighlightTop(int index)
+        {
+            surface.Begin();
+            lyrics.Draw(index + 2.7);
+            canvas.End();
+            int pixel = Array.FindIndex(surface.Bitmap.Pixels, c => c.Red > 220 && c.Green < 30);
+            Assert.True(pixel >= 0);
+            return pixel / surface.Bitmap.Width;
+        }
+
+        int top = HighlightTop(0);
+        foreach (int i in new[] { 1, 2, 3, 4, 5, 2, 0 })
+        {
+            double expected = top + i % (upcoming + 1) * LyricLayout.RowSpacing * canvas.Scale;
+            Assert.InRange(HighlightTop(i), expected - 1, expected + 1);
+        }
+    }
+
+    [Fact]
+    public void FadeReplacesOnlyTheFinishedRowWithoutFadingTheNextLineAgain()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = true, Shadow = false, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.Transition = LineTransition.Fade;
+        settings.Lyrics.Current = "#FFFFFF";
+        settings.Lyrics.Highlight = "#FFFFFF";
+        settings.Lyrics.Zoom = 100;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        Part part = new("One", [new([new(0, 2, "First")]), new([new(2, 4, "Second")]), new([new(4, 6, "Third")])]);
+        using var lyrics = new Lyrics(canvas, [part], settings);
+
+        (int Upper, int Lower) Brightness(double time)
+        {
+            surface.Begin();
+            lyrics.Draw(time);
+            canvas.End();
+            var pixels = surface.Bitmap.Pixels;
+            int boundary = (surface.Bitmap.Height / 2 + 27) * surface.Bitmap.Width;
+            return (pixels.Take(boundary).Max(c => c.Red), pixels.Skip(boundary).Max(c => c.Red));
+        }
+
+        var before = Brightness(1.95);
+        var leaving = Brightness(2.15);
+        var entering = Brightness(2.45);
+        var after = Brightness(2.8);
+        Assert.True(before.Upper > leaving.Upper && leaving.Upper > 0);
+        Assert.True(after.Upper > entering.Upper && entering.Upper > 0);
+        Assert.Equal(0, Brightness(2.3).Upper);
+        Assert.True(before.Lower > 175);
+        Assert.True(Brightness(2.01).Lower >= before.Lower);
+        Assert.True(leaving.Lower >= before.Lower && entering.Lower >= before.Lower);
+    }
+
+    [Fact]
+    public void FixedPreviewsKeepTheirGlyphPositionsAndLeaveRoomForReadingsAndRomanization()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Theme = "performous+ (Black)", Centered = true };
+        settings.Lyrics.Transition = LineTransition.Fade;
+        settings.Lyrics.Upcoming = 2;
+        settings.Lyrics.RomanizationBelow = true;
+        using var canvas = new Canvas(settings);
+        var word = new Syllable(0, 1, "空") { Reading = [new(0, 1, "そら")] };
+        Part part = new("One", [
+            new Phrase([word]) { Romanization = [new(0, 1, "Sora")] },
+            new([new(1, 2, "Two"), new(2, 3, " words")]),
+            new([new(3, 4, "Last")])
+        ]);
+        var layout = new LyricLayout(canvas.Text, [part], settings);
+        var panel = layout.Panels(768)[0];
+        var row = panel.Rows[1];
+        Assert.Equal(row.Current.Centers, row.Preview.Centers);
+        Assert.Equal(row.Current.HalfWidth, row.Preview.HalfWidth);
+        Assert.Equal(layout.Spacing + layout.ReadingHeight + layout.ExtraHeight, layout.FixedPitch(0));
+        Assert.True(panel.Y + (2 * layout.FixedPitch(0) + layout.ExtraHeight) * panel.Scale < 768);
+    }
+
     [Fact]
     public void RubyAndRomanizationReserveSpaceAndStayInsideTheSingerColumn()
     {

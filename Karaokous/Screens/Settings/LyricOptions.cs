@@ -112,7 +112,7 @@ internal sealed partial class SettingsOptions
                 () => p.Highlighting, v => p.Highlighting = v),
             Count("Highlight zoom", "Enlarge syllables as you sing them. Choose 100% to keep the text size fixed.",
                 () => p.Zoom, v => p.Zoom = v, 100, 150, 110),
-            Mode("Line transition", "Slide the next line into place, fade it in or switch lines instantly.",
+            Mode("Line transition", "Slide moves lines up. Fade and Instant keep each line in place and reuse rows in turn.",
                 () => p.Transition, v => p.Transition = v),
             Switch("Text emphasis", "Use bold, italic and underlined lyrics. UltraStar rap and freestyle are italic.",
                 () => p.TextEmphasis, v => p.TextEmphasis = v, true)
@@ -131,7 +131,7 @@ internal sealed partial class SettingsOptions
                 () => p.ReadingSize, v => p.ReadingSize = v, 30, 80, 50),
             Mode("Furigana highlight", "Use each reading's timing, follow the word below it or keep the reading unlit.",
                 () => p.ReadingHighlight, v => p.ReadingHighlight = v),
-            Switch("Romanization below", "Show romanization below the current line unless it is already the primary text.",
+            Switch("Romanization below", "Show romanization below the lyrics. Fade and Instant include upcoming lines.",
                 () => p.RomanizationBelow, v => p.RomanizationBelow = v)
         ];
     }
