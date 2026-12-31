@@ -48,7 +48,7 @@ internal sealed partial class SettingsOptions
                 s => s.Wrap, value => settings.Wrap = value),
             Count("Line spacing", "Adjust the vertical distance between lyric lines.",
                 () => p.Spacing, v => p.Spacing = v, 75, 150, 100),
-            Count("Upcoming lines", "Show up to two more lines below the current lyrics.",
+            Count("Upcoming lines", "Choose how many lines to preview. Overlapping lyrics can add temporary rows.",
                 () => p.Upcoming, v => p.Upcoming = v, 0, 2, 1, 1, ""),
             new("Preview time", "How early lyrics can appear in Karaokous mode. Set to 0 to show lines only when singing starts.",
                 () => $"{p.PreviewSeconds:0.#} s", step => p.PreviewSeconds += .5 * step,

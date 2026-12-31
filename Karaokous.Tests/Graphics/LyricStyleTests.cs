@@ -412,22 +412,22 @@ public sealed class LyricStyleTests
             lyrics.Draw(time);
             canvas.End();
             var pixels = surface.Bitmap.Pixels;
-            int boundary = (surface.Bitmap.Height / 2 - 14) * surface.Bitmap.Width;
+            int boundary = (surface.Bitmap.Height / 2 + 14) * surface.Bitmap.Width;
             return (pixels.Take(boundary).Max(c => c.Red), pixels.Skip(boundary).Max(c => c.Red));
         }
 
         options.PreviewSeconds = .5;
         Assert.Equal((0, 0), Brightness(2.49));
-        Assert.True(Brightness(2.75).Lower > 0);
-        Assert.Equal((0, 255), Brightness(3));
-        Assert.Equal((0, 255), Brightness(5.49));
-        Assert.True(Brightness(5.75).Upper > 0);
+        Assert.True(Brightness(2.75).Upper > 0);
+        Assert.Equal((255, 0), Brightness(3));
+        Assert.Equal((255, 0), Brightness(5.49));
+        Assert.True(Brightness(5.75).Lower > 0);
         Assert.Equal((255, 255), Brightness(6));
 
         options.PreviewSeconds = 0;
         Assert.Equal((0, 0), Brightness(2.99));
-        Assert.Equal((0, 255), Brightness(3));
-        Assert.Equal((0, 255), Brightness(5.99));
+        Assert.Equal((255, 0), Brightness(3));
+        Assert.Equal((255, 0), Brightness(5.99));
         Assert.Equal((255, 255), Brightness(6));
     }
 

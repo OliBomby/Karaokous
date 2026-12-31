@@ -181,10 +181,9 @@ public sealed class VocalArrangementTests
         Assert.Equal(3, panel.Lines.Length);
         Assert.All(panel.Lines, line => Assert.True(combined.Everyone(line)));
         var layout = new LyricLayout(canvas.Text, passage.Panels, settings, combined);
-        var rows = layout.Panels(768)[0].Sequences;
-        Assert.Equal(2, rows.Length);
-        Assert.Equal(10, Assert.Single(rows[0]).End);
-        Assert.Equal([5, 7], rows[1].Select(r => r.Start));
+        var rows = layout.Panels(768)[0].Rows;
+        Assert.Equal([4, 5, 7], rows.Select(r => r.Start));
+        Assert.Equal([10, 6, 8], rows.Select(r => r.End));
     }
 
     [Theory]
@@ -225,12 +224,94 @@ public sealed class VocalArrangementTests
         var all = Highlights(2.5);
         var two = Highlights(3.6);
         Assert.True(all.Length > two.Length && two.Length > lead.Length);
-        Assert.Equal(lead, all.TakeLast(lead.Length));
+        Assert.Equal(lead, all.Take(lead.Length));
         Assert.Equal(lead, Highlights(5));
         var last = Highlights(8);
         Assert.NotEmpty(last);
-        Assert.True(last.Max() < lead.Min());
+        if (options.Transition != LineTransition.Slide)
+            Assert.True(last.Min() > lead.Max());
         Assert.Equal(all, Highlights(2.5));
+    }
+
+    [Theory]
+    [InlineData((int)LineTransition.Slide)]
+    [InlineData((int)LineTransition.Fade)]
+    [InlineData((int)LineTransition.Instant)]
+    public void FastResponsesPreviewInSingingOrderWhileTheFirstLineIsHeld(int transition)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        var options = settings.Lyrics;
+        options.Transition = (LineTransition)transition;
+        options.Upcoming = 1;
+        options.Zoom = 100;
+        options.Highlight = "#FF0000";
+        options.Current = "#00FF00";
+        Part part = new("One", [
+            new([new(1, 7, "Hold")]),
+            new([new(2, 2.25, "Quick")]),
+            new([new(2.25, 2.6, "Answer")]),
+            new([new(2.6, 3, "Again")]),
+            new([new(8, 10, "Next")])
+        ]);
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(683, 384);
+        using var lyrics = new Lyrics(canvas, [part], settings);
+
+        // Read the three consecutive rows in the singer's panel. Red is
+        // being sung, green is a preview and a dash is an empty position.
+        string Rows(double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            var pixels = surface.Bitmap.Pixels;
+            int width = surface.Bitmap.Width;
+            char[] rows = ['-', '-', '-'];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                int y = surface.Bitmap.Height / 2 + (int)(i * LyricLayout.RowSpacing * canvas.Scale);
+                var band = pixels.AsSpan((y - 10) * width, 20 * width);
+                foreach (var color in band)
+                    if (color.Red > 160 || color.Green > 160)
+                    {
+                        rows[i] = color.Red > color.Green ? 'R' : 'G';
+                        break;
+                    }
+            }
+            return new string(rows);
+        }
+
+        Assert.Equal("RGG", Rows(1.8));
+        Assert.Equal("RRG", Rows(2.1));
+        Assert.Equal(options.Transition == LineTransition.Slide ? "RRG" : "RGR", Rows(2.59));
+        Assert.Equal("R--", Rows(3.75));
+        Assert.Equal("RGG", Rows(1.8));
+    }
+
+    [Fact]
+    public void FixedPreviewsReturnToTheNormalRotationAfterAnOverlapAndRest()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        settings.Lyrics.Transition = LineTransition.Fade;
+        settings.Lyrics.Upcoming = 2;
+        settings.Lyrics.PreviewSeconds = 4;
+        Part part = new("One", [
+            new([new(1, 7, "Hold")]),
+            new([new(2, 3, "Quick")]),
+            new([new(3, 4, "Answer")]),
+            new([new(4, 5, "Again")]),
+            new([new(15, 16, "Next")]),
+            new([new(16, 17, "Verse")])
+        ]);
+        using var canvas = new Canvas(settings);
+        var layout = new LyricLayout(canvas.Text, [part], settings);
+        var rows = layout.Panels(768)[0].Rows;
+
+        Assert.Equal([0, 1, 2, 3, 0, 1], rows.Select(row => row.Slot));
+        Assert.Equal([1, 2, 3, 4], rows.Where(r => r.VisibleFrom(4) <= 1).Select(r => r.Start));
     }
 
     [Fact]
@@ -357,8 +438,8 @@ public sealed class VocalArrangementTests
         var arrangement = new VocalArrangement(parts, options, styles);
         var layout = new LyricLayout(canvas.Text, parts, settings, arrangement);
         foreach (var panel in layout.Panels(768))
-            foreach (var rows in panel.Sequences)
-                Assert.Equal(LyricStyles.Parse(options.Highlight), rows[0].Current.Inks[0].Active.Fill);
+            foreach (var row in panel.Rows)
+                Assert.Equal(LyricStyles.Parse(options.Highlight), row.Current.Inks[0].Active.Fill);
     }
 
     [Theory]
@@ -475,6 +556,34 @@ public sealed class VocalArrangementTests
         using var actual = Duet(true);
         foreach (double time in new[] { 3.9, 4.05, 4.6, 5.1, 4.6 })
             Assert.Equal(Frame(expected, time), Frame(actual, time));
+    }
+
+    [Fact]
+    public void SharedHoldStaysInBothPanelsBeforeAndAfterAnUnpreviewedSolo()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.Upcoming = 0;
+        settings.Lyrics.Highlighting = HighlightTransition.Instant;
+        settings.Lyrics.Zoom = 100;
+        var group = new Phrase([new(1, 7, "Hold")]) { Shared = true };
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(683, 384);
+        using var lyrics = new Lyrics(canvas, [
+            new Part("One", [group, new([new(3, 4, "Answer")])]),
+            new Part("Two", [group])
+        ], settings);
+
+        byte[] Frame(double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            return surface.Bitmap.GetPixelSpan().ToArray();
+        }
+
+        Assert.Equal(Frame(2), Frame(5));
     }
 
     [Fact]

@@ -56,64 +56,71 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     }
 
     /// <summary>A timed line with separate metrics for the current and upcoming styles.</summary>
-    internal record Row(Syllable[] Notes, Shape Current, Shape Preview, double PreviousEnd)
+    internal record Row(Syllable[] Notes, Shape Current, Shape Preview)
     {
         public bool Everyone { get; init; }
         public string Subtitle { get; init; } = "";
         public double ReadingHeight { get; init; }
         public double Start => Notes[0].Start;
         public double End => Notes[^1].End;
+
+        public double PreviousEnd { get; set; }
+        public double CurrentFrom => Math.Min(PreviousEnd, Start);
+        public double PreviewFrom { get; set; } = double.NegativeInfinity;
+        public double VisibleFrom(double previewSeconds) => Math.Max(PreviewFrom, Start - previewSeconds);
+        public int Slot { get; set; }
+        public double PreviousSlotEnd { get; set; } = double.NegativeInfinity;
+        public double NextSlotStart { get; set; } = double.PositiveInfinity;
     }
 
-    /// <summary>Measured rows in one singer's cell. The first sequence owns the regular previews.</summary>
-    public readonly record struct Panel(Row[][] Sequences, double X, double Y, double Scale, double Width, double Pitch)
-    {
-        public Row[] Rows => Sequences[0];
-    }
-
-    sealed class Sequence
-    {
-        public List<Phrase> Lines { get; } = [];
-        public double End { get; set; } = double.NegativeInfinity;
-    }
+    /// <summary>One sequence in singing order, including any overlapping and wrapped lines.</summary>
+    public readonly record struct Panel(Row[] Rows, double X, double Y, double Scale, double Width, double Pitch);
 
     readonly Panel[] panels = new Panel[parts.Length];
-    readonly Sequence[][] sequences = parts.Select(p => Stack(p.Lines, settings.Lyrics)).ToArray();
-    public int SequenceCount => sequences.Sum(s => s.Length);
-    int? extraRows;
-    int ExtraRows => extraRows ??= sequences.Length == 0 ? 0 : sequences.Max(s => s.Length) - 1;
+    int? maxExtraRows;
+    int MaxExtraRows => maxExtraRows ??= parts.Length == 0 ? 0 : parts.Max(ExtraRows);
 
-    // Keep an entire phrase, including wrapped continuations, in the same position.
-    // Reuse a free row for later responses, even inside a long sustained line.
-    static Sequence[] Stack(Phrase[] phrases, LyricPreferences options)
+    // Lines start in order but can end out of order. An echo finishing during
+    // a hold frees a row for the next preview, even while the hold continues.
+    sealed class ActiveLines
     {
-        var rows = new List<Sequence> { new() };
-        foreach (var phrase in phrases)
+        readonly PriorityQueue<double, double> ends = new();
+        public double LastFinished { get; private set; } = double.NegativeInfinity;
+        public double LastEnd { get; private set; } = double.NegativeInfinity;
+        public int Peak { get; private set; } = 1;
+
+        public void Add(double start, double end)
         {
-            var notes = options.Main(phrase);
-            var row = rows.FirstOrDefault(r => r.End <= notes[0].Start + .001);
-            if (row == null)
-            {
-                row = new Sequence();
-                rows.Add(row);
-            }
-            row.Lines.Add(phrase);
-            row.End = notes[^1].End;
+            while (ends.TryPeek(out double previous, out _) && previous <= start)
+                LastFinished = ends.Dequeue();
+            ends.Enqueue(end, end);
+            LastEnd = Math.Max(LastEnd, end);
+            Peak = Math.Max(Peak, ends.Count);
         }
-        return rows.ToArray();
     }
 
-    // Reserve room above the usual lyric block for simultaneous lines, leaving
-    // the space below free for the regular previews and their slide animation.
-    double LineHeight => Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border);
-    public double ReplyPitch => Math.Max(Spacing, LineHeight) + ReadingHeight + ExtraHeight;
+    // Size the grid before wrapping. Wrapping a phrase never creates another voice.
+    int ExtraRows(Part part)
+    {
+        var active = new ActiveLines();
+        foreach (var phrase in part.Lines)
+        {
+            var notes = options.Main(phrase);
+            active.Add(notes[0].Start, notes[^1].End);
+        }
+        return active.Peak - 1;
+    }
 
     (double Above, double Below) Extents()
     {
-        int slide = options.Transition == LineTransition.Slide && options.Upcoming > 0 ? 1 : 0;
-        double halfLine = LineHeight / 2;
-        double above = ExtraRows * ReplyPitch + ReadingHeight + halfLine;
-        double below = (Spacing + ReadingHeight) * (options.Upcoming + slide) + SubtitleSpace + halfLine;
+        // When several lines end together, each leaves a gap until the rows
+        // below it have slid up. Keep those rows clear of the next singer.
+        int slide = options.Transition == LineTransition.Slide
+            ? MaxExtraRows + (options.Upcoming > 0 ? 1 : 0) : 0;
+        double halfLine = Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
+        double above = ReadingHeight + halfLine;
+        double below = (Spacing + ReadingHeight) * (options.Upcoming + slide + MaxExtraRows)
+            + SubtitleSpace + MaxExtraRows * ExtraHeight + halfLine;
         return (above, below);
     }
 
@@ -150,7 +157,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             scale = Math.Min(scale, grid.CellHeight / (tallest + ReadingHeight + 20));
 
         double above = 0, below = 0;
-        if (ExtraRows > 0)
+        if (MaxExtraRows > 0)
         {
             (above, below) = Extents();
             scale = Math.Min(scale, FitHeight(grid.CellHeight, pixelScale, above, below));
@@ -205,14 +212,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     void SetPanel(int index, double x, double y, double scale, double available)
     {
         double width = available * UsableWidth;
-        var rows = panels[index].Sequences;
-        if (panels[index].Width != width)
-        {
-            var stack = sequences[index];
-            rows = new Row[stack.Length][];
-            for (int i = 0; i < stack.Length; i++)
-                rows[i] = Arrange(stack[i].Lines, width);
-        }
+        var rows = panels[index].Width == width ? panels[index].Rows : Arrange(parts[index].Lines, width);
         panels[index] = new Panel(rows, x, y, scale, width, FixedPitch(index) * scale);
     }
 
@@ -245,10 +245,9 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     }
 
     /// <summary>Wraps a sequence of phrases and records the preceding end time for row transitions.</summary>
-    Row[] Arrange(List<Phrase> phrases, double width)
+    Row[] Arrange(Phrase[] phrases, double width)
     {
         var result = new List<Row>();
-        double previousEnd = 0;
 
         foreach (var phrase in phrases)
         {
@@ -268,18 +267,74 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             {
                 Shape Measure(Style style, Measurements full) =>
                     Fit(line == notes ? full : Metrics(line, style, phrase), width);
-                var row = new Row(line, Measure(Current, current), Measure(Preview, preview), previousEnd)
+                var row = new Row(line, Measure(Current, current), Measure(Preview, preview))
                 {
                     Everyone = arrangement?.Everyone(phrase) == true,
                     Subtitle = subtitle,
                     ReadingHeight = line.Any(n => n.Reading.Length > 0) ? ReadingHeight : 0
                 };
                 result.Add(row);
-                previousEnd = row.End;
             }
         }
 
-        return result.ToArray();
+        // An interjection may start between two wrapped pieces of the same phrase.
+        var rows = result.OrderBy(row => row.Start).ToArray();
+        Schedule(rows);
+        return rows;
+    }
+
+    // Give each entrance its normal look-ahead. For lines sung together, open
+    // their previews together too, so a quick response doesn't conceal the next one.
+    void Schedule(Row[] rows)
+    {
+        int upcoming = options.Upcoming;
+        var active = new ActiveLines();
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            row.PreviousEnd = active.LastEnd;
+            active.Add(row.Start, row.End);
+            if (upcoming == 0)
+                row.PreviewFrom = row.CurrentFrom;
+            else if (i + upcoming < rows.Length)
+                rows[i + upcoming].PreviewFrom = active.LastFinished;
+        }
+
+        if (options.Transition != LineTransition.Slide)
+            AssignSlots(rows, upcoming + 1, options.PreviewSeconds);
+    }
+
+    // Rotate through the normal positions first. Borrow an extra slot only
+    // while all of them are occupied, without moving any visible preview.
+    static void AssignSlots(Row[] rows, int rotation, double previewSeconds)
+    {
+        int cursor = 0;
+        var slots = new List<Row?>(new Row?[rotation]);
+        foreach (var row in rows)
+        {
+            double enter = row.VisibleFrom(previewSeconds);
+            int slot = cursor;
+            for (int j = 0; j < rotation && slots[slot]?.End > enter; j++)
+                slot = (slot + 1) % rotation;
+            if (slots[slot]?.End > enter)
+            {
+                slot = rotation;
+                while (slot < slots.Count && slots[slot]?.End > enter)
+                    slot++;
+                if (slot == slots.Count)
+                    slots.Add(null);
+            }
+            else
+                cursor = (slot + 1) % rotation;
+
+            if (slots[slot] is { } previous)
+            {
+                row.PreviousSlotEnd = previous.End;
+                previous.NextSlotStart = row.Start;
+            }
+            row.Slot = slot;
+            slots[slot] = row;
+        }
     }
 
     sealed record Measurements((double X, double Width)[] Bounds, LyricStyles.Ink[] Inks, double[][] Readings);
