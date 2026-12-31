@@ -3,5 +3,10 @@
              xmlns:app="using:Karaokous"
              x:Class="Karaokous.SingingView" x:ClassModifier="internal"
              x:DataType="app:SingingViewModel" x:CompileBindings="True">
-    <app:PopupView DataContext="{Binding PauseOptions}" AutomationProperties.Name="Pause menu" />
+    <Grid>
+        <Border Width="{x:Static app:StageView.ProgressWidth}" Height="{Binding ProgressHeight}"
+                HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent"
+                Cursor="Hand" PointerPressed="SeekPressed" />
+        <app:PopupView DataContext="{Binding PauseOptions}" AutomationProperties.Name="Pause menu" />
+    </Grid>
 </UserControl>

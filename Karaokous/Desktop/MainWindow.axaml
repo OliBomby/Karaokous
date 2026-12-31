@@ -40,12 +40,10 @@
                 <Image Source="{Binding Logo}" Height="136.6" HorizontalAlignment="Left"
                        VerticalAlignment="Top" Margin="68.3,13.66,0,0" IsHitTestVisible="False" />
                 <app:PopupView DataContext="{Binding PlaylistActions}" />
-                <Border Background="#C3000000" Width="980" Height="80" Margin="0,72,0,0"
-                        IsVisible="{Binding Notifications.Message, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        IsHitTestVisible="False" VerticalAlignment="Top">
-                    <app:ThemeText Face="mainmenu_option_selected" Text="{Binding Notifications.Message}"
-                                   Width="920" Zoom="0.84" Alignment="Center" />
-                </Border>
+                <app:ThemeText Face="mainmenu_option_selected" Text="{Binding Notifications.Message}"
+                               Width="920" Height="80" Margin="0,72,0,0" VerticalAlignment="Top"
+                               Zoom="0.84" Alignment="Center" LyricShadow="True" IsHitTestVisible="False"
+                               IsVisible="{Binding Notifications.Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </Grid>
         </Viewbox>
     </Panel>

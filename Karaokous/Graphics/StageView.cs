@@ -8,6 +8,10 @@ namespace Karaokous;
 /// </summary>
 internal sealed class StageView : IDisposable
 {
+    public const double ProgressWidth = Canvas.Width * .4;
+    const double EndCap = .01;
+    public double ProgressHeight { get; }
+
     readonly Canvas canvas;
     readonly Settings settings;
     readonly Song song;
@@ -36,6 +40,9 @@ internal sealed class StageView : IDisposable
 
         if (embedded == null && background == null)
             background = preview ? "songs_bg_default.svg" : Assets.RandomBackground(settings.Theme);
+
+        if (!preview)
+            ProgressHeight = ProgressWidth / (canvas.Image("sing_progressbg.svg")?.Aspect ?? 12.5);
 
         if (!preview && Assets.Find(settings.Theme, "sing_progressfg.svg") is string file)
         {
@@ -144,20 +151,18 @@ internal sealed class StageView : IDisposable
     /// <param name="autoplay">Whether this performance can continue with a random playlist song.</param>
     public void DrawClock(double time = 0, double duration = 0, double wait = 0, bool autoplay = false)
     {
-        const double width = Canvas.Width * .4;
         var track = canvas.Image("sing_progressbg.svg");
-        double height = width / (track?.Aspect ?? 12.5);
         double fraction = duration > 0 ? Math.Clamp(time / duration, 0, 1) : 0;
 
-        canvas.Draw(track, 0, 0, width, height);
+        canvas.Draw(track, 0, 0, ProgressWidth, ProgressHeight);
 
         if (progress != null && fraction > 0)
-            DrawProgress(progress, width, height, fraction);
+            DrawProgress(progress, fraction);
 
         string label = ClockLabel(time, duration, wait, autoplay);
 
         canvas.Text.Label("sing-songinfo", song.Caption, 7, canvas.Height - 13.66);
-        canvas.Text.Label("sing_timetxt", label, width, height / 2, 790);
+        canvas.Text.Label("sing_timetxt", label, ProgressWidth, ProgressHeight / 2, 790);
     }
 
     internal static string ClockLabel(double time, double duration, double wait, bool autoplay)
@@ -173,14 +178,17 @@ internal sealed class StageView : IDisposable
         return $"{seconds / 60:00}:{seconds % 60:00}{prompt}{status}";
     }
 
+    /// <summary>Inverts the fill position, including the rounded caps at each end of the bar.</summary>
+    public static double ProgressFraction(double x) =>
+        Math.Clamp((x / ProgressWidth - EndCap) / (1 - 2 * EndCap), 0, 1);
+
     /// <summary>Slides the fill across the track at subpixel precision.</summary>
-    void DrawProgress(SKImage fill, double width, double height, double fraction)
+    void DrawProgress(SKImage fill, double fraction)
     {
         // Let the viewport clip the sliding fill at the left edge.
-        const double endCap = .01;
-        double pixels = width * canvas.Scale;
-        double x = pixels * (endCap + (1 - 2 * endCap) * fraction - 1);
-        var bounds = SKRect.Create((float)x, 0, (float)pixels, (float)(height * canvas.Scale));
+        double pixels = ProgressWidth * canvas.Scale;
+        double x = pixels * (EndCap + (1 - 2 * EndCap) * fraction - 1);
+        var bounds = SKRect.Create((float)x, 0, (float)pixels, (float)(ProgressHeight * canvas.Scale));
 
         // Contrast masks brighten the underlying gradient.
         bool brighten = contrast is > 1 and <= 4;

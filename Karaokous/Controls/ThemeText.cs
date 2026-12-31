@@ -26,6 +26,8 @@ internal sealed class ThemeText : Control
         AvaloniaProperty.Register<ThemeText, string>(nameof(Face), "mainmenu_comment");
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<ThemeText, double>(nameof(Zoom), 1);
+    public static readonly StyledProperty<bool> LyricShadowProperty =
+        AvaloniaProperty.Register<ThemeText, bool>(nameof(LyricShadow));
     public static readonly StyledProperty<TextAlignment> AlignmentProperty =
         AvaloniaProperty.Register<ThemeText, TextAlignment>(nameof(Alignment));
 
@@ -33,13 +35,14 @@ internal sealed class ThemeText : Control
     public System.Drawing.Color? TextColor { get => GetValue(TextColorProperty); set => SetValue(TextColorProperty, value); }
     public string Face { get => GetValue(FaceProperty); set => SetValue(FaceProperty, value); }
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
+    public bool LyricShadow { get => GetValue(LyricShadowProperty); set => SetValue(LyricShadowProperty, value); }
     public TextAlignment Alignment { get => GetValue(AlignmentProperty); set => SetValue(AlignmentProperty, value); }
 
     /// <summary>Prepares the control for measuring and drawing theme text.</summary>
     static ThemeText()
     {
         AffectsMeasure<ThemeText>(PaletteProperty, TextProperty, FaceProperty, ZoomProperty);
-        AffectsRender<ThemeText>(PaletteProperty, TextProperty, TextColorProperty, FaceProperty, ZoomProperty, AlignmentProperty);
+        AffectsRender<ThemeText>(PaletteProperty, TextProperty, TextColorProperty, FaceProperty, ZoomProperty, AlignmentProperty, LyricShadowProperty);
     }
 
     /// <summary>Resolves the text, font and style against the inherited palette.</summary>
@@ -66,6 +69,18 @@ internal sealed class ThemeText : Control
             TextAlignment.Right => remaining,
             _ => 0
         };
+
+        if (LyricShadow && GetPalette(this) is { } theme && ink.Height > 0)
+        {
+            // Fit the feathered edges to the rendered line, including long messages
+            // that have been scaled down to fit the window.
+            double shadowScale = ink.Height * scale / LyricLayout.RowSpacing;
+            double inset = Shadow.SideInset * shadowScale;
+            double shadowHeight = Shadow.SingleLineHeight * shadowScale;
+            var mask = theme.NoticeShadow(ink.Advance * LyricLayout.RowSpacing / ink.Height, singleLine: true);
+            context.DrawImage(mask, new Rect(x - inset, (Bounds.Height - shadowHeight) / 2,
+                ink.Advance * scale + 2 * inset, shadowHeight));
+        }
 
         // Let italics and outlines extend past the text advance.
         double pad = ink.Padding * scale;

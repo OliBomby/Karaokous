@@ -160,6 +160,54 @@ public sealed class VocalArrangementTests
     }
 
     [Fact]
+    public void CombinedRemembersSingersAfterOtherVoicesBorrowTheirCellsAndAfterRests()
+    {
+        Part first = new("One", []);
+        Part second = new("Two", []);
+        Part third = new("Three", []);
+        Part fourth = new("Four", []);
+        var timeline = CombinedGrid.Timeline([
+            new(first, new([new(0, 3, "One")])),
+            new(second, new([new(1, 2, "Two")])),
+            new(third, new([new(2, 4, "Three")])),
+            new(fourth, new([new(3, 5, "Four")])),
+            new(second, new([new(5, 7, "Return")])),
+            new(first, new([new(6, 8, "Answer")])),
+            new(second, new([new(11, 13, "Again")])),
+            new(first, new([new(12, 14, "Answer")]))
+        ]);
+
+        var passages = CombinedGrid.Plan(timeline);
+        Assert.Equal(2, passages.Length);
+        Assert.Equal([0, 3, 6], passages[0].Panels[0].Lines.Select(l => l.Start));
+        Assert.Equal([1, 2, 5], passages[0].Panels[1].Lines.Select(l => l.Start));
+        Assert.Equal(12, Assert.Single(passages[1].Panels[0].Lines).Start);
+        Assert.Equal(11, Assert.Single(passages[1].Panels[1].Lines).Start);
+    }
+
+    [Fact]
+    public void CombinedReservesTheCenterBeforeEveryonesEntranceEvenDuringAHold()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        settings.Lyrics.Layout = SingerLayout.Combined;
+        using var canvas = new Canvas(settings);
+        var group = new Phrase([new(8, 10, "All")]) { Shared = true };
+        var hold = new Phrase([new(4, 9, "Hold")]);
+        Part[] parts = [
+            new("One", [new([new(0, 3, "First")]), hold, group]),
+            new("Two", [new([new(1, 2, "Reply")]), new([new(5, 6, "Second reply")]), group])
+        ];
+        var arrangement = new VocalArrangement(parts, settings.Lyrics, new LyricStyles(canvas.Text, settings.Lyrics));
+        var cells = Assert.Single(arrangement.Passages).Panels;
+        Assert.Equal(2, cells.Length);
+        Assert.Contains(hold, cells[1].Lines);
+        var shared = Assert.Single(cells.SelectMany(p => p.Lines), arrangement.Everyone);
+        Assert.Contains(shared, cells[0].Lines);
+        Assert.Null(arrangement.Accent(shared));
+    }
+
+    [Fact]
     public void OneSingerWithAnOverlapAndBackingKeepsTheUsersHighlight()
     {
         using var profile = new TestProfile();

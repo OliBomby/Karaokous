@@ -21,6 +21,7 @@ internal sealed class Stage : IDisposable
     public AudioPlayer Audio { get; }
     public bool HasPitch => parts.FirstOrDefault()?.Lines.Any(p => p.Notes.Any(n => n.Pitch.HasValue)) == true;
     public bool HasVideo => view.HasVideo;
+    public double ProgressHeight => Audio.Duration > 0 ? view.ProgressHeight : 0;
 
     /// <summary>
     /// Per-chart lyric offset in milliseconds. This does not change the recording or the chart.

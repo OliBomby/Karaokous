@@ -20,7 +20,7 @@ internal sealed class MenuTheme(string name) : IDisposable
     readonly Dictionary<string, Bitmap?> pictures = [];
     readonly Dictionary<(string, string, System.Drawing.Color?), Ink> labels = [];
     Bitmap? noticeShadow;
-    double noticeWidth;
+    (double Width, bool SingleLine) noticeSize;
 
     /// <summary>Loads song artwork separately from the theme's permanent pictures.</summary>
     public SongPictures Songs { get; } = new(name);
@@ -35,14 +35,14 @@ internal sealed class MenuTheme(string name) : IDisposable
     public string[] WrapLabel(string face, string text, double width) =>
         type.WrapLabel(text, Style(face), width);
 
-    /// <summary>Reuses the guest notice shadow while the menu selection changes.</summary>
-    public Bitmap NoticeShadow(double textWidth)
+    /// <summary>Caches the most recent notice mask across frames.</summary>
+    public Bitmap NoticeShadow(double textWidth, bool singleLine = false)
     {
-        if (noticeShadow != null && noticeWidth == textWidth)
+        if (noticeShadow != null && noticeSize == (textWidth, singleLine))
             return noticeShadow;
 
-        using var mask = Shadow.CreateMask(textWidth);
-        noticeWidth = textWidth;
+        using var mask = Shadow.CreateMask(textWidth, singleLine);
+        noticeSize = (textWidth, singleLine);
         return noticeShadow = Copy(mask);
     }
 

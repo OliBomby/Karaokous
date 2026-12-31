@@ -12,11 +12,19 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
 
     PauseMenu? pause;
 
+    public double ProgressHeight { get; private set => SetProperty(ref field, value); }
+    public Action<double>? SeekAt { get; private set; }
     public PopupViewModel? PauseOptions { get; private set => SetProperty(ref field, value); }
 
     /// <summary>Builds the pause overlay only while the performance menu is open.</summary>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action<int> choose)
     {
+        ProgressHeight = pause == null ? playback.Live.ProgressHeight : 0;
+        SeekAt = ProgressHeight > 0 ? x => actions.Invoke(() =>
+        {
+            var live = playback.Live;
+            live.Seek(StageView.ProgressFraction(x) * live.Audio.Duration);
+        }) : null;
         PauseOptions = pause?.CreateView(theme, height, actions.Choose(choose));
         return this;
     }
@@ -76,6 +84,11 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
             case Key.Enter:
                 if (!live.SkipBreak())
                     return Result.Next;
+                break;
+
+            case Key.Left or Key.Right when !ctrl:
+                // Use the audio clock so the video delay doesn't accumulate on repeated seeks.
+                live.Seek(Math.Max(0, live.Audio.Position) + (key == Key.Right ? 5 : -5));
                 break;
 
             case Key.F8:

@@ -2,13 +2,14 @@ using SkiaSharp;
 
 namespace Karaokous;
 
-/// <summary>Builds the soft contrast mask behind lyrics and the guest notice.</summary>
+/// <summary>Builds the soft contrast mask behind lyrics and notices.</summary>
 internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDisposable
 {
     const int Width = 400;
     const int Height = 68;
     public const double SideInset = .06 * Canvas.Width;
     public const double MaskHeight = Span * Canvas.Width;
+    public const double SingleLineHeight = 2 * TopInset * Canvas.Width;
 
     // Vertical coordinates are fractions of the reference canvas width,
     // measured down from the current row. Default row spacing is .04.
@@ -50,14 +51,15 @@ internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDis
         canvas.DrawShadow(texture, left, top, 2 * halfWidth * scale, span * Canvas.Width * scale, alpha);
     }
 
-    /// <summary>Uses two equally wide, fully visible rows for a static block of text.</summary>
-    public static SKBitmap CreateMask(double textWidth)
+    /// <summary>Centers a static mask on a single notification or a taller guest notice.</summary>
+    public static SKBitmap CreateMask(double textWidth, bool singleLine)
     {
         var bitmap = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul);
         bitmap.Erase(SKColors.Transparent);
         double half = textWidth / 2;
-        FillMask(bitmap.GetPixelSpan(), half + SideInset, Span, new(half, 0, 0),
-            new(half, LyricLayout.RowSpacing, LyricLayout.RowSpacing), default, LyricPreferences.DefaultShadowOpacity);
+        Band next = singleLine ? default : new(half, LyricLayout.RowSpacing, LyricLayout.RowSpacing);
+        FillMask(bitmap.GetPixelSpan(), half + SideInset, singleLine ? 2 * TopInset : Span,
+            new(half, 0, 0), next, default, LyricPreferences.DefaultShadowOpacity);
         return bitmap;
     }
 
