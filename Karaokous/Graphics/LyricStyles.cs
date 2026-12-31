@@ -88,8 +88,15 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
         if (options.SingerColors == SingerColorMode.Chart && !options.UsesCombinedLayout(singers.Length))
             return palette;
 
+        // Give every named singer first pick of their signature shade before
+        // the general palette fills gaps, regardless of chart order.
         foreach (var singer in singers)
-            if (!palette.ContainsKey(singer.First()))
+            if (!palette.ContainsKey(singer.Key) && SingerSignatureColors.Find(singer.Key.Name) is { } signature &&
+                assigned.Add(signature.ToArgb()))
+                Assign(singer, signature);
+
+        foreach (var singer in singers)
+            if (!palette.ContainsKey(singer.Key))
                 Assign(singer, PaletteColors.MaxBy(c => used.Min(other => Distance(c, other))));
         return palette;
 
