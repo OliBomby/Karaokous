@@ -57,7 +57,7 @@ internal sealed class Settings : IJsonOnDeserialized
     public LyricPreferences Lyrics { get; set; } = new();
     public RepositorySettings Repositories { get; set; } = new();
 
-    public bool Centered { get; set; }
+    public bool Centered { get; set; } = true;
     public bool Wrap { get; set; } = true;
     public bool Shadow { get; set; } = true;
     public bool Progressive { get; set; } = true;
@@ -97,7 +97,8 @@ internal sealed class Settings : IJsonOnDeserialized
     // Only the desktop retries on the next port when the default is busy.
     public const int DefaultPort = 8000;
 
-    public int Port { get; set; } = DefaultPort;
+    /// <summary>Zero keeps the desktop guest server off until the host enables it.</summary>
+    public int Port { get; set; }
 
     /// <summary>Whether the guest service listens beyond the local machine.</summary>
     public bool Lan { get; set; }

@@ -109,6 +109,10 @@ public sealed class NavigationTests
         var selected = settings.Lyrics.Current;
         Assert.DoesNotContain("Upcoming lyrics", Enumerable.Range(0, menu.Count).Select(menu.Title));
         Assert.DoesNotContain("High contrast", Enumerable.Range(0, menu.Count).Select(menu.Title));
+        menu.Select(Row("Singer colors"));
+        Assert.Equal("Chart", menu.Value);
+        menu.Step(1);
+        Assert.Equal("Off", menu.Value);
         menu.Select(Row("Highlight"));
         Assert.Equal("Theme", menu.Value);
         Assert.True(menu.Back());
@@ -117,6 +121,12 @@ public sealed class NavigationTests
             Enumerable.Range(0, menu.Count).Select(menu.Title));
         menu.Activate(Row("Layout"));
         Assert.Equal("Karaokous", menu.Value);
+        menu.Select(Row("Lyric position"));
+        Assert.Equal("Center", menu.Value);
+        menu.Step(1);
+        Assert.Equal("Bottom", menu.Value);
+        menu.HandleKey(Key.R, true);
+        Assert.Equal("Center", menu.Value);
         menu.Activate(Row("Rendering mode"));
         Assert.Equal("Subtitles", menu.Value);
         Assert.Contains("F8", menu.Hint);
@@ -134,9 +144,11 @@ public sealed class NavigationTests
         Assert.Equal(RenderingMode.Subtitles, saved.Rendering);
         Assert.Equal(SingerLayout.Combined, saved.Layout);
         Assert.Equal(SingerColorMode.Chart, saved.SingerColors);
-        menu.HandleKey(Key.R, true);
+        menu.Step(1);
         Assert.Equal(SingerColorMode.Off, settings.Lyrics.SingerColors);
         Assert.Equal(SingerLayout.Separate, settings.Lyrics.Layout);
+        menu.HandleKey(Key.R, true);
+        Assert.Equal(SingerColorMode.Chart, settings.Lyrics.SingerColors);
         Assert.True(menu.Back());
         menu.Activate(Row("Pronunciation"));
         Assert.DoesNotContain("Backing vocals", Enumerable.Range(0, menu.Count).Select(menu.Title));
@@ -432,6 +444,7 @@ public sealed class NavigationTests
             return menu.Parts!.Rows.SelectMany(row => row.Options).ToArray();
         }
 
+        options.SingerColors = SingerColorMode.Off;
         Assert.All(Names(), o => Assert.Null(o.TextColor));
         foreach (var mode in new[] { SingerColorMode.Automatic, SingerColorMode.Chart })
         {

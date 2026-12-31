@@ -48,11 +48,11 @@ internal sealed partial class SettingsOptions(Settings settings, Display display
             () => settings.Timeout = Defaults.Timeout),
 
         new("Webserver access", "Choose who can control Karaokous through the web interface. Changes take effect immediately.",
-            () => PhoneModes[(int)guests.Access], CycleAccess, () => guests.SetAccess(GuestAccess.Local)),
+            () => PhoneModes[(int)guests.Access], CycleAccess, () => guests.SetAccess(GuestAccess.Off)),
 
         new("Webserver address", "Press Enter to edit the guest link and QR code. Clear the address for automatic detection.",
             () => string.IsNullOrEmpty(settings.Url) ? "Automatic" : settings.Url,
-            _ => editAddress(), () => guests.SetUrl(""))
+            _ => editAddress(), () => guests.SetUrl(Defaults.Url))
     ];
 
     /// <summary>Defines theme, display and video preferences.</summary>

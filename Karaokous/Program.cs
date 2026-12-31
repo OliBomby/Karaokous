@@ -169,6 +169,8 @@ internal sealed class Program(string[] args)
     /// <summary>Parses startup options and collects positional song paths.</summary>
     internal bool ReadArguments()
     {
+        bool accessSpecified = false;
+        bool portSpecified = false;
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -177,16 +179,14 @@ internal sealed class Program(string[] args)
                     theme = args[++i];
                     break;
 
-                case "--lan":
-                    settings.Lan = true;
-                    break;
-
-                case "--local":
-                    settings.Lan = false;
+                case "--lan" or "--local":
+                    settings.Lan = args[i] == "--lan";
+                    accessSpecified = true;
                     break;
 
                 case "--port":
                     settings.Port = int.Parse(args[++i]);
+                    portSpecified = true;
                     break;
 
                 case "--url":
@@ -253,6 +253,11 @@ internal sealed class Program(string[] args)
                     break;
             }
         }
+
+        // An explicit server request uses the normal listening port unless
+        // the caller supplied a port, including zero for an ephemeral server.
+        if ((accessSpecified || serverOnly) && !portSpecified && settings.Port == 0)
+            settings.Port = Settings.DefaultPort;
 
         return true;
     }

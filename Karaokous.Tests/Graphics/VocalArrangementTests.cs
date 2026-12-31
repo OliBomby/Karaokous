@@ -99,6 +99,7 @@ public sealed class VocalArrangementTests
         var group = new Phrase([new(4, 6, "All")]) { Shared = true };
         var parts = Singers.Select(s => s with { Lines = [.. s.Lines, group] }).ToArray();
         VocalArrangement Arrange(Part[] voices) => new(voices, p, styles);
+        p.SingerColors = SingerColorMode.Off;
         Assert.False(Arrange(parts).Combined);
         p.SingerColors = SingerColorMode.Automatic;
         Assert.False(Arrange(parts[..2]).Combined);

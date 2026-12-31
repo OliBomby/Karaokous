@@ -16,9 +16,29 @@ namespace Karaokous.Tests;
 public sealed class GuestTests
 {
     [Fact]
-    public void DefaultsToPort8000()
+    public void NewProfilesKeepTheDesktopServerOffUntilRequested()
     {
-        Assert.Equal(8000, new Settings().Port);
+        using var profile = new TestProfile();
+        Settings Launch(params string[] args)
+        {
+            var program = new Karaokous.Program(args);
+            Assert.True(program.ReadArguments());
+            return program.ConfigureLibrary();
+        }
+
+        var defaults = Launch();
+        Assert.False(defaults.Lan);
+        Assert.Equal(0, defaults.Port);
+        Assert.Empty(defaults.Url);
+        Assert.Equal(8000, Launch("--local").Port);
+        Assert.Equal(8000, Launch("--lan").Port);
+        Assert.True(Launch("--lan").Lan);
+        Assert.Equal(8000, Launch("--server-only").Port);
+        Assert.Equal(0, Launch("--port", "0", "--lan").Port);
+        Assert.Equal(0, Launch("--server-only", "--port", "0").Port);
+        new Settings { Port = 8123, Lan = true }.Save();
+        Assert.Equal(8123, Launch().Port);
+        Assert.True(Launch().Lan);
     }
 
     [AvaloniaFact]
@@ -46,7 +66,7 @@ public sealed class GuestTests
         using var profile = new TestProfile();
         using var port = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         port.Start();
-        var settings = new Settings { Port = ((IPEndPoint)port.LocalEndpoint).Port, Normalize = false };
+        var settings = new Settings { Port = ((IPEndPoint)port.LocalEndpoint).Port, Lan = false, Normalize = false };
         port.Stop();
         using var host = DesktopHost.Create(settings);
         var desktop = host.Services.GetRequiredService<Desktop>();
@@ -104,6 +124,12 @@ public sealed class GuestTests
             Press(Key.Enter);
             Assert.Equal(original.Url, guests.Address.Url);
             Assert.Equal("", Storage.Load<Settings>("settings.json").Url);
+
+            Press(Key.Up);
+            Assert.Equal("Webserver access", Assert.Single(menu.Rows, r => r.Selected).Title);
+            Press(Key.R, RawInputModifiers.Control);
+            Assert.Equal(GuestAccess.Off, guests.Access);
+            Assert.Null(guests.Address);
         }
         finally
         {
@@ -119,7 +145,7 @@ public sealed class GuestTests
 
         Assert.True(adapters.First(GuestAddress.IsLanAddress).ToString() == "192.168.1.23",
             "ignore a disconnected adapter before the Wi-Fi address");
-        Assert.True(GuestAddress.For(new Settings()).Text == local, "local-only server stays on loopback");
+        Assert.Equal(local, GuestAddress.For(new Settings { Port = 8000, Lan = false }).Text);
 
         var lan = new GuestAddress("192.0.2.1:8001", "");
 
@@ -156,7 +182,7 @@ public sealed class GuestTests
         var token = TestContext.Current.CancellationToken;
         var catalog = new Catalog();
         catalog.Scan([profile.Songs], token: token);
-        var settings = new Settings { Port = 0 };
+        var settings = new Settings { Port = 0, Lan = false };
         await using var app = Remote.Start(settings, catalog, new Playlist(settings));
         using var phone = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
         const string url = "/api/getDataBase.json?sort=title&order=descending";
@@ -207,7 +233,7 @@ public sealed class GuestTests
         var library = profile.ScanLibrary();
         var root = profile.Songs;
 
-        var settings = new Settings { Port = 0 };
+        var settings = new Settings { Port = 0, Lan = false };
         var q = new Playlist(settings);
         await using var app = Remote.Start(settings, library, q);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };

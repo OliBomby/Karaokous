@@ -185,7 +185,7 @@ Run the following examples from the extracted player folder. On Windows, use `.\
 
 ### Guest server
 
-By default the desktop listens on [port 8000](http://127.0.0.1:8000) on this computer and tries 8001 if the default port is busy. Use `--lan` only on a trusted network. Anyone who can reach the guest page can edit the queue.
+The desktop guest server is off by default. Use `--local` to enable it on this computer or `--lan` to allow local network access. The desktop uses [port 8000](http://127.0.0.1:8000) when first enabled and tries 8001 if that port is busy. Anyone who can reach the guest page can edit the queue.
 
 ```sh
 ./Karaokous --lan --port 8000 "$HOME/Songs"

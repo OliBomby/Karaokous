@@ -67,7 +67,8 @@ internal sealed partial class SettingsOptions
                 n => n switch { 400 => "Regular", 500 => "Medium", 700 => "Bold", 800 => "Extra bold", _ => "Theme" }),
             Choice<(int Width, bool Outside)>("Outline thickness",
                 "Outside keeps the full letter. Centered covers its edge. Theme uses Outside for custom fonts.",
-                () => (p.Outline, p.OutsideOutline), v => (p.Outline, p.OutsideOutline) = v, (-1, false),
+                () => (p.Outline, p.OutsideOutline), v => (p.Outline, p.OutsideOutline) = v,
+                (Defaults.Lyrics.Outline, Defaults.Lyrics.OutsideOutline),
                 [(-1, false), (0, false), (1, true), (3, true), (4, true), (6, true),
                     (1, false), (3, false), (4, false), (6, false)], OutlineLabel),
             Count("Shadow opacity", "0% turns the shadow off. At 100% the center is fully opaque.",
@@ -106,7 +107,7 @@ internal sealed partial class SettingsOptions
             Color("Furigana", "Set the color of the small readings above the lyrics. Theme follows the lyric color.",
                 () => p.ReadingColor, v => p.ReadingColor = v),
             Mode("Singer colors", "Automatic fills in missing chart colors. Chart uses only supplied colors unless the layout is combined.",
-                () => p.SingerColors, v => p.SingerColors = v)
+                () => p.SingerColors, v => p.SingerColors = v, Defaults.Lyrics.SingerColors)
         ];
     }
 
