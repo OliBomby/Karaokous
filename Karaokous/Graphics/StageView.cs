@@ -60,18 +60,25 @@ internal sealed class StageView : IDisposable
     /// <summary>Reopens the decoder after a seek, applying the chart's video offset.</summary>
     public void OpenVideo(double time)
     {
+        if (settings.Video && song.Video != null)
+        {
+            try
+            {
+                double position = time + song.VideoGap;
+                if (video == null)
+                    video = new VideoPlayer(song.Video, position);
+                else
+                    video.Seek(position);
+                return;
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine(e.Message);
+            }
+        }
+
         video?.Dispose();
         video = null;
-
-        try
-        {
-            if (settings.Video && song.Video != null)
-                video = new VideoPlayer(song.Video, time + song.VideoGap);
-        }
-        catch (Exception e)
-        {
-            Console.Error.WriteLine(e.Message);
-        }
     }
 
     /// <summary>Draws the still stage shown while the singer chooses a part.</summary>

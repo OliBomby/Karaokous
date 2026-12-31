@@ -8,6 +8,7 @@ namespace Karaokous;
 /// </summary>
 internal sealed class Stage : IDisposable
 {
+    readonly Lock seekGate = new();
     readonly Canvas canvas;
     readonly StageView view;
     readonly Settings settings;
@@ -93,15 +94,17 @@ internal sealed class Stage : IDisposable
     }
 
     /// <summary>
-    /// Retires the old scene before repositioning audio and opening video at the adjusted time.
+    /// Moves both clocks together while keeping queued paints of this song valid.
     /// </summary>
     /// <param name="time">Absolute playback position in seconds.</param>
     public void Seek(double time)
     {
-        canvas.StopDrawing();
-        Audio.Seek(Math.Max(0, time));
-        lastFrame = 0;
-        view.OpenVideo(Position);
+        lock (seekGate)
+        {
+            Audio.Seek(Math.Max(0, time));
+            lastFrame = 0;
+            view.OpenVideo(Position);
+        }
     }
 
     /// <summary>
@@ -189,14 +192,16 @@ internal sealed class Stage : IDisposable
     /// <param name="autoplay">Whether to show the autoplay prompt after the last cue.</param>
     public void Draw(bool showLyrics = true, bool autoplay = false)
     {
-        double time = Position;
+        double time;
+        lock (seekGate)
+        {
+            time = Position;
+            view.DrawBackground(time, playing: !Audio.Paused);
+            if (chart == null)
+                return;
 
-        view.DrawBackground(time, playing: !Audio.Paused);
-
-        if (chart == null)
-            return;
-
-        time = DisplayPosition(time);
+            time = DisplayPosition(time);
+        }
 
         double lyricTime = time - Audio.GapMs * .001;
 

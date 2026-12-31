@@ -465,9 +465,8 @@ public sealed class AudioTests
         foreach (var key in new[] { Key.H, Key.K, Key.OemComma, Key.OemPeriod, Key.S, Key.B, Key.Up, Key.Down })
             Press(key);
 
-        desktop.KeyDown(Key.Home, KeyModifiers.Control, 768);
-        Assert.False(queued.Paint(target, 320, 180));
-        Assert.True(desktop.CreateScene()!.Paint(target, 320, 180));
+        Press(Key.Home);
+        Assert.Same(queued, desktop.CreateScene());
 
         desktop.KeyDown(Key.Pause, KeyModifiers.None, 768);
         Assert.False(desktop.CreateScene()!.Paint(target, 320, 180));

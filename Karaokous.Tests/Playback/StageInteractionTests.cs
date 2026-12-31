@@ -72,6 +72,67 @@ public sealed class StageInteractionTests
         window.Close();
     }
 
+    [Fact]
+    public async Task VideoSeeksKeepTheLastPictureAndBarsUntilTheRequestedFrameArrives()
+    {
+        using var profile = new TestProfile();
+        using var output = new DummyAudio();
+        var token = TestContext.Current.CancellationToken;
+        string movie = Path.Combine(profile.Songs, "seek.mp4");
+        using var encoder = MediaTools.Ffmpeg(
+            "-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=2",
+            "-f", "lavfi", "-i", "color=blue:s=64x36:r=30:d=2",
+            "-f", "lavfi", "-i", "anullsrc=d=6",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a",
+            "-c:v", "mpeg4", "-c:a", "aac", movie);
+        await encoder.WaitForExitAsync(token);
+        Assert.Equal(0, encoder.ExitCode);
+
+        string artwork = Path.Combine(profile.Songs, "still.png");
+        using var still = new SKBitmap(64, 64);
+        still.Erase(SKColors.Lime);
+        File.WriteAllBytes(artwork, still.Encode(SKEncodedImageFormat.Png, 100).ToArray());
+
+        var settings = new Settings { Normalize = false, Bars = (int)VideoBars.Blurred };
+        using var canvas = new Canvas(settings);
+        var song = new Song("seek.txt", "Test", "Seek", movie) { Video = movie, Background = artwork };
+        using var stage = new Stage(canvas, settings, song, new Chart([], []), [], 1);
+        stage.Audio.Pause(true);
+        var scene = canvas.CreateScene(() => stage.Draw(showLyrics: false), stage);
+        using var pixels = new SKBitmap(128, 128);
+        using var target = new SKCanvas(pixels);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        async Task<SKColor> PaintUntilReady(bool keepVideo)
+        {
+            while (true)
+            {
+                target.Clear(SKColors.Black);
+                bool pending = scene.Paint(target, 128, 128);
+                var center = pixels.GetPixel(64, 64);
+                if (keepVideo)
+                {
+                    Assert.True(center.Red > 240 || center.Blue > 240, $"Unexpected frame {center}");
+                    var bar = pixels.GetPixel(64, 12);
+                    Assert.True(bar.Red > 30 || bar.Blue > 30, $"Missing blurred bars {bar}");
+                }
+                if (!pending)
+                    return center;
+                await Task.Delay(2, timeout.Token);
+            }
+        }
+
+        Assert.True((await PaintUntilReady(false)).Red > 240);
+        stage.Seek(2.5);
+        stage.Seek(3);
+        Assert.True((await PaintUntilReady(true)).Blue > 240);
+        stage.Seek(1);
+        Assert.True((await PaintUntilReady(true)).Red > 240);
+        stage.Seek(5);
+        Assert.Equal(SKColors.Lime, await PaintUntilReady(false));
+    }
+
     [AvaloniaFact]
     public async Task NotificationsShadeOnlyTheMessageAndFadeAtTheEdges()
     {
