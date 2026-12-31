@@ -442,9 +442,14 @@ public sealed class NavigationTests
             Assert.Null(names[4].TextColor);
             Assert.Null(names[5].TextColor);
             Assert.Equal(names[1].TextColor, names[2].TextColor);
-            Assert.NotEqual(names[1].TextColor, names[3].TextColor);
+            Assert.Equal(LyricStyles.Parse("#FF5566"), names[1].TextColor);
             if (mode == SingerColorMode.Chart)
-                Assert.Equal(LyricStyles.Parse("#FF5566"), names[1].TextColor);
+                Assert.Null(names[3].TextColor);
+            else
+            {
+                Assert.NotNull(names[3].TextColor);
+                Assert.NotEqual(names[1].TextColor, names[3].TextColor);
+            }
 
             var stage = new VocalArrangement(parts, options, styles);
             for (int i = 0; i < 3; i++)

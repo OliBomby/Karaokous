@@ -32,8 +32,7 @@ internal sealed class VocalArrangement
         var leads = Leads(parts).Select(l => (l.Singer, Part: CopyShared(l.Part))).ToArray();
         int voices = leads.Select(l => l.Singer).Distinct().Count();
         var backing = parts.Where(p => p.Backing).ToArray();
-        Combined = voices > 1 && (options.Layout == SingerLayout.Combined ||
-            options.Layout == SingerLayout.Automatic && voices > 2 && options.SingerColors != SingerColorMode.Off);
+        Combined = options.UsesCombinedLayout(voices);
 
         var together = new List<Phrase>();
         if (voices > 1)

@@ -16,7 +16,7 @@ public sealed class VocalArrangementTests
         using var profile = new TestProfile();
         var settings = new Settings();
         var p = settings.Lyrics;
-        p.SingerColors = SingerColorMode.Chart;
+        p.SingerColors = SingerColorMode.Automatic;
         p.Layout = combined ? SingerLayout.Combined : SingerLayout.Separate;
         p.Current = "#FFFFFF";
         p.Highlight = "#FFFF00";
@@ -35,6 +35,57 @@ public sealed class VocalArrangementTests
         Assert.Equal(combined ? colors[0] : LyricStyles.Parse(p.Current), ink.Normal.Fill);
         Assert.Equal(combined ? System.Drawing.Color.White : colors[0], ink.Active.Fill);
         Assert.NotEqual(ink.Normal.Fill, row.Preview.Inks[0].Normal.Fill);
+    }
+
+    [Fact]
+    public void ChartColorsLeaveUnassignedSingersOnTheUsualHighlightInSeparatePanels()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        options.SingerColors = SingerColorMode.Chart;
+        options.Layout = SingerLayout.Separate;
+        options.Highlight = "#FFCC00";
+        using var canvas = new Canvas(settings);
+        var styles = new LyricStyles(canvas.Text, options);
+        var palette = styles.Palette(Singers);
+        Assert.Single(palette);
+        Assert.Equal(LyricStyles.Parse("#FF5566"), palette[Singers[0]]);
+        var arrangement = new VocalArrangement(Singers, options, styles);
+        var layout = new LyricLayout(canvas.Text, Singers, settings, arrangement);
+        var panels = layout.Panels(768);
+        foreach (int i in new[] { 1, 2 })
+        {
+            Assert.Null(arrangement.Accent(Singers[i].Lines[0]));
+            Assert.Equal(LyricStyles.Parse(options.Highlight), panels[i].Rows[0].Current.Inks[0].Active.Fill);
+        }
+    }
+
+    [Fact]
+    public void ChartColorsOnlyGenerateMissingColorsWhenTheLayoutActuallyCombinesSingers()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        options.SingerColors = SingerColorMode.Chart;
+        using var canvas = new Canvas(settings);
+        var styles = new LyricStyles(canvas.Text, options);
+        var uncolored = Singers.Select(s => s with { Color = null }).ToArray();
+
+        Assert.Empty(styles.Palette(uncolored[..2]));
+        var trio = new VocalArrangement(uncolored, options, styles);
+        Assert.True(trio.Combined);
+        var colors = styles.Palette(uncolored);
+        Assert.Equal(3, colors.Values.Distinct().Count());
+        foreach (var singer in uncolored)
+            Assert.Equal(colors[singer], trio.Accent(singer.Lines[0]));
+
+        options.Layout = SingerLayout.Separate;
+        Assert.Empty(styles.Palette(uncolored));
+        options.Layout = SingerLayout.Combined;
+        var duet = styles.Palette(Singers[..2]);
+        Assert.Equal(LyricStyles.Parse("#FF5566"), duet[Singers[0]]);
+        Assert.NotEqual(duet[Singers[0]], duet[Singers[1]]);
     }
 
     [Fact]

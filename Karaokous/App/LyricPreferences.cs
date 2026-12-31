@@ -56,6 +56,12 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
         }
     }
 
+    // The part picker and the stage need the same layout decision to agree
+    // on whether every singer needs a distinct color.
+    public bool UsesCombinedLayout(int singers) => singers > 1 &&
+        (Layout == SingerLayout.Combined ||
+         Layout == SingerLayout.Automatic && singers > 2 && SingerColors != SingerColorMode.Off);
+
     [JsonPropertyName("ChartColorMode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public int LegacyChartColorMode
     {

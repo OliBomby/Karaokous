@@ -63,10 +63,8 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
         if (options.SingerColors == SingerColorMode.Off)
             return palette;
 
-        // Claim authored colors first so an automatic choice cannot displace
-        // a later singer. Nearby shades may be intentional, especially in ASS.
-        var singers = VocalArrangement.Leads(parts).GroupBy(l => l.Singer, l => l.Part).ToArray();
         // Overlap tracks and backing lines do not make a solo a duet.
+        var singers = VocalArrangement.Leads(parts).GroupBy(l => l.Singer, l => l.Part).ToArray();
         if (singers.Length < 2)
             return palette;
 
@@ -80,13 +78,15 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
             used.Add(color);
         }
 
-        if (options.SingerColors == SingerColorMode.Chart)
-        {
-            var assigned = new HashSet<int> { Color.White.ToArgb(), normal.ToArgb() };
-            foreach (var singer in singers)
-                if (Parse(singer.Key.Color) is { } accent && assigned.Add(accent.ToArgb()))
-                    Assign(singer, accent);
-        }
+        // Reserve all usable chart colors before generating any. Nearby
+        // shades may be intentional, especially in ASS.
+        var assigned = new HashSet<int> { Color.White.ToArgb(), normal.ToArgb() };
+        foreach (var singer in singers)
+            if (Parse(singer.Key.Color) is { } accent && assigned.Add(accent.ToArgb()))
+                Assign(singer, accent);
+
+        if (options.SingerColors == SingerColorMode.Chart && !options.UsesCombinedLayout(singers.Length))
+            return palette;
 
         foreach (var singer in singers)
             if (!palette.ContainsKey(singer.First()))
