@@ -20,6 +20,8 @@ internal sealed class ThemeText : Control
 
     public static readonly StyledProperty<string?> TextProperty =
         AvaloniaProperty.Register<ThemeText, string?>(nameof(Text));
+    public static readonly StyledProperty<System.Drawing.Color?> TextColorProperty =
+        AvaloniaProperty.Register<ThemeText, System.Drawing.Color?>(nameof(TextColor));
     public static readonly StyledProperty<string> FaceProperty =
         AvaloniaProperty.Register<ThemeText, string>(nameof(Face), "mainmenu_comment");
     public static readonly StyledProperty<double> ZoomProperty =
@@ -28,6 +30,7 @@ internal sealed class ThemeText : Control
         AvaloniaProperty.Register<ThemeText, TextAlignment>(nameof(Alignment));
 
     public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
+    public System.Drawing.Color? TextColor { get => GetValue(TextColorProperty); set => SetValue(TextColorProperty, value); }
     public string Face { get => GetValue(FaceProperty); set => SetValue(FaceProperty, value); }
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
     public TextAlignment Alignment { get => GetValue(AlignmentProperty); set => SetValue(AlignmentProperty, value); }
@@ -36,11 +39,11 @@ internal sealed class ThemeText : Control
     static ThemeText()
     {
         AffectsMeasure<ThemeText>(PaletteProperty, TextProperty, FaceProperty, ZoomProperty);
-        AffectsRender<ThemeText>(PaletteProperty, TextProperty, FaceProperty, ZoomProperty, AlignmentProperty);
+        AffectsRender<ThemeText>(PaletteProperty, TextProperty, TextColorProperty, FaceProperty, ZoomProperty, AlignmentProperty);
     }
 
     /// <summary>Resolves the text, font and style against the inherited palette.</summary>
-    MenuTheme.Ink? Ink => string.IsNullOrEmpty(Text) ? null : GetValue(PaletteProperty)?.Label(Face, Text);
+    MenuTheme.Ink? Ink => string.IsNullOrEmpty(Text) ? null : GetValue(PaletteProperty)?.Label(Face, Text, TextColor);
 
     protected override Size MeasureOverride(Size availableSize)
     {

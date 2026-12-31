@@ -7,12 +7,13 @@ namespace Karaokous;
 /// <summary>
 /// Lets singers select parts and previews their placement before committing a playlist turn.
 /// </summary>
-internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenViewModel
+internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPreferences? lyrics = null) : ScreenViewModel
 {
     /// <summary>Indicates whether to keep selecting, start singing or cancel the turn.</summary>
     internal enum Result { Stay, Start, Cancel }
 
     readonly string[] names = PartNames(selection.Chart.Parts);
+    Dictionary<Part, System.Drawing.Color>? colors;
     int cursor;
 
     public SongSelection Selection => selection;
@@ -137,16 +138,25 @@ internal sealed class VocalSelectionViewModel(SongSelection selection) : ScreenV
         double step = Math.Min(.046 * Width, Math.Max(1, height - .16 * Width) / lines);
         double panelHeight = lines * step;
 
+        colors ??= lyrics == null ? [] : new LyricStyles(theme.Style, lyrics).Palette(selection.Chart.Parts);
+        System.Drawing.Color? SingerColor(int index)
+        {
+            if (index == 0 || index == Quit)
+                return null;
+            var part = selection.Chart.Parts[index - 1];
+            return colors.TryGetValue(part, out var color) ? color : null;
+        }
+
         // Preserve the open space either side of each name in the original theme.
         double widest = names.Select((name, i) =>
-            theme.Label(PopupViewModel.Face(cursor == i + 1), name).Advance).Max();
+            theme.Label(PopupViewModel.Face(cursor == i + 1), name, SingerColor(i + 1)).Advance).Max();
         double cell = Math.Min(.9 * Width / grid.Columns, widest + 1.65 * step);
         double inset = Math.Min(.76 * step, .22 * cell);
         double width = Math.Max(.25 * Width, grid.Columns * cell + .04 * Width);
 
         PopupOption Option(string name, int index, double slot, double w, double h) =>
             new(name, PopupViewModel.Face(cursor == index), slot, w, h, TextAlignment.Center,
-                choose(index));
+                choose(index), SingerColor(index));
 
         PopupRow Edge(string title, int index) =>
             new([Option(title, index, width, width - .03 * Width, .63 * step)], step);

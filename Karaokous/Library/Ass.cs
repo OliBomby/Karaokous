@@ -94,6 +94,14 @@ internal static class Ass
         var lyrics = new TimedLyrics();
         bool templates = events.Any(e => e.Source);
         bool mugen = events.Any(e => e.Style.StartsWith("Sample KM [", StringComparison.OrdinalIgnoreCase));
+        // Some Mugen projects also use Actor for effects or leave the previous
+        // actor in place. Require matching style, reading style and actor elsewhere
+        // in the cast before treating a named style as the singer.
+        var cast = events.Where(e => e.Style.Equals(e.Actor, StringComparison.OrdinalIgnoreCase) &&
+                styles.ContainsKey(e.Style + "-furigana") && !e.Style.Contains('[') &&
+                !e.Style.Equals("Default", StringComparison.OrdinalIgnoreCase))
+            .Select(e => e.Style).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var cue in events.Distinct())
         {
             if (templates && cue.Effect == "fx" || cue.Style.EndsWith("-furigana", StringComparison.OrdinalIgnoreCase))
@@ -102,7 +110,9 @@ internal static class Ass
             var notes = ParseText(cue, style, styles);
             bool singerStyle = styles.ContainsKey(cue.Style + "-furigana") ||
                 mugen && (cue.Source || styles.ContainsKey(cue.Style));
-            AddLine(lyrics, cue, new Phrase(notes), style.Accent, singerStyle);
+            bool namedSinger = cast.Count >= 2 && cast.Contains(cue.Style) &&
+                (cast.Contains(cue.Actor) || cue.Actor.StartsWith(cue.Style + " ", StringComparison.OrdinalIgnoreCase));
+            AddLine(lyrics, namedSinger ? cue with { Actor = cue.Style } : cue, new Phrase(notes), style.Accent, singerStyle);
         }
         // Mugen charts often give the last syllable a fixed hold, even when
         // the next line comes in sooner.

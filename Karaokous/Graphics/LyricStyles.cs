@@ -4,13 +4,15 @@ using System.Globalization;
 namespace Karaokous;
 
 /// <summary>Resolves each note once at layout time. User choices take precedence over chart hints.</summary>
-internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
+internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences options)
 {
-    readonly Style highlight = text.StyleFor("sing_lyricshighlight");
+    public LyricStyles(TextPainter text, LyricPreferences options) : this(text.StyleFor, options) { }
+
+    readonly Style highlight = styleFor("sing_lyricshighlight");
 
     public Style Theme(bool preview)
     {
-        var style = text.StyleFor(preview ? "sing_lyricsnext" : "sing_lyricscurrent");
+        var style = styleFor(preview ? "sing_lyricsnext" : "sing_lyricscurrent");
         return style with
         {
             Weight = options.Weight is >= 100 and <= 900 ? options.Weight : style.Weight,
@@ -51,20 +53,37 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
 
     // Keep each voice recognizable before its cue in combined mode, and during
     // the highlight in separate panels. Reject chart colors that hide the change.
-    public Color[] Palette(Part[] singers)
+    public Dictionary<Part, Color> Palette(Part[] parts)
     {
-        // Reserve both shared colors so a solo cannot be confused with a group line.
-        var used = new List<Color> { Theme(false).Fill, Highlight };
-        foreach (var singer in singers)
+        var palette = new Dictionary<Part, Color>();
+        if (options.SingerColors == SingerColorMode.Off)
+            return palette;
+
+        // Claim authored colors first so an automatic choice cannot displace
+        // a later singer. Nearby shades may be intentional, especially in ASS.
+        var singers = VocalArrangement.Leads(parts).GroupBy(l => l.Singer, l => l.Part).ToArray();
+        var normal = Theme(false).Fill;
+        var used = new List<Color> { normal, Highlight, Color.White };
+
+        void Assign(IEnumerable<Part> voice, Color color)
         {
-            var accent = options.SingerColors == SingerColorMode.Chart ? Parse(singer.Color) : null;
-            if (accent == null || accent.Value.GetBrightness() < .28f || used.Any(c => Distance(c, accent.Value) < 80))
-            {
-                accent = PaletteColors.MaxBy(c => used.Min(other => Distance(c, other)));
-            }
-            used.Add(accent.Value);
+            foreach (var part in voice)
+                palette[part] = color;
+            used.Add(color);
         }
-        return used.Skip(2).ToArray();
+
+        if (options.SingerColors == SingerColorMode.Chart)
+        {
+            var assigned = new HashSet<int> { Color.White.ToArgb(), normal.ToArgb() };
+            foreach (var singer in singers)
+                if (Parse(singer.Key.Color) is { } accent && assigned.Add(accent.ToArgb()))
+                    Assign(singer, accent);
+        }
+
+        foreach (var singer in singers)
+            if (!palette.ContainsKey(singer.First()))
+                Assign(singer, PaletteColors.MaxBy(c => used.Min(other => Distance(c, other))));
+        return palette;
 
         static double Distance(Color a, Color b) =>
             Math.Sqrt(Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2));
@@ -99,7 +118,7 @@ internal sealed class LyricStyles(TextPainter text, LyricPreferences options)
             style = style with { Fill = preview ? Dim(accent) : accent };
         var active = style with
         {
-            Fill = combined ? Highlight : singer ?? Highlight,
+            Fill = combined && singer.HasValue ? Color.White : singer ?? Highlight,
             Stroke = Parse(options.Stroke) ?? highlight.Stroke
         };
         return new(style, active, options.TextEmphasis && note.Italic);

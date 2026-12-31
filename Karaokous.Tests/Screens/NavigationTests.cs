@@ -344,6 +344,65 @@ public sealed class NavigationTests
     }
 
     [AvaloniaFact]
+    public void VocalPickerUsesTheSameColorsAsTheFullCastAndSoloSelection()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        using var host = DesktopHost.Create(settings);
+        using var theme = new MenuTheme("default");
+        using var canvas = new Canvas(settings);
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        File.WriteAllBytes(profile.Audio, []);
+        var file = Path.ChangeExtension(profile.Audio, ".ass");
+        File.WriteAllText(file, """
+            [V4+ Styles]
+            Format: Name, PrimaryColour
+            Style: Pink,&H006655FF
+            [Events]
+            Dialogue: 0,0:00:00.00,0:00:03.00,Pink,Robin,0,0,0,,One
+            Dialogue: 0,0:00:01.00,0:00:03.00,Pink,Robin,0,0,0,,Another
+            Dialogue: 0,0:00:03.00,0:00:06.00,Pink,Viola,0,0,0,,Two
+            Dialogue: 0,0:00:04.00,0:00:05.00,Choir,,0,0,0,,Response
+            """);
+        var choice = new SongSelection(file, null);
+        var parts = choice.Chart.Parts;
+        var options = settings.Lyrics;
+        var styles = new LyricStyles(canvas.Text, options);
+
+        PopupOption[] Names()
+        {
+            var menu = new VocalSelectionViewModel(choice, options);
+            menu.HandleKey(Key.Down, 768);
+            menu.RefreshView(theme, actions, 768, i => menu.Choose(i));
+            return menu.Parts!.Rows.SelectMany(row => row.Options).ToArray();
+        }
+
+        Assert.All(Names(), o => Assert.Null(o.TextColor));
+        foreach (var mode in new[] { SingerColorMode.Automatic, SingerColorMode.Chart })
+        {
+            options.SingerColors = mode;
+            var names = Names();
+            Assert.Equal(["Start", "Robin", "Robin (overlap)", "Viola", "Choir", "Quit"], names.Select(o => o.Title));
+            Assert.Null(names[0].TextColor);
+            Assert.Null(names[4].TextColor);
+            Assert.Null(names[5].TextColor);
+            Assert.Equal(names[1].TextColor, names[2].TextColor);
+            Assert.NotEqual(names[1].TextColor, names[3].TextColor);
+            if (mode == SingerColorMode.Chart)
+                Assert.Equal(LyricStyles.Parse("#FF5566"), names[1].TextColor);
+
+            var stage = new VocalArrangement(parts, options, styles);
+            for (int i = 0; i < 3; i++)
+            {
+                var solo = new VocalArrangement([parts[i]], options, styles, parts);
+                var phrase = parts[i].Lines[0];
+                Assert.Equal(names[i + 1].TextColor, stage.Accent(phrase));
+                Assert.Equal(names[i + 1].TextColor, solo.Accent(phrase));
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public void VocalPickerExplainsOverlappingLinesAndChoir()
     {
         using var profile = new TestProfile();

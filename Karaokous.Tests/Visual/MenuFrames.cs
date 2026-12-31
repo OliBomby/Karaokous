@@ -167,6 +167,8 @@ internal static class MenuFrames
                 Preview = false
             };
 
+            if (name == "group-colors")
+                settings.Lyrics.SingerColors = SingerColorMode.Automatic;
             using var host = DesktopHost.Create(settings);
             host.Start();
 
@@ -356,6 +358,7 @@ internal static class MenuFrames
         await Capture("group-track", Key.Enter, Key.Enter, Key.Down, Key.Right);
         WriteParts(chart, "Mira", "Leo", "Sam", "Sam", "Bea");
         await Capture("group-odd", Key.Enter, Key.Enter);
+        await Capture("group-colors", Key.Enter, Key.Enter, Key.Down, Key.Right);
         File.WriteAllText(chart, solo);
 
         CapturePause(folder, theme, prefix, chart);

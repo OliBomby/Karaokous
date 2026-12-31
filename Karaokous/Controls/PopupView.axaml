@@ -16,7 +16,8 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="app:PopupOption">
                                     <Button Command="{Binding Command}" Width="{Binding CellWidth}" AutomationProperties.Name="{Binding Title}">
-                                        <app:ThemeText Face="{Binding Face}" Text="{Binding Title}" Alignment="{Binding Alignment}"
+                                        <app:ThemeText Face="{Binding Face}" Text="{Binding Title}" TextColor="{Binding TextColor}"
+                                                       Alignment="{Binding Alignment}"
                                                        Width="{Binding TextWidth}" Height="{Binding TextHeight}" Margin="0,-20" />
                                     </Button>
                                 </DataTemplate>

@@ -127,7 +127,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         else
         {
             singing.Prepare(choice.Song);
-            Current = new VocalSelectionViewModel(choice);
+            Current = new VocalSelectionViewModel(choice, settings.Lyrics);
             ResetIdleTime();
         }
     }

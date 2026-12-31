@@ -70,10 +70,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     /// <param name="height">Available height in the stage's logical coordinate system.</param>
     public ReadOnlySpan<Panel> Panels(double height)
     {
-        var grid = VoiceGrid.Fit(parts.Length, height);
+        // Combined streams stack at a single full-width anchor. The current cues
+        // determine the height of that stack, even if a song has backing parts.
+        int count = arrangement?.Combined == true ? 1 : parts.Length;
+        var grid = VoiceGrid.Fit(count, height);
 
         double size = settings.LyricSize / 100d;
-        double scale = parts.Length switch
+        double scale = count switch
         {
             // A centered line needs room for two rows and half a glyph below it.
             1 => Math.Min(size, height / ((center || settings.Centered) ? 5 * RowSpacing : SlidingHeight)),
@@ -106,18 +109,18 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     (double X, double Y) PanelCenter(VoiceGrid grid, int index, double scale, double height, double tallest)
     {
         double middle = height / 2;
-        double reading = hasReadings[index] ? ReadingHeight : 0;
+        double reading = grid.Count == 1 || hasReadings[index] ? ReadingHeight : 0;
         double block = BlockHeight(reading);
 
-        if (parts.Length <= 2)
+        if (grid.Count <= 2)
         {
             // Let enlarged rows grow upward, keeping the slide clear of the song title.
             double margin = scale <= 1 ? BottomMargin * scale : BottomMargin + SlidingHeight * (scale - 1);
             double baseline = height - margin - Math.Max(0, block - SlidingHeight) * scale;
 
-            if (parts.Length == 1 && (center || settings.Centered))
+            if (grid.Count == 1 && (center || settings.Centered))
                 baseline = Math.Min(baseline, middle);
-            else if (parts.Length == 2 && index == 0)
+            else if (grid.Count == 2 && index == 0)
                 baseline = Math.Min(middle, baseline - Math.Max(SlidingHeight, tallest) * scale);
 
             return (Canvas.Width / 2d, baseline);
@@ -165,7 +168,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             }
         }
 
-        return result.ToArray();
+        // A singer can start during a wrapped line from another singer.
+        return arrangement?.Combined == true ? result.OrderBy(row => row.Start).ToArray() : result.ToArray();
     }
 
     sealed record Measurements((double X, double Width)[] Bounds, LyricStyles.Ink[] Inks, double[][] Readings);

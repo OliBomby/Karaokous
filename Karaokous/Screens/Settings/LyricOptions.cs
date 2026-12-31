@@ -40,9 +40,9 @@ internal sealed partial class SettingsOptions
         return [
             Mode("Rendering mode", "Karaokous uses this preview. Subtitles follows the chart when available. Press F8 while singing to switch.",
                 () => p.Rendering, v => p.Rendering = v),
-            Mode("Singer layout", "Automatic combines three or more singers when colors are on. Combined needs singer colors.",
+            Mode("Singer layout", "Combined puts singers in one stack. Automatic combines three or more singers when colors are on.",
                 () => p.Layout, v => p.Layout = v),
-            Toggle("Lyric position", "Place solo lyrics at the bottom or in the center.",
+            Toggle("Lyric position", "Place solo and combined lyrics at the bottom or in the center.",
                 s => s.Centered, value => settings.Centered = value, "Center", "Bottom"),
             Toggle("Dynamic word wrap", "Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.",
                 s => s.Wrap, value => settings.Wrap = value),
@@ -92,7 +92,7 @@ internal sealed partial class SettingsOptions
                 () => p.Stroke, v => p.Stroke = v),
             Color("Furigana", "Set the color of the small readings above the lyrics. Theme follows the lyric color.",
                 () => p.ReadingColor, v => p.ReadingColor = v),
-            Mode("Singer colors", "Color highlights in separate panels or unsung text in Combined. Chart uses singer colors when distinct.",
+            Mode("Singer colors", "Chart uses the song’s colors. Combined turns each singer’s colored words white as they’re sung.",
                 () => p.SingerColors, v => p.SingerColors = v)
         ];
     }

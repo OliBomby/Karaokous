@@ -18,7 +18,7 @@ internal sealed class MenuTheme(string name) : IDisposable
 
     readonly Typography type = new(name);
     readonly Dictionary<string, Bitmap?> pictures = [];
-    readonly Dictionary<(string, string), Ink> labels = [];
+    readonly Dictionary<(string, string, System.Drawing.Color?), Ink> labels = [];
     Bitmap? noticeShadow;
     double noticeWidth;
 
@@ -47,12 +47,17 @@ internal sealed class MenuTheme(string name) : IDisposable
     }
 
     /// <summary>Reuses rendered labels while bounding the cache as the user browses titles.</summary>
-    public Ink Label(string face, string text)
+    public Ink Label(string face, string text, System.Drawing.Color? textColor = null)
     {
-        if (labels.TryGetValue((face, text), out var cached))
+        if (labels.TryGetValue((face, text, textColor), out var cached))
             return cached;
 
-        var run = type.Render(text, Style(face), lyric: false);
+        var style = Style(face);
+        // Some themes use only the fill to mark selection. Keep the singer's
+        // color and underline the focused name instead.
+        if (textColor is { } color)
+            style = style with { Fill = color, Underline = face == PopupViewModel.Face(true) };
+        var run = type.Render(text, style, lyric: false);
         using var bitmap = run.Bitmap;
         var ink = new Ink(Copy(bitmap), run.Advance, run.Height, run.Padding);
 
@@ -65,7 +70,7 @@ internal sealed class MenuTheme(string name) : IDisposable
         }
 
         pixels += bitmap.Width * bitmap.Height;
-        labels.Add((face, text), ink);
+        labels.Add((face, text, textColor), ink);
 
         return ink;
     }

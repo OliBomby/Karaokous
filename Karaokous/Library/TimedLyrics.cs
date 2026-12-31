@@ -147,7 +147,7 @@ internal sealed class TimedLyrics
         }
     }
 
-    static bool CanFollow(Phrase previous, Phrase next, double tolerance)
+    internal static bool CanFollow(Phrase previous, Phrase next, double tolerance)
     {
         if (previous.End <= next.Start + TimingPrecision)
             return true;
@@ -165,7 +165,7 @@ internal sealed class TimedLyrics
 
     // A group line can end at different times for each singer. Only shorten
     // the copy on this track, including any reading of the held syllable.
-    static Phrase TrimHold(Phrase previous, double start)
+    internal static Phrase TrimHold(Phrase previous, double start)
     {
         var notes = previous.Notes.ToArray();
         var last = notes[^1];

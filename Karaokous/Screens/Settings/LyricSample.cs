@@ -21,8 +21,8 @@ internal sealed class LyricSample : IDisposable
 
     static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
     static readonly Part[] Voices = [
-        new("P1", [Example, new([new(3, 4, "Your turn", Italic: true)]), Chorus]) { Color = "#FFAA66" },
-        new("P2", [new([new(0, 1, "One", Bold: true), new(1, 2, " two"), new(2, 3, " three", Underline: true)]),
+        new("P1", [Example, Chorus]) { Color = "#FFAA66" },
+        new("P2", [new([new(3, 3.3, "One", Bold: true), new(3.3, 3.6, " two", Italic: true), new(3.6, 4, " three", Underline: true)]),
             Chorus]) { Color = "#72E89C" }
     ];
 
