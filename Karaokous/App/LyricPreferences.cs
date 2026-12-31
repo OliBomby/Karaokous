@@ -54,7 +54,7 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
             if (value == SingerColorMode.Off && Layout == SingerLayout.Combined)
                 Layout = SingerLayout.Separate;
         }
-    } = SingerColorMode.Chart;
+    } = SingerColorMode.Automatic;
 
     // The part picker and the stage need the same layout decision to agree
     // on whether every singer needs a distinct color.

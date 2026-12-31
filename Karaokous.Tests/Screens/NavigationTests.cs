@@ -110,8 +110,8 @@ public sealed class NavigationTests
         Assert.DoesNotContain("Upcoming lyrics", Enumerable.Range(0, menu.Count).Select(menu.Title));
         Assert.DoesNotContain("High contrast", Enumerable.Range(0, menu.Count).Select(menu.Title));
         menu.Select(Row("Singer colors"));
-        Assert.Equal("Chart", menu.Value);
-        menu.Step(1);
+        Assert.Equal("Automatic", menu.Value);
+        menu.Step(-1);
         Assert.Equal("Off", menu.Value);
         menu.Select(Row("Highlight"));
         Assert.Equal("Theme", menu.Value);
@@ -148,7 +148,7 @@ public sealed class NavigationTests
         Assert.Equal(SingerColorMode.Off, settings.Lyrics.SingerColors);
         Assert.Equal(SingerLayout.Separate, settings.Lyrics.Layout);
         menu.HandleKey(Key.R, true);
-        Assert.Equal(SingerColorMode.Chart, settings.Lyrics.SingerColors);
+        Assert.Equal(SingerColorMode.Automatic, settings.Lyrics.SingerColors);
         Assert.True(menu.Back());
         menu.Activate(Row("Pronunciation"));
         Assert.DoesNotContain("Backing vocals", Enumerable.Range(0, menu.Count).Select(menu.Title));

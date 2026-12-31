@@ -363,6 +363,7 @@ public sealed class VocalArrangementTests
     {
         using var profile = new TestProfile();
         var settings = new Settings();
+        settings.Lyrics.SingerColors = SingerColorMode.Off;
         settings.Lyrics.Transition = (LineTransition)transition;
         settings.Lyrics.Upcoming = upcoming;
         using var canvas = new Canvas(settings);
