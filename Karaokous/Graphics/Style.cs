@@ -7,6 +7,12 @@ namespace Karaokous;
 internal record Style(string Family, int Size, int Weight, int Slant, double Border, Color Fill, Color Stroke, string Anchor)
 {
     public bool Underline { get; init; }
+    public bool OutsideOutline { get; init; }
+    public bool UseFontSpacing { get; init; }
+
+    // Skia centers strokes on the path. When the fill covers the inner
+    // half, use twice the requested width to keep the full border outside.
+    public double StrokeWidth => OutsideOutline ? 2 * Border : Border;
 
     /// <summary>Reads the selected text asset and converts SVG attributes to drawing metrics.</summary>
     internal static Style Load(string path)

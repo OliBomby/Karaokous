@@ -13,11 +13,15 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
     public Style Theme(bool preview)
     {
         var style = styleFor(preview ? "sing_lyricsnext" : "sing_lyricscurrent");
+        bool customFont = options.Font.Length > 0 &&
+            !string.Equals(options.Font, style.Family, StringComparison.OrdinalIgnoreCase);
         return style with
         {
             Weight = options.Weight is >= 100 and <= 900 ? options.Weight : style.Weight,
             Family = options.Font.Length == 0 ? style.Family : options.Font,
+            UseFontSpacing = customFont,
             Border = options.Outline is >= 0 and <= 8 ? options.Outline : style.Border,
+            OutsideOutline = options.Outline == -1 ? customFont : options.OutsideOutline,
             Fill = LyricColor(style, preview),
             Stroke = Parse(options.Stroke) ?? style.Stroke
         };

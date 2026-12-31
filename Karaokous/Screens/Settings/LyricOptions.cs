@@ -48,7 +48,7 @@ internal sealed partial class SettingsOptions
                 s => s.Wrap, value => settings.Wrap = value),
             Count("Line spacing", "Adjust the vertical distance between lyric lines.",
                 () => p.Spacing, v => p.Spacing = v, 75, 150, 100),
-            Count("Upcoming lines", "Preview up to two lines below the current line. Choose 0 to hide previews.",
+            Count("Upcoming lines", "Preview up to two upcoming lines. Choose 0 to hide previews.",
                 () => p.Upcoming, v => p.Upcoming = v, 0, 2, 1, 1, "")
         ];
     }
@@ -60,17 +60,30 @@ internal sealed partial class SettingsOptions
             new("Lyric font size", "Resize lyrics for all singers. Use Ctrl + or Ctrl - while singing and Ctrl 0 to reset.",
                 () => $"{settings.LyricSize}%", settings.ChangeLyricSize,
                 () => settings.LyricSize = Defaults.LyricSize),
-            Choice("Lyric font", "Choose the typeface used in Karaokous mode.",
+            Choice("Lyric font", "Choose a font for Karaokous mode. Custom fonts use their own word spacing.",
                 () => p.Font, v => p.Font = v, "", ["", .. display.Canvas.Text.Fonts.Families], v => v == "" ? "Theme" : v),
             Choice("Font weight", "Choose how bold the letters look. Theme uses the default weight.",
                 () => p.Weight, v => p.Weight = v, 0, [0, 400, 500, 700, 800],
                 n => n switch { 400 => "Regular", 500 => "Medium", 700 => "Bold", 800 => "Extra bold", _ => "Theme" }),
-            Choice("Outline thickness", "Set the border width. Theme uses the default outline.",
-                () => p.Outline, v => p.Outline = v, -1, [-1, 0, 1, 4, 6],
-                n => n switch { 0 => "Off", 1 => "Thin", 4 => "Thick", 6 => "Extra thick", _ => "Theme" }),
+            Choice<(int Width, bool Outside)>("Outline thickness",
+                "Outside keeps the full letter. Centered covers its edge. Theme uses Outside for custom fonts.",
+                () => (p.Outline, p.OutsideOutline), v => (p.Outline, p.OutsideOutline) = v, (-1, false),
+                [(-1, false), (0, false), (1, true), (3, true), (4, true), (6, true),
+                    (1, false), (3, false), (4, false), (6, false)], OutlineLabel),
             Count("Shadow opacity", "0% turns the shadow off. At 100% the center is fully opaque.",
                 () => settings.Shadow ? p.ShadowOpacity : 0, SetShadow, 0, 100, LyricPreferences.DefaultShadowOpacity, 1)
         ];
+
+        static string OutlineLabel((int Width, bool Outside) choice)
+        {
+            if (choice.Width < 0)
+                return "Theme";
+            if (choice.Width == 0)
+                return "Off";
+
+            string weight = choice.Width switch { 1 => "Thin", 3 => "Medium", 4 => "Thick", _ => "Extra thick" };
+            return weight + (choice.Outside ? " (outside)" : " (centered)");
+        }
 
         void SetShadow(int percent)
         {

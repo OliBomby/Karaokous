@@ -56,9 +56,9 @@ internal sealed class Typography(string theme) : IDisposable
 
         var layout = new TextBlock { FontMapper = Fonts, MaxWidth = maxWidth };
 
-        if (lyric && text.Contains(' '))
+        if (lyric && !style.UseFontSpacing && text.Contains(' '))
         {
-            // The theme adds a fifth of an em to each lyric space.
+            // Only the theme font gets an extra fifth of an em per lyric space.
             var space = font.Modify(letterSpacing: font.FontSize / 5);
             int start = 0;
 
@@ -136,7 +136,7 @@ internal sealed class Typography(string theme) : IDisposable
                     x -= width;
             }
 
-            result[i] = (x, width + style.Border);
+            result[i] = (x, width + style.StrokeWidth);
             offset += word.EnumerateRunes().Count();
         }
 
@@ -207,7 +207,7 @@ internal sealed class Typography(string theme) : IDisposable
         using var merged = style.Weight >= 700 ? outlinePath.Simplify() : null;
         var path = merged ?? outlinePath;
         double width = Math.Round(layout.MeasuredWidth);
-        float stroke = (float)style.Border * Quality;
+        float stroke = (float)style.StrokeWidth * Quality;
 
         // The text advance excludes overhanging ink (for example an italic
         // capital). Pad both sides equally to keep the visual center fixed.
@@ -248,11 +248,16 @@ internal sealed class Typography(string theme) : IDisposable
         bool outline = stroke > 0 && style.Stroke.A != 0;
 
         if (outline)
+        {
+            if (style.OutsideOutline)
+                paint.StrokeJoin = SKStrokeJoin.Round;
             DrawPath(style.Stroke, stroke);
+        }
 
         DrawPath(style.Fill);
 
-        if (outline)
+        // Only the original centered outline paints back over the letter.
+        if (outline && !style.OutsideOutline)
         {
             paint.StrokeJoin = SKStrokeJoin.Round;
             DrawPath(style.Stroke, InnerStrokeWidth(layout, style, stroke));

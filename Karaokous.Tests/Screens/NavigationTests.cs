@@ -61,20 +61,41 @@ public sealed class NavigationTests
     }
 
     [AvaloniaFact]
-    public void LyricMenusOfferNamedColorsAndKeepSingerColorsIndependent()
+    public void LyricMenusSaveAndResetOutlineAndColorChoices()
     {
         using var profile = new TestProfile();
         var settings = new Settings();
         using var host = DesktopHost.Create(settings);
         var menu = new SettingsOptions(settings, host.Services.GetRequiredService<Display>(),
             host.Services.GetRequiredService<GuestServer>(), () => { },
-            (_, _, _, _) => Assert.Fail("Color choices should never open a text editor"),
+            (_, _, _, _) => Assert.Fail("Lyric choices should never open a text editor"),
             host.Services.GetRequiredService<BackgroundJobs>()).CreateMenu(() => { }, () => { });
 
         int Row(string title) => Enumerable.Range(0, menu.Count).Single(i => menu.Title(i) == title);
         Assert.Equal(["Game", "Lyrics", "Graphic"], Enumerable.Range(0, 3).Select(menu.Title));
         menu.Activate(Row("Lyrics"));
         Assert.False(menu.Editing);
+        menu.Activate(Row("Appearance"));
+        menu.Select(Row("Outline thickness"));
+        Assert.Equal("Theme", menu.Value);
+        menu.Step(1);
+        Assert.Equal("Off", menu.Value);
+        menu.Step(1);
+        Assert.Equal("Thin (outside)", menu.Value);
+        menu.Step(1);
+        Assert.Equal("Medium (outside)", menu.Value);
+        settings.Save();
+        var restored = Settings.Load().Lyrics;
+        Assert.Equal(3, restored.Outline);
+        Assert.True(restored.OutsideOutline);
+        for (int i = 0; i < 4; i++)
+            menu.Step(1);
+        Assert.Equal("Medium (centered)", menu.Value);
+        Assert.False(settings.Lyrics.OutsideOutline);
+        menu.HandleKey(Key.R, true);
+        Assert.Equal("Theme", menu.Value);
+        Assert.True(menu.Back());
+
         menu.Activate(Row("Colors"));
         Assert.True(menu.PreviewLyrics);
         Assert.Equal("Theme", menu.Value);

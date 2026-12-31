@@ -3,6 +3,76 @@ namespace Karaokous.Tests;
 public sealed class LyricStyleTests
 {
     [Fact]
+    public void OutsideOutlinePreservesTheLetterFillAtEveryThickness()
+    {
+        using var profile = new TestProfile();
+        using var type = new Typography("default");
+        var options = new LyricPreferences { Weight = 400, Current = "#FFFFFF", Stroke = "#000000" };
+        var styles = new LyricStyles(type.StyleFor, options);
+        Assert.False(styles.Theme(false).OutsideOutline);
+        options.Font = "DejaVu Sans";
+        Assert.True(styles.Theme(false).OutsideOutline);
+        Assert.True(styles.Theme(true).OutsideOutline);
+
+        (int Fill, int Stroke) Draw(int thickness, bool outside)
+        {
+            options.Outline = thickness;
+            options.OutsideOutline = outside;
+            var style = styles.Theme(false);
+            var note = new Syllable(0, 1, "Thin");
+            var ink = styles.Resolve(null, false, note, style, false);
+            Assert.Equal(outside, ink.Active.OutsideOutline);
+            var run = type.Render(note.Text, ink.Normal, true);
+            using var bitmap = run.Bitmap;
+            Assert.Equal(run.Advance, type.Measure([note], style)[0].Width, 5);
+            var pixels = bitmap.Pixels;
+            return (pixels.Count(c => c.Alpha >= 245 && c.Red >= 245),
+                pixels.Count(c => c.Alpha >= 245 && c.Red == 0));
+        }
+
+        var plain = Draw(0, false);
+        Assert.True(Draw(3, false).Fill < plain.Fill);
+        int previous = plain.Stroke;
+        foreach (int thickness in new[] { 1, 3, 4, 6 })
+        {
+            var outside = Draw(thickness, true);
+            Assert.Equal(plain.Fill, outside.Fill);
+            Assert.True(outside.Stroke > previous);
+            previous = outside.Stroke;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CustomFontsUseTheirOwnSpaceWidthWithinAndAcrossSyllables(bool preview)
+    {
+        using var profile = new TestProfile();
+        using var type = new Typography("default");
+        var options = new LyricPreferences { Outline = 0 };
+        var styles = new LyricStyles(type.StyleFor, options);
+
+        double Width(string text, Style style, bool lyric)
+        {
+            var run = type.Render(text, style, lyric);
+            using var bitmap = run.Bitmap;
+            return run.Advance;
+        }
+
+        const string words = "One two";
+        var theme = styles.Theme(preview);
+        double extra = Width(words, theme, true) - Width(words, theme, false);
+        Assert.InRange(extra, theme.Size / 5d - .34, theme.Size / 5d + .34);
+
+        options.Font = "DejaVu Sans";
+        var custom = styles.Theme(preview);
+        double natural = Width(words, custom, false);
+        Assert.Equal(natural, Width(words, custom, true));
+        var split = type.Measure([new(0, 1, "One "), new(1, 2, "two")], custom);
+        Assert.InRange(Math.Abs(split[1].X + split[1].Width - natural), 0, .34);
+    }
+
+    [Fact]
     public void ShadowOpacityUsesTheOriginalDefaultAndCanReachSolidBlack()
     {
         using var profile = new TestProfile();
