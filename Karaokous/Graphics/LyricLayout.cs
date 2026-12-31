@@ -1,8 +1,7 @@
 namespace Karaokous;
 
 /// <summary>
-/// Measures phrases once and places one pair of lyric rows per singer as the viewport
-/// changes.
+/// Measures phrases once and fits each singer’s active lines and previews in one cell.
 /// </summary>
 internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings,
     VocalArrangement? arrangement = null, bool center = false)
@@ -66,10 +65,64 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         public double End => Notes[^1].End;
     }
 
-    /// <summary>Wrapped rows and the position, scale and available text width for one cell.</summary>
-    public readonly record struct Panel(Row[] Rows, double X, double Y, double Scale, double Width);
+    /// <summary>Measured rows in one singer's cell. The first sequence owns the regular previews.</summary>
+    public readonly record struct Panel(Row[][] Sequences, double X, double Y, double Scale, double Width, double Pitch)
+    {
+        public Row[] Rows => Sequences[0];
+    }
+
+    sealed class Sequence
+    {
+        public List<Phrase> Lines { get; } = [];
+        public double End { get; set; } = double.NegativeInfinity;
+    }
 
     readonly Panel[] panels = new Panel[parts.Length];
+    readonly Sequence[][] sequences = parts.Select(p => Stack(p.Lines, settings.Lyrics)).ToArray();
+    public int SequenceCount => sequences.Sum(s => s.Length);
+    int? extraRows;
+    int ExtraRows => extraRows ??= sequences.Length == 0 ? 0 : sequences.Max(s => s.Length) - 1;
+
+    // Keep an entire phrase, including wrapped continuations, in the same position.
+    // Reuse a free row for later responses, even inside a long sustained line.
+    static Sequence[] Stack(Phrase[] phrases, LyricPreferences options)
+    {
+        var rows = new List<Sequence> { new() };
+        foreach (var phrase in phrases)
+        {
+            var notes = options.Main(phrase);
+            var row = rows.FirstOrDefault(r => r.End <= notes[0].Start + .001);
+            if (row == null)
+            {
+                row = new Sequence();
+                rows.Add(row);
+            }
+            row.Lines.Add(phrase);
+            row.End = notes[^1].End;
+        }
+        return rows.ToArray();
+    }
+
+    // Reserve room above the usual lyric block for simultaneous lines, leaving
+    // the space below free for the regular previews and their slide animation.
+    double LineHeight => Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border);
+    public double ReplyPitch => Math.Max(Spacing, LineHeight) + ReadingHeight + ExtraHeight;
+
+    (double Above, double Below) Extents()
+    {
+        int slide = options.Transition == LineTransition.Slide && options.Upcoming > 0 ? 1 : 0;
+        double halfLine = LineHeight / 2;
+        double above = ExtraRows * ReplyPitch + ReadingHeight + halfLine;
+        double below = (Spacing + ReadingHeight) * (options.Upcoming + slide) + SubtitleSpace + halfLine;
+        return (above, below);
+    }
+
+    double FitHeight(double cellHeight, double pixelScale, double above, double below)
+    {
+        MaxLift = settings.LyricJump == LyricJumpMode.Off ? 0
+            : Math.Min(settings.LyricJumpHeight / pixelScale, cellHeight / 4);
+        return (cellHeight - MaxLift) / (above + below);
+    }
 
     /// <summary>
     /// Reuses measured rows until the viewport or lyric size changes the available width.
@@ -96,11 +149,25 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         if (tallest > SlidingHeight)
             scale = Math.Min(scale, grid.CellHeight / (tallest + ReadingHeight + 20));
 
+        double above = 0, below = 0;
+        if (ExtraRows > 0)
+        {
+            (above, below) = Extents();
+            scale = Math.Min(scale, FitHeight(grid.CellHeight, pixelScale, above, below));
+        }
+
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
 
         for (int i = 0; i < parts.Length; i++)
         {
             var (x, y) = PanelCenter(grid, i, scale, height, tallest);
+            if (above > 0)
+            {
+                // Stay inside the cell even with large text or a short viewport.
+                double top = (height - grid.Rows * grid.CellHeight) / 2 + i / grid.Columns * grid.CellHeight;
+                double bottom = top + grid.CellHeight - below * scale;
+                y = Math.Clamp(y, Math.Min(bottom, top + above * scale + MaxLift), bottom);
+            }
             SetPanel(i, x, y, scale, available);
         }
 
@@ -111,14 +178,9 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     {
         // Reserve the entire moving block, even when previews are temporarily
         // empty. A singer's entrance must never push a held line out of its cell.
-        int slide = options.Transition == LineTransition.Slide && options.Upcoming > 0 ? 1 : 0;
-        double halfLine = Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
-        double above = ReadingHeight + halfLine;
-        double below = (Spacing + ReadingHeight) * (options.Upcoming + slide) + SubtitleSpace + halfLine;
+        var (above, below) = Extents();
         var grid = VoiceGrid.Combined(parts.Length, height, above + below);
-        MaxLift = settings.LyricJump == LyricJumpMode.Off ? 0
-            : Math.Min(settings.LyricJumpHeight / pixelScale, grid.CellHeight / 4);
-        double scale = Math.Min(settings.LyricSize / 100d * grid.Scale, (grid.CellHeight - MaxLift) / (above + below));
+        double scale = Math.Min(settings.LyricSize / 100d * grid.Scale, FitHeight(grid.CellHeight, pixelScale, above, below));
 
         // Keep the main line at mid-screen when possible. Move the outer rows
         // closer before shifting the whole grid to fit a tall preview.
@@ -143,11 +205,18 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     void SetPanel(int index, double x, double y, double scale, double available)
     {
         double width = available * UsableWidth;
-        var rows = panels[index].Width == width ? panels[index].Rows : Arrange(parts[index], width);
-        panels[index] = new Panel(rows, x, y, scale, width);
+        var rows = panels[index].Sequences;
+        if (panels[index].Width != width)
+        {
+            var stack = sequences[index];
+            rows = new Row[stack.Length][];
+            for (int i = 0; i < stack.Length; i++)
+                rows[i] = Arrange(stack[i].Lines, width);
+        }
+        panels[index] = new Panel(rows, x, y, scale, width, FixedPitch(index) * scale);
     }
 
-    /// <summary>Converts a singer's grid cell to the anchor of the two lyric rows.</summary>
+    /// <summary>Converts a singer's grid cell to the anchor of its main lyric row.</summary>
     (double X, double Y) PanelCenter(VoiceGrid grid, int index, double scale, double height, double tallest)
     {
         double middle = height / 2;
@@ -175,13 +244,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return (Canvas.Width / 2d + x, middle + y - span / 2 * scale);
     }
 
-    /// <summary>Wraps one vocal part and records the preceding end time for row transitions.</summary>
-    Row[] Arrange(Part part, double width)
+    /// <summary>Wraps a sequence of phrases and records the preceding end time for row transitions.</summary>
+    Row[] Arrange(List<Phrase> phrases, double width)
     {
         var result = new List<Row>();
         double previousEnd = 0;
 
-        foreach (var phrase in part.Lines)
+        foreach (var phrase in phrases)
         {
             var notes = LyricText.ForDisplay(options.Main(phrase));
             string subtitle = secondary ? string.Concat(phrase.Romanization.Select(n => n.Text)) : "";

@@ -9,7 +9,7 @@ namespace Karaokous;
 internal sealed class Catalog(Settings? settings = null)
 {
     // Bump when new metadata cannot be inferred from previously cached songs.
-    const int CacheVersion = 8;
+    const int CacheVersion = 9;
 
     /// <summary>
     /// Stored chart metadata and the file revision used to decide whether it can be reused.
@@ -19,11 +19,13 @@ internal sealed class Catalog(Settings? settings = null)
     {
         public bool CanReuse()
         {
-            // Recount only multi-part ASS charts affected by hold trimming or singer and choir classification.
-            if (Version is 5 or 6 or 7)
+            // Previous versions counted overlapping lines as additional voices.
+            // Reuse solo charts and formats that already counted by singer.
+            if (Version is >= 5 and <= 8)
             {
-                bool ass = Subtitle != null || Path.GetExtension(Song.File).ToLowerInvariant() is ".ass" or ".ssa";
-                return !ass || Song.Voices == 1;
+                bool timedLyrics = Subtitle != null || Path.GetExtension(Song.File).ToLowerInvariant() is
+                    ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp" or ".kfn";
+                return !timedLyrics || Song.Voices == 1;
             }
             return Version == CacheVersion;
         }

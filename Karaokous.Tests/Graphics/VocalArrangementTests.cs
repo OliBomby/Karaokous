@@ -153,6 +153,87 @@ public sealed class VocalArrangementTests
     }
 
     [Fact]
+    public void SharedResponsesStayWithEverySingerAndAppearOnceInTheCenter()
+    {
+        using var profile = new TestProfile();
+        var chart = Ass.Read("""
+            [Events]
+            Comment: 0,0:00:00.00,0:00:01.00,Sample KM [Up] - One,,0,0,0,karaoke,First
+            Comment: 0,0:00:01.00,0:00:02.00,Sample KM [Up] - Two,,0,0,0,karaoke,Second
+            Comment: 0,0:00:04.00,0:00:10.00,Sample KM [Up],,0,0,0,karaoke,Together
+            Comment: 0,0:00:05.00,0:00:06.00,Sample KM [Down],,0,0,0,karaoke,Echo
+            Comment: 0,0:00:07.00,0:00:08.00,Sample KM [Down],,0,0,0,karaoke,Again
+            """, new());
+        Assert.Equal(["One", "Two"], chart.Parts.Select(p => p.Name));
+        Assert.All(chart.Parts, p => Assert.Equal([4, 5, 7], p.Lines.Where(l => l.Shared).Select(l => l.Start)));
+
+        var settings = new Settings();
+        using var canvas = new Canvas(settings);
+        var options = settings.Lyrics;
+        var styles = new LyricStyles(canvas.Text, options);
+        var separate = new VocalArrangement(chart.Parts, options, styles);
+        Assert.Equal(3, Assert.Single(separate.Chorus).Lines.Length);
+
+        options.Layout = SingerLayout.Combined;
+        var combined = new VocalArrangement(chart.Parts, options, styles);
+        var passage = combined.Passages[^1];
+        var panel = Assert.Single(passage.Panels);
+        Assert.Equal(3, panel.Lines.Length);
+        Assert.All(panel.Lines, line => Assert.True(combined.Everyone(line)));
+        var layout = new LyricLayout(canvas.Text, passage.Panels, settings, combined);
+        var rows = layout.Panels(768)[0].Sequences;
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(10, Assert.Single(rows[0]).End);
+        Assert.Equal([5, 7], rows[1].Select(r => r.Start));
+    }
+
+    [Theory]
+    [InlineData((int)LineTransition.Slide)]
+    [InlineData((int)LineTransition.Fade)]
+    [InlineData((int)LineTransition.Instant)]
+    public void SimultaneousLinesHighlightIndependentlyAndKeepTheirPositionsOnSeek(int transition)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        var options = settings.Lyrics;
+        options.Transition = (LineTransition)transition;
+        options.Upcoming = 0;
+        options.Zoom = 100;
+        options.Highlight = "#FF0000";
+        Part part = new("One", [
+            new([new(1, 7, "Hold")]),
+            new([new(2, 4, "Echo")]),
+            new([new(2, 3, "Answer")]),
+            new([new(6, 9, "Last")])
+        ]);
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(683, 384);
+        using var lyrics = new Lyrics(canvas, [part], settings);
+
+        int[] Highlights(double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            return surface.Bitmap.Pixels.Select((c, i) => (c, i))
+                .Where(p => p.c.Red > 220 && p.c.Green < 30).Select(p => p.i).ToArray();
+        }
+
+        var lead = Highlights(1.5);
+        Assert.NotEmpty(lead);
+        var all = Highlights(2.5);
+        var two = Highlights(3.6);
+        Assert.True(all.Length > two.Length && two.Length > lead.Length);
+        Assert.Equal(lead, all.TakeLast(lead.Length));
+        Assert.Equal(lead, Highlights(5));
+        var last = Highlights(8);
+        Assert.NotEmpty(last);
+        Assert.True(last.Max() < lead.Min());
+        Assert.Equal(all, Highlights(2.5));
+    }
+
+    [Fact]
     public void CombinedTrimsBriefHoldsAcrossSingersWithoutEditingTheChart()
     {
         using var profile = new TestProfile();
@@ -269,14 +350,15 @@ public sealed class VocalArrangementTests
         options.Highlight = "#FFCC00";
         using var canvas = new Canvas(settings);
         var styles = new LyricStyles(canvas.Text, options);
-        var lead = Singers[0] with { OverlapIndex = 0 };
-        Part[] parts = [lead, lead with { OverlapIndex = 1, Lines = Singers[1].Lines }, Singers[2] with { Backing = true }];
+        var lead = Singers[0] with { Lines = [.. Singers[0].Lines, new([new(.2, .8, "Response")])] };
+        Part[] parts = [lead, Singers[2] with { Backing = true }];
 
         Assert.Empty(styles.Palette(parts));
         var arrangement = new VocalArrangement(parts, options, styles);
         var layout = new LyricLayout(canvas.Text, parts, settings, arrangement);
         foreach (var panel in layout.Panels(768))
-            Assert.Equal(LyricStyles.Parse(options.Highlight), panel.Rows[0].Current.Inks[0].Active.Fill);
+            foreach (var rows in panel.Sequences)
+                Assert.Equal(LyricStyles.Parse(options.Highlight), rows[0].Current.Inks[0].Active.Fill);
     }
 
     [Theory]

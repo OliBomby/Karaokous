@@ -99,7 +99,6 @@ public sealed class SubtitleTests
             """, new());
 
         Assert.Equal(["Viola", "Robin", "Choir"], chart.Parts.Select(p => p.Name));
-        Assert.All(chart.Parts, p => Assert.Null(p.OverlapIndex));
         var first = chart.Parts[0];
         Assert.Equal(["#FF0000", "#0000FF"], chart.Parts.Take(2).Select(p => p.Color));
         Assert.Equal(2, first.Lines[0].End);
@@ -127,14 +126,13 @@ public sealed class SubtitleTests
             """, new());
 
         var part = Assert.Single(chart.Parts);
-        Assert.Null(part.OverlapIndex);
         Assert.Equal([1, 2.56, 4.33, 6.27], part.Lines.Select(l => l.Start));
         Assert.Equal([2.56, 4.33, 6.27, 8.27], part.Lines.Select(l => l.End));
         Assert.Equal(2.4, part.Lines[0].Notes[^1].Start, 6);
     }
 
     [Fact]
-    public void AssPrefersTheMainTrackEvenWhenAnOverlapTrackIsFree()
+    public void AssTrimsHoldsAcrossNestedResponsesOnTheSamePart()
     {
         var chart = Ass.Read("""
             [Events]
@@ -144,9 +142,9 @@ public sealed class SubtitleTests
             Dialogue: 0,0:00:05.77,0:00:08.00,Default,,0,0,0,,Last
             """, new());
 
-        Assert.Equal(2, chart.Parts.Length);
-        Assert.Equal([3.96, 5.77, 8], chart.Parts[0].Lines.Select(l => l.End));
-        Assert.Equal("Echo", Assert.Single(chart.Parts[1].Lines).Notes[0].Text);
+        var part = Assert.Single(chart.Parts);
+        Assert.Equal([3.96, 3, 5.77, 8], part.Lines.Select(l => l.End));
+        Assert.Equal("Echo", part.Lines[1].Notes[0].Text);
     }
 
     [Fact]
@@ -175,8 +173,10 @@ public sealed class SubtitleTests
             Dialogue: 0,0:00:{start},0:00:{end},Default,,0,0,0,,Other
             """, new());
 
-        Assert.Equal([0, 1], chart.Parts.Select(p => p.OverlapIndex));
-        Assert.Equal(3, chart.Parts[0].Lines[0].End);
+        var part = Assert.Single(chart.Parts);
+        Assert.Equal(2, part.Lines.Length);
+        Assert.Equal(3, part.Lines[0].End);
+        Assert.True(part.Lines[1].Start < part.Lines[0].End);
     }
 
     [Fact]
@@ -190,15 +190,13 @@ public sealed class SubtitleTests
             Dialogue: 0,0:00:06.00,0:00:07.00,Sample KM [Up] - Robin,,0,0,0,,Named
             Dialogue: 0,0:00:07.00,0:00:08.00,Sample KM [Up] - Robin,Viola,0,0,0,,Actor
             """, new());
-        Assert.Equal(["P1", "P1", "Robin", "Viola"], chart.Parts.Select(p => p.Name));
-        Assert.Equal([0, 1, null, null], chart.Parts.Select(p => p.OverlapIndex));
+        Assert.Equal(["P1", "Robin", "Viola"], chart.Parts.Select(p => p.Name));
         Assert.All(chart.Parts, p => Assert.False(p.Backing));
-        Assert.Equal(2, chart.Parts[0].Lines.Length);
-        Assert.Equal(4, chart.Parts[1].Lines[0].Start);
+        Assert.Equal([1, 3, 4], chart.Parts[0].Lines.Select(l => l.Start));
     }
 
     [Fact]
-    public void ConcurrentChoirLinesRemainIndependentBackingParts()
+    public void ConcurrentChoirLinesShareOneBackingPart()
     {
         var chart = Ass.Read("""
             [Events]
@@ -207,8 +205,8 @@ public sealed class SubtitleTests
             Dialogue: 0,0:00:04.00,0:00:06.00,Choir,,0,0,0,,Second
             """, new());
 
-        Assert.Equal([false, true, true], chart.Parts.Select(p => p.Backing));
-        Assert.Equal([null, 0, 1], chart.Parts.Select(p => p.OverlapIndex));
+        Assert.Equal([false, true], chart.Parts.Select(p => p.Backing));
+        Assert.Equal([3, 4], chart.Parts[1].Lines.Select(l => l.Start));
     }
 
     [Fact]

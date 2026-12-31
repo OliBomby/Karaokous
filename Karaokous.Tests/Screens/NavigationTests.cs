@@ -121,6 +121,14 @@ public sealed class NavigationTests
             Enumerable.Range(0, menu.Count).Select(menu.Title));
         menu.Activate(Row("Layout"));
         Assert.Equal("Karaokous", menu.Value);
+        menu.Select(Row("Preview time"));
+        Assert.Equal("4 s", menu.Value);
+        menu.Step(-1);
+        Assert.Equal(3.5, settings.Lyrics.PreviewSeconds);
+        settings.Save();
+        Assert.Equal(3.5, Settings.Load().Lyrics.PreviewSeconds);
+        menu.HandleKey(Key.R, true);
+        Assert.Equal(4, settings.Lyrics.PreviewSeconds);
         menu.Select(Row("Lyric position"));
         Assert.Equal("Center", menu.Value);
         menu.Step(1);
@@ -450,33 +458,34 @@ public sealed class NavigationTests
         {
             options.SingerColors = mode;
             var names = Names();
-            Assert.Equal(["Start", "Robin", "Robin (overlap)", "Viola", "Choir", "Quit"], names.Select(o => o.Title));
+            Assert.Equal(["Start", "Robin", "Viola", "Choir", "Quit"], names.Select(o => o.Title));
             Assert.Null(names[0].TextColor);
+            Assert.Null(names[3].TextColor);
             Assert.Null(names[4].TextColor);
-            Assert.Null(names[5].TextColor);
-            Assert.Equal(names[1].TextColor, names[2].TextColor);
             Assert.Equal(LyricStyles.Parse("#FF5566"), names[1].TextColor);
             if (mode == SingerColorMode.Chart)
-                Assert.Null(names[3].TextColor);
+                Assert.Null(names[2].TextColor);
             else
             {
-                Assert.NotNull(names[3].TextColor);
-                Assert.NotEqual(names[1].TextColor, names[3].TextColor);
+                Assert.NotNull(names[2].TextColor);
+                Assert.NotEqual(names[1].TextColor, names[2].TextColor);
             }
 
             var stage = new VocalArrangement(parts, options, styles);
             for (int i = 0; i < 3; i++)
             {
                 var solo = new VocalArrangement([parts[i]], options, styles);
-                var phrase = parts[i].Lines[0];
-                Assert.Equal(names[i + 1].TextColor, stage.Accent(phrase));
-                Assert.Null(solo.Accent(phrase));
+                foreach (var phrase in parts[i].Lines)
+                {
+                    Assert.Equal(names[i + 1].TextColor, stage.Accent(phrase));
+                    Assert.Null(solo.Accent(phrase));
+                }
             }
         }
     }
 
     [AvaloniaFact]
-    public void VocalPickerExplainsOverlappingLinesAndChoir()
+    public void VocalPickerKeepsOverlappingLinesTogetherAndChoirSeparate()
     {
         using var profile = new TestProfile();
         using var host = DesktopHost.Create(new Settings());
@@ -500,19 +509,16 @@ public sealed class NavigationTests
         }
 
         var popup = Refresh();
-        Assert.Equal(["Start", "Main lyrics", "Overlapping lyrics", "Choir", "Quit"],
+        Assert.Equal(["Start", "Main lyrics", "Choir", "Quit"],
             popup.Rows.SelectMany(row => row.Options).Select(option => option.Title));
-        Assert.Contains("all parts", Assert.Single(popup.Lines));
         menu.HandleKey(Key.Down, 768);
-        Assert.Contains("main lines", Assert.Single(Refresh().Lines));
-        menu.HandleKey(Key.Down, 768);
-        Assert.Contains("overlap", Assert.Single(Refresh().Lines));
+        Assert.Equal("Sing this part", Assert.Single(Refresh().Lines));
         menu.HandleKey(Key.Down, 768);
         Assert.Contains("backing vocals", Assert.Single(Refresh().Lines));
-        menu.Choose(2);
-        Assert.Equal("Extra", Assert.Single(choice.Voices).Lines[0].Notes[0].Text);
+        menu.Choose(1);
+        Assert.Equal(["Main", "Extra"], Assert.Single(choice.Voices).Lines.Select(l => l.Notes[0].Text));
         menu.Choose(0);
-        Assert.Equal(3, choice.Voices.Length);
+        Assert.Equal(2, choice.Voices.Length);
 
         File.WriteAllText(file, """
             [Events]
@@ -523,8 +529,10 @@ public sealed class NavigationTests
             """);
         choice.Reload();
         menu = new VocalSelectionViewModel(choice);
-        Assert.Equal(["Start", "Robin", "Robin (overlap 1)", "Robin (overlap 2)", "Viola", "Quit"],
+        Assert.Equal(["Start", "Robin", "Viola", "Quit"],
             Refresh().Rows.SelectMany(row => row.Options).Select(option => option.Title));
+        menu.Choose(1);
+        Assert.Equal(3, Assert.Single(choice.Voices).Lines.Length);
     }
 
     [Fact]

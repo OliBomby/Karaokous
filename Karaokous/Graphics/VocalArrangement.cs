@@ -15,21 +15,11 @@ internal sealed class VocalArrangement
     public Color? Accent(Phrase phrase) => colors.TryGetValue(phrase, out var color) ? color : null;
     public bool Everyone(Phrase phrase) => chorus.Contains(phrase);
 
-    // True overlap tracks inherit the main part's color. Two distinct parts
-    // with the same display name (e.g. Sam P1 and Sam P2) still get their own.
-    public static IEnumerable<(Part Singer, Part Part)> Leads(Part[] parts)
-    {
-        var leads = parts.Where(p => !p.Backing);
-        var main = leads.Where(p => p.OverlapIndex == 0).ToDictionary(p => p.Name);
-        foreach (var part in leads)
-            yield return (part.OverlapIndex > 0 ? main.GetValueOrDefault(part.Name, part) : part, part);
-    }
-
     public VocalArrangement(Part[] parts, LyricPreferences options, LyricStyles styles)
     {
         // Keep the part picker's order. Give each singer a display copy of
         // group cues so two members of a trio can sing in their own colors.
-        var leads = Leads(parts).Select(l => (l.Singer, Part: CopyShared(l.Part))).ToArray();
+        var leads = parts.Where(p => !p.Backing).Select(p => (Singer: p, Part: CopyShared(p))).ToArray();
         int voices = leads.Select(l => l.Singer).Distinct().Count();
         var backing = parts.Where(p => p.Backing).ToArray();
         Combined = options.UsesCombinedLayout(voices);
@@ -47,7 +37,7 @@ internal sealed class VocalArrangement
                 together.Add(group.MinBy(c => c.Line.End).Line);
             }
             if (!Combined && together.Count > 0)
-                Chorus = [.. Merge(together), .. backing];
+                Chorus = [new Part("", together.OrderBy(l => l.Start).ToArray()), .. backing];
         }
 
         var palette = styles.Palette(parts);
@@ -80,21 +70,4 @@ internal sealed class VocalArrangement
     static Part CopyShared(Part part) => part.Lines.Any(l => l.Shared)
         ? part with { Lines = part.Lines.Select(line => line.Shared ? line with { } : line).ToArray() }
         : part;
-
-    // In separate mode the central chorus replaces the fixed singer grid.
-    static IEnumerable<Part> Merge(IEnumerable<Phrase> phrases)
-    {
-        var rows = new List<List<Phrase>>();
-        foreach (var line in phrases.OrderBy(p => p.Start))
-        {
-            var row = rows.FirstOrDefault(r => r[^1].End <= line.Start);
-            if (row == null)
-            {
-                row = [];
-                rows.Add(row);
-            }
-            row.Add(line);
-        }
-        return rows.Select(row => new Part("", row.ToArray()));
-    }
 }

@@ -63,18 +63,16 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
         if (options.SingerColors == SingerColorMode.Off)
             return palette;
 
-        // Overlap tracks and backing lines do not make a solo a duet.
-        var singers = VocalArrangement.Leads(parts).GroupBy(l => l.Singer, l => l.Part).ToArray();
+        var singers = parts.Where(p => !p.Backing).Distinct().ToArray();
         if (singers.Length < 2)
             return palette;
 
         var normal = Theme(false).Fill;
         var used = new List<Color> { normal, Highlight, Color.White };
 
-        void Assign(IEnumerable<Part> voice, Color color)
+        void Assign(Part singer, Color color)
         {
-            foreach (var part in voice)
-                palette[part] = color;
+            palette[singer] = color;
             used.Add(color);
         }
 
@@ -82,7 +80,7 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
         // shades may be intentional, especially in ASS.
         var assigned = new HashSet<int> { Color.White.ToArgb(), normal.ToArgb() };
         foreach (var singer in singers)
-            if (Parse(singer.Key.Color) is { } accent && assigned.Add(accent.ToArgb()))
+            if (Parse(singer.Color) is { } accent && assigned.Add(accent.ToArgb()))
                 Assign(singer, accent);
 
         if (options.SingerColors == SingerColorMode.Chart && !options.UsesCombinedLayout(singers.Length))
@@ -91,12 +89,12 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
         // Give every named singer first pick of their signature shade before
         // the general palette fills gaps, regardless of chart order.
         foreach (var singer in singers)
-            if (!palette.ContainsKey(singer.Key) && SingerSignatureColors.Find(singer.Key.Name) is { } signature &&
+            if (!palette.ContainsKey(singer) && SingerSignatureColors.Find(singer.Name) is { } signature &&
                 assigned.Add(signature.ToArgb()))
                 Assign(singer, signature);
 
         foreach (var singer in singers)
-            if (!palette.ContainsKey(singer.Key))
+            if (!palette.ContainsKey(singer))
                 Assign(singer, PaletteColors.MaxBy(c => used.Min(other => Distance(c, other))));
         return palette;
 

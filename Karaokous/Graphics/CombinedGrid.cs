@@ -15,23 +15,49 @@ internal static class CombinedGrid
         if (cues.Length == 0)
             return [new(double.NegativeInfinity, [])];
 
+        // A singer keeps one cell until all of their simultaneous lines finish.
+        // The layout inside the cell handles the individual start and end times.
+        var runs = cues.GroupBy(c => c.Singer).SelectMany(Runs).OrderBy(r => r.Start).ToArray();
+
         // Only change the grid geometry in a rest shared by every voice. Within
         // a passage the center cell stays put as the other cells appear and clear.
         var passages = new List<Passage>();
         var preferred = new Dictionary<Part, int>();
         double from = double.NegativeInfinity;
-        for (int first = 0; first < cues.Length;)
+        for (int first = 0; first < runs.Length;)
         {
-            double end = cues[first].Line.End;
+            double end = runs[first].End;
             int next = first + 1;
-            while (next < cues.Length && cues[next].Line.Start - end < GraceSeconds)
-                end = Math.Max(end, cues[next++].Line.End);
+            while (next < runs.Length && runs[next].Start - end < GraceSeconds)
+                end = Math.Max(end, runs[next++].End);
 
-            passages.Add(new(from, Assign(cues.AsSpan(first, next - first), preferred)));
+            passages.Add(new(from, Assign(runs.AsSpan(first, next - first), preferred)));
             from = end;
             first = next;
         }
         return passages.ToArray();
+    }
+
+    sealed record Run(Part? Singer, List<Phrase> Lines, double End)
+    {
+        public double Start => Lines[0].Start;
+    }
+
+    static IEnumerable<Run> Runs(IGrouping<Part?, Cue> singer)
+    {
+        var lines = new List<Phrase>();
+        double end = double.NegativeInfinity;
+        foreach (var cue in singer)
+        {
+            if (lines.Count > 0 && cue.Line.Start >= end)
+            {
+                yield return new Run(singer.Key, lines, end);
+                lines = [];
+            }
+            lines.Add(cue.Line);
+            end = Math.Max(end, cue.Line.End);
+        }
+        yield return new Run(singer.Key, lines, end);
     }
 
     // Only ignore timing noise at the end of a hold. Never drop a short
@@ -61,42 +87,43 @@ internal static class CombinedGrid
     {
         public int Index => index;
         public readonly List<Phrase> Lines = [];
-        public double End => Lines.Count == 0 ? double.NegativeInfinity : Lines[^1].End;
+        public double End = double.NegativeInfinity;
     }
 
     // Make all available cells known before the first entrance. A returning
     // singer may have used the third cell even if they enter first this time.
-    static int PeakVoices(ReadOnlySpan<Cue> cues)
+    static int PeakVoices(ReadOnlySpan<Run> runs)
     {
         var ends = new PriorityQueue<double, double>();
         int peak = 0;
-        foreach (var cue in cues)
+        foreach (var run in runs)
         {
-            while (ends.TryPeek(out double end, out _) && end <= cue.Line.Start)
+            while (ends.TryPeek(out double end, out _) && end <= run.Start)
                 ends.Dequeue();
-            ends.Enqueue(cue.Line.End, cue.Line.End);
+            ends.Enqueue(run.End, run.End);
             peak = Math.Max(peak, ends.Count);
         }
         return peak;
     }
 
-    static Part[] Assign(ReadOnlySpan<Cue> cues, Dictionary<Part, int> preferred)
+    static Part[] Assign(ReadOnlySpan<Run> runs, Dictionary<Part, int> preferred)
     {
-        var cells = Enumerable.Range(0, PeakVoices(cues)).Select(i => new Cell(i)).ToList();
+        var cells = Enumerable.Range(0, PeakVoices(runs)).Select(i => new Cell(i)).ToList();
         var incoming = new HashSet<int>();
         double holdUntil = double.NegativeInfinity;
         Part? lastSolo = null;
 
-        for (int i = 0; i < cues.Length; i++)
+        for (int i = 0; i < runs.Length; i++)
         {
-            var (singer, line) = cues[i];
+            var run = runs[i];
+            var singer = run.Singer;
             // A null singer represents everyone. Reserve the middle even if
             // the chorus starts partway through a soloist's sustained line.
             incoming.Clear();
             bool reserveCenter = false;
-            for (int j = i + 1; j < cues.Length && cues[j].Line.Start < line.End; j++)
+            for (int j = i + 1; j < runs.Length && runs[j].Start < run.End; j++)
             {
-                if (cues[j].Singer is not { } other)
+                if (runs[j].Singer is not { } other)
                     reserveCenter = true;
                 else if (preferred.TryGetValue(other, out int index))
                     incoming.Add(index);
@@ -104,13 +131,13 @@ internal static class CombinedGrid
                     incoming.Add(0);
             }
 
-            bool joins = i + 1 < cues.Length && cues[i + 1].Line.Start < line.End;
-            if (joins || cells.Any(c => c.End > line.Start))
-                holdUntil = Math.Max(holdUntil, line.End + GraceSeconds);
+            bool joins = i + 1 < runs.Length && runs[i + 1].Start < run.End;
+            if (joins || cells.Any(c => c.End > run.Start))
+                holdUntil = Math.Max(holdUntil, run.End + GraceSeconds);
 
-            var free = cells.Where(c => c.End <= line.Start);
+            var free = cells.Where(c => c.End <= run.Start);
             Cell? cell = null;
-            if (singer != null && line.End <= holdUntil)
+            if (singer != null && run.End <= holdUntil)
             {
                 if (reserveCenter)
                     free = free.Where(c => c.Index != 0);
@@ -133,8 +160,9 @@ internal static class CombinedGrid
                 cell = new Cell(cells.Count);
                 cells.Add(cell);
             }
-            cell.Lines.Add(line);
-            if (singer != null && line.End <= holdUntil)
+            cell.Lines.AddRange(run.Lines);
+            cell.End = run.End;
+            if (singer != null && run.End <= holdUntil)
                 preferred[singer] = cell.Index;
         }
         return cells.Select(c => new Part("", c.Lines.ToArray())).ToArray();

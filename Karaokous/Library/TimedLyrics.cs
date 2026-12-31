@@ -1,6 +1,6 @@
 namespace Karaokous;
 
-/// <summary>Collects cues in media seconds. Overlapping vocals need independent rows on stage.</summary>
+/// <summary>Collects cues in media seconds and builds one timeline per voice.</summary>
 internal sealed class TimedLyrics
 {
     const double TimingPrecision = .001;
@@ -114,36 +114,50 @@ internal sealed class TimedLyrics
 
         void AddPart(string name, bool isBacking)
         {
+            if (parts.Count >= 64)
+                throw new InvalidDataException("Too many vocal parts");
+
             var voice = tracks[(name, isBacking)];
-            var lanes = new List<List<Phrase>>();
             var phrases = voice.Select(c => c.Phrase);
             if (!isBacking)
                 phrases = phrases.Concat(shared);
 
-            foreach (var line in phrases.OrderBy(p => p.Start))
+            var lines = phrases.OrderBy(p => p.Start).Select(Normalize).ToArray();
+            TrimHolds(lines, overlapTolerance);
+            parts.Add(new Part(name, lines)
             {
-                // Try a short hold on the main track before reusing a free overlap track.
-                var lane = lanes.FirstOrDefault(l => CanFollow(l[^1], line, overlapTolerance));
-                if (lane == null)
-                {
-                    if (parts.Count + lanes.Count >= 64)
-                        throw new InvalidDataException("Too many concurrent voices");
-                    lane = [];
-                    lanes.Add(lane);
-                }
-                else if (lane[^1].End > line.Start + TimingPrecision)
-                    lane[^1] = TrimHold(lane[^1], line.Start);
-                lane.Add(Normalize(line));
-            }
+                Color = voice.FirstOrDefault(c => !c.Phrase.Shared && c.Color != null).Color ??
+                    (!isBacking && !voice.Any() ? sharedColor : null),
+                Backing = isBacking
+            });
+        }
+    }
 
-            for (int i = 0; i < lanes.Count; i++)
-                parts.Add(new Part(name, lanes[i].ToArray())
-                {
-                    OverlapIndex = lanes.Count > 1 ? i : null,
-                    Color = voice.FirstOrDefault(c => !c.Phrase.Shared && c.Color != null).Color ??
-                        (!isBacking && !voice.Any() ? sharedColor : null),
-                    Backing = isBacking
-                });
+    // A short response can end before the held line that surrounds it.
+    // Check the still-sounding lines, even when the last one has finished.
+    static void TrimHolds(Phrase[] lines, double tolerance)
+    {
+        var active = new List<int>();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            for (int j = active.Count - 1; j >= 0; j--)
+                if (lines[active[j]].End <= line.Start + TimingPrecision)
+                    active.RemoveAt(j);
+
+            for (int j = 0; j < active.Count && tolerance > 0; j++)
+            {
+                int previous = active[j];
+                if (!CanFollow(lines[previous], line, tolerance))
+                    continue;
+
+                lines[previous] = TrimHold(lines[previous], line.Start);
+                active.RemoveAt(j);
+                break;
+            }
+            if (active.Count >= 64)
+                throw new InvalidDataException("Too many simultaneous lines");
+            active.Add(i);
         }
     }
 

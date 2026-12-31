@@ -387,6 +387,50 @@ public sealed class LyricStyleTests
         }
     }
 
+    [Theory]
+    [InlineData((int)LineTransition.Slide)]
+    [InlineData((int)LineTransition.Fade)]
+    [InlineData((int)LineTransition.Instant)]
+    public void PreviewTimeControlsTheFirstLineAndResponsesWithoutDimmingTheFirstSyllable(int transition)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        var options = settings.Lyrics;
+        options.Transition = (LineTransition)transition;
+        options.Zoom = 100;
+        options.Highlight = "#FFFFFF";
+        options.Current = "#FFFFFF";
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(683, 384);
+        Part part = new("Singer", [new([new(3, 9, "Lead")]), new([new(6, 8, "Answer")])]);
+        using var lyrics = new Lyrics(canvas, [part], settings);
+
+        (int Upper, int Lower) Brightness(double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            var pixels = surface.Bitmap.Pixels;
+            int boundary = (surface.Bitmap.Height / 2 - 14) * surface.Bitmap.Width;
+            return (pixels.Take(boundary).Max(c => c.Red), pixels.Skip(boundary).Max(c => c.Red));
+        }
+
+        options.PreviewSeconds = .5;
+        Assert.Equal((0, 0), Brightness(2.49));
+        Assert.True(Brightness(2.75).Lower > 0);
+        Assert.Equal((0, 255), Brightness(3));
+        Assert.Equal((0, 255), Brightness(5.49));
+        Assert.True(Brightness(5.75).Upper > 0);
+        Assert.Equal((255, 255), Brightness(6));
+
+        options.PreviewSeconds = 0;
+        Assert.Equal((0, 0), Brightness(2.99));
+        Assert.Equal((0, 255), Brightness(3));
+        Assert.Equal((0, 255), Brightness(5.99));
+        Assert.Equal((255, 255), Brightness(6));
+    }
+
     [Fact]
     public void FadeReplacesOnlyTheFinishedRowWithoutFadingTheNextLineAgain()
     {

@@ -77,8 +77,10 @@ public sealed class ProfileTests
         Assert.Equal(1, restored.Plays["a"]);
     }
 
-    [Fact]
-    public void CatalogRecountsOldAssOverlapTracksWithoutReparsingSingleVoiceCharts()
+    [Theory]
+    [InlineData(5)]
+    [InlineData(8)]
+    public void CatalogRecountsOldAssOverlapTracksWithoutReparsingSingleVoiceCharts(int version)
     {
         using var profile = new TestProfile();
         File.WriteAllBytes(profile.Audio, []);
@@ -94,9 +96,9 @@ public sealed class ProfileTests
         catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
 
         var cache = Storage.Load<Dictionary<string, JsonNode>>("catalog.json");
-        cache[multi]["Version"] = 5;
+        cache[multi]["Version"] = version;
         cache[multi]["Song"]!["Voices"] = 2;
-        cache[single]["Version"] = 5;
+        cache[single]["Version"] = version;
         cache[single]["Song"]!["Title"] = "Already cached";
         Storage.Save("catalog.json", cache);
 

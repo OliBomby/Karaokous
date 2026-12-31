@@ -33,6 +33,8 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public int Spacing { get; set => field = Math.Clamp(value, 75, 150); } = 100;
     public int Upcoming { get; set => field = Math.Clamp(value, 0, 2); } = 1;
 
+    public double PreviewSeconds { get; set => field = Math.Clamp(value, 0, 10); } = 4;
+
     public RenderingMode Rendering { get; set; }
     public SingerLayout Layout
     {

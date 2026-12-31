@@ -39,21 +39,19 @@ public sealed class SingerSignatureColorTests
         var options = new LyricPreferences { SingerColors = SingerColorMode.Automatic };
         var styles = new LyricStyles(type.StyleFor, options);
         Part unknown = new("P1", []);
-        Part miku = new("Miku", []) { OverlapIndex = 0 };
-        Part overlap = miku with { OverlapIndex = 1 };
+        Part miku = new("Miku", [new([new(1, 4, "Hold")]), new([new(2, 3, "Response")])]);
         Part rin = new("Rin", []);
         Part len = new("Len", []);
         Part teto = new("Teto", []) { Color = "#39D6D1" };
-        Part[] cast = [unknown, miku, overlap, rin, len, teto];
+        Part[] cast = [unknown, miku, rin, len, teto];
 
         var colors = styles.Palette(cast);
         Assert.Equal(LyricStyles.Parse(teto.Color), colors[teto]);
         Assert.NotEqual(colors[teto], colors[miku]);
-        Assert.Equal(colors[miku], colors[overlap]);
         Assert.Equal(SingerSignatureColors.Find("Rin"), colors[rin]);
         Assert.Equal(SingerSignatureColors.Find("Len"), colors[len]);
         Assert.Equal(5, colors.Values.Distinct().Count());
-        Assert.Empty(styles.Palette([miku, overlap]));
+        Assert.Empty(styles.Palette([miku]));
         options.SingerColors = SingerColorMode.Off;
         Assert.Empty(styles.Palette(cast));
     }
