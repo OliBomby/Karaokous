@@ -40,6 +40,10 @@ internal sealed class Typography(string theme) : IDisposable
             style = style with { Fill = Color.FromArgb(opacity, style.Fill) };
         }
 
+        // The carousel and the jukebox use the same title face.
+        if (name == "songs_song")
+            style = style with { CacheGlyphs = true };
+
         styles[name] = style;
 
         return style;
@@ -198,14 +202,49 @@ internal sealed class Typography(string theme) : IDisposable
         return result;
     }
 
-    /// <summary>Extracts the glyph contours and the height needed to rasterize the layout.</summary>
-    static SKPath Outline(TextBlock layout, Style style, bool italic, out int height)
+    static SKFont RunFont(FontRun run, bool italic) => new(run.Typeface, run.Style.FontSize)
     {
-        // The text box uses rounded ascenders and descenders without line gap.
-        var runs = InkRuns(layout, style).ToArray();
-        int above = (int)Math.Ceiling(runs.Max(r => (float?)-r.Ascent) ?? 0);
-        height = above + (int)Math.Ceiling(runs.Max(r => (float?)r.Descent) ?? 0);
+        // A selective bold cue must still stand out in an already bold theme.
+        Embolden = run.Style.FontWeight >= 900 || run.Style.FontWeight >= 700 && !run.Typeface.IsBold,
+        SkewX = italic && !run.Typeface.IsItalic ? -.22f : 0
+    };
 
+    // Browser titles change with every arrow press. Let Skia cache individual
+    // glyphs instead of merging hundreds of bold outlines into one complex path.
+    static SKTextBlob? TitleGlyphs(FontRun[] runs, int above, out SKRect ink)
+    {
+        ink = SKRect.Empty;
+        using var builder = new SKTextBlobBuilder();
+        foreach (var run in runs)
+        {
+            if (run.Glyphs.Length == 0)
+                continue;
+
+            using var font = RunFont(run, false);
+            font.Subpixel = true;
+            font.Hinting = SKFontHinting.None;
+            var buffer = builder.AllocatePositionedRun(font, run.Glyphs.Length);
+            buffer.SetGlyphs(run.Glyphs.AsSpan());
+            var positions = buffer.Positions;
+            float offset = font.Embolden ? run.Style.FontSize / 48 : 0;
+            var shift = new SKPoint(offset, above - run.Line.BaseLine - offset);
+
+            // The blob's default bounds cover the largest glyph in the font.
+            // Use the actual ink so long credits don't fill the bitmap cache with padding.
+            var bounds = new SKRect[positions.Length];
+            font.GetGlyphWidths(buffer.Glyphs, Span<float>.Empty, bounds);
+            for (int i = 0; i < positions.Length; i++)
+            {
+                positions[i] = run.GlyphPositions[i] + shift;
+                bounds[i].Offset(positions[i]);
+                ink.Union(bounds[i]);
+            }
+        }
+        return builder.Build();
+    }
+
+    static SKPath Outline(TextBlock layout, Style style, bool italic, FontRun[] runs, int above)
+    {
         using var builder = new SKPathBuilder();
 
         foreach (var run in runs)
@@ -213,13 +252,7 @@ internal sealed class Typography(string theme) : IDisposable
             if (run.Glyphs.Length == 0)
                 continue;
 
-            using var font = new SKFont(run.Typeface, run.Style.FontSize)
-            {
-                // A selective bold cue must still stand out in an already bold theme.
-                Embolden = run.Style.FontWeight >= 900 || run.Style.FontWeight >= 700 && !run.Typeface.IsBold,
-                SkewX = italic && !run.Typeface.IsItalic ? -.22f : 0
-            };
-
+            using var font = RunFont(run, italic);
             var glyphs = MemoryMarshal.AsBytes(run.Glyphs.AsSpan());
             using var path = font.GetTextPath(glyphs, SKTextEncoding.GlyphId, run.GlyphPositions.AsSpan());
 
@@ -255,18 +288,27 @@ internal sealed class Typography(string theme) : IDisposable
             var lines = WrapLabel(text, style, MaxTextureWidth * .4 / Quality);
             layout = Layout($"{lines[0]} … {lines[^1]}", style, lyric: false);
         }
-        using var outlinePath = Outline(layout, style, italic, out int height);
+
+        // Round ascenders and descenders separately, without the line gap.
+        var runs = InkRuns(layout, style).ToArray();
+        int above = (int)Math.Ceiling(runs.Max(r => (float?)-r.Ascent) ?? 0);
+        int height = above + (int)Math.Ceiling(runs.Max(r => (float?)r.Descent) ?? 0);
+
+        var ink = SKRect.Empty;
+        using var glyphs = style.CacheGlyphs && !lyric ? TitleGlyphs(runs, above, out ink) : null;
+        using var outlinePath = glyphs == null ? Outline(layout, style, italic, runs, above) : null;
 
         // Bold outlines can overlap. Simplify the finished path so its even-odd
         // fill rule survives and letters like P and e retain their counters.
-        using var merged = style.Weight >= 700 ? outlinePath.Simplify() : null;
+        using var merged = style.Weight >= 700 ? outlinePath?.Simplify() : null;
         var path = merged ?? outlinePath;
         double width = Math.Round(Advance(layout, style));
         float stroke = (float)style.StrokeWidth * Quality;
 
         // The text advance excludes overhanging ink (for example an italic
         // capital). Pad both sides equally to keep the visual center fixed.
-        var ink = path.Bounds;
+        if (path != null)
+            ink = path.Bounds;
         double overhang = Math.Max(0, Math.Max(-ink.Left, ink.Right - width));
         int padding = 2 + (int)Math.Ceiling(stroke * 1.5) + (int)Math.Ceiling(overhang);
         int bitmapWidth = (int)Math.Ceiling(width + stroke) + 2 * padding;
@@ -279,25 +321,29 @@ internal sealed class Typography(string theme) : IDisposable
         var bitmap = new SKBitmap(bitmapWidth, bitmapHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var surface = new SKCanvas(bitmap);
 
-        PaintOutline(surface, path, layout, style, stroke, padding);
+        Paint(surface, path, glyphs, layout, style, stroke, padding);
 
         return new Raster(bitmap, (width + stroke) / Quality, (height + stroke) / Quality, (double)padding / Quality);
     }
 
     /// <summary>Paints stroke and fill while preserving the transparent counters inside letters.</summary>
-    static void PaintOutline(SKCanvas surface, SKPath path, TextBlock layout, Style style, float stroke, int padding)
+    static void Paint(SKCanvas surface, SKPath? path, SKTextBlob? glyphs, TextBlock layout,
+        Style style, float stroke, int padding)
     {
         using var paint = new SKPaint { IsAntialias = true };
 
         surface.Clear(SKColors.Transparent);
         surface.Translate(padding + stroke / 2, padding + stroke / 2);
 
-        void DrawPath(Color color, float line = 0)
+        void Draw(Color color, float line = 0)
         {
             paint.Color = new SKColor(color.R, color.G, color.B, color.A);
             paint.Style = line == 0 ? SKPaintStyle.Fill : SKPaintStyle.Stroke;
             paint.StrokeWidth = line;
-            surface.DrawPath(path, paint);
+            if (glyphs != null)
+                surface.DrawText(glyphs, 0, 0, paint);
+            else
+                surface.DrawPath(path!, paint);
         }
 
         bool outline = stroke > 0 && style.Stroke.A != 0;
@@ -306,16 +352,16 @@ internal sealed class Typography(string theme) : IDisposable
         {
             if (style.OutsideOutline)
                 paint.StrokeJoin = SKStrokeJoin.Round;
-            DrawPath(style.Stroke, stroke);
+            Draw(style.Stroke, stroke);
         }
 
-        DrawPath(style.Fill);
+        Draw(style.Fill);
 
         // Only the original centered outline paints back over the letter.
         if (outline && !style.OutsideOutline)
         {
             paint.StrokeJoin = SKStrokeJoin.Round;
-            DrawPath(style.Stroke, InnerStrokeWidth(layout, style, stroke));
+            Draw(style.Stroke, InnerStrokeWidth(layout, style, stroke));
         }
     }
 

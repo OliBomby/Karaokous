@@ -16,9 +16,13 @@ internal sealed class MenuTheme(string name) : IDisposable
     /// </summary>
     internal sealed record Ink(Bitmap Image, double Advance, double Height, double Padding);
 
+    const long LabelPixelBudget = 12_000_000;
+    readonly record struct LabelKey(string Face, string Text, System.Drawing.Color? Color);
+
     readonly Typography type = new(name);
     readonly Dictionary<string, Bitmap?> pictures = [];
-    readonly Dictionary<(string, string, System.Drawing.Color?), Ink> labels = [];
+    readonly Dictionary<LabelKey, (Ink Ink, LinkedListNode<LabelKey> Node)> labels = [];
+    readonly LinkedList<LabelKey> usage = [];
     Bitmap? noticeShadow;
     (double Width, bool SingleLine) noticeSize;
 
@@ -49,8 +53,16 @@ internal sealed class MenuTheme(string name) : IDisposable
     /// <summary>Reuses rendered labels while bounding the cache as the user browses titles.</summary>
     public Ink Label(string face, string text, System.Drawing.Color? textColor = null)
     {
-        if (labels.TryGetValue((face, text, textColor), out var cached))
-            return cached;
+        var key = new LabelKey(face, text, textColor);
+        if (labels.TryGetValue(key, out var cached))
+        {
+            if (cached.Node != usage.Last)
+            {
+                usage.Remove(cached.Node);
+                usage.AddLast(cached.Node);
+            }
+            return cached.Ink;
+        }
 
         var style = Style(face);
         // Some themes use only the fill to mark selection. Keep the singer's
@@ -61,17 +73,17 @@ internal sealed class MenuTheme(string name) : IDisposable
         using var bitmap = run.Bitmap;
         var ink = new Ink(Copy(bitmap), run.Advance, run.Height, run.Padding);
 
-        // Browsing a long song list must not retain every title. The scene
-        // graph can still reference a bitmap when it leaves this cache.
-        if (pixels > 12_000_000)
-        {
-            labels.Clear();
-            pixels = 0;
-        }
-
+        // Evict old titles individually so a long artist list can't flush the
+        // controls that are still on screen. The scene may still own the bitmap.
         pixels += bitmap.Width * bitmap.Height;
-        labels.Add((face, text, textColor), ink);
-
+        while (pixels > LabelPixelBudget && usage.First is { } oldest)
+        {
+            usage.RemoveFirst();
+            labels.Remove(oldest.Value, out var entry);
+            var size = entry.Ink.Image.PixelSize;
+            pixels -= size.Width * size.Height;
+        }
+        labels.Add(key, (ink, usage.AddLast(key)));
         return ink;
     }
 
@@ -136,8 +148,8 @@ internal sealed class MenuTheme(string name) : IDisposable
         foreach (var image in pictures.Values)
             image?.Dispose();
 
-        foreach (var ink in labels.Values)
-            ink.Image.Dispose();
+        foreach (var entry in labels.Values)
+            entry.Ink.Image.Dispose();
 
         Songs.Dispose();
         type.Dispose();

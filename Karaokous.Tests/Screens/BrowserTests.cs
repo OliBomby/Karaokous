@@ -74,6 +74,30 @@ public sealed class BrowserTests
     }
 
     [AvaloniaFact]
+    public void ScrollingLongCreditsKeepsTheBrowserControlsCached()
+    {
+        using var profile = new TestProfile();
+        using var theme = new MenuTheme("default");
+        const string hint = "Search and sort";
+        var controls = theme.Label("songs_order", hint);
+        string credits = string.Concat(Enumerable.Repeat("Mira, 星の空, Leo, ", 8));
+        var first = theme.Label("songs_song", credits);
+
+        // Render enough unique titles to exceed the cache budget. Each title
+        // changes, while the same controls are drawn on every frame.
+        long pixels = 0;
+        for (int i = 1; pixels < 14_000_000; i++)
+        {
+            var title = theme.Label("songs_song", $"{credits}Song {i}");
+            Assert.InRange(title.Padding, 0, title.Height);
+            var size = title.Image.PixelSize;
+            pixels += size.Width * size.Height;
+            Assert.Same(controls, theme.Label("songs_order", hint));
+        }
+        Assert.NotSame(first, theme.Label("songs_song", credits));
+    }
+
+    [AvaloniaFact]
     public async Task WiderBrowserFitsMoreCoversBelowTheTitle()
     {
         using var profile = new TestProfile();
