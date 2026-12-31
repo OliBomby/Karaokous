@@ -303,6 +303,45 @@ public sealed class VocalArrangementTests
         Assert.Equal(2, pair.Select(arrangement.Accent).Distinct().Count());
     }
 
+    [Theory]
+    [InlineData((int)LineTransition.Slide, 1)]
+    [InlineData((int)LineTransition.Fade, 1)]
+    [InlineData((int)LineTransition.Instant, 2)]
+    public void SharedCueKeepsBothPanelsWhenTheNextSoloIsDueForPreview(int transition, int upcoming)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        settings.Lyrics.Transition = (LineTransition)transition;
+        settings.Lyrics.Upcoming = upcoming;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(683, 384);
+
+        // Same handoff as the settings preview. With singer colors off, the
+        // panels should look just like two singers given the same words.
+        Lyrics Duet(bool shared)
+        {
+            var group = new Phrase([new(4.1, 5, "Together")]) { Shared = shared };
+            return new Lyrics(canvas, [
+                new Part("One", [new([new(0, 3, "First")]), group, new([new(7, 9.5, "Here we go")])]),
+                new Part("Two", [new([new(3, 4, "Second")]), group, new([new(8, 10, "Here we go")])])
+            ], settings);
+        }
+
+        byte[] Frame(Lyrics lyrics, double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            return surface.Bitmap.GetPixelSpan().ToArray();
+        }
+
+        using var expected = Duet(false);
+        using var actual = Duet(true);
+        foreach (double time in new[] { 3.9, 4.05, 4.6, 5.1, 4.6 })
+            Assert.Equal(Frame(expected, time), Frame(actual, time));
+    }
+
     [Fact]
     public void MugenKeepsDistinctChartShadesAndUsesEstablishedSingerStylesForConflictingActors()
     {

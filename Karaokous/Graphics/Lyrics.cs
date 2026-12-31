@@ -42,7 +42,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             passage++;
 
         var layout = layouts[passage];
-        if (chorus != null && ChorusFirst(layout.Panels(canvas.Height), time))
+        if (chorus != null && CanCenterChorus(layout.Panels(canvas.Height), time))
             layout = chorus;
         DrawPanels(layout, time);
 
@@ -65,10 +65,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
         for (int i = 0; i < panels.Length; i++)
         {
             var panel = panels[i];
-            int index = 0;
-
-            while (index < panel.Rows.Length && (slide ? time > panel.Rows[index].End : time >= panel.Rows[index].End))
-                index++;
+            int index = CurrentRow(panel.Rows, time);
 
             if (!slide)
                 PlaceFixedRows(layout, panel, index, i, time);
@@ -98,27 +95,43 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
         double Opacity, Subtitle Subtitle = default);
     readonly List<PlacedLine> textLines = [];
 
-    // When everyone sings the next line, replace the grid with one full-size
-    // center panel. Retain the grid while any soloist is still singing.
-    bool ChorusFirst(ReadOnlySpan<Panel> panels, double time)
+    int CurrentRow(Row[] rows, double time)
     {
-        double group = double.PositiveInfinity, solo = double.PositiveInfinity;
+        bool slide = options.Transition == LineTransition.Slide;
+        int index = 0;
+        while (index < rows.Length && (slide ? time > rows[index].End : time >= rows[index].End))
+            index++;
+        return index;
+    }
+
+    // The center panel replaces the whole grid. Keep the singers' panels if
+    // any individual line needs to be visible before the shared cue ends.
+    bool CanCenterChorus(ReadOnlySpan<Panel> panels, double time)
+    {
+        double chorusEnd = double.NegativeInfinity;
+        double nextSolo = double.PositiveInfinity;
         for (int i = 0; i < panels.Length; i++)
         {
             if (arrangement.Passages[0].Panels[i].Backing)
                 continue;
-            foreach (var row in panels[i].Rows)
+            var rows = panels[i].Rows;
+            int current = CurrentRow(rows, time);
+            if (current == rows.Length)
+                continue;
+
+            var row = rows[current];
+            if (row.Everyone && row.Start < time + LookAheadSeconds)
+                chorusEnd = Math.Max(chorusEnd, row.End);
+
+            for (int j = current; j < rows.Length && j <= current + options.Upcoming; j++)
             {
-                if (row.End < time)
+                if (rows[j].Everyone)
                     continue;
-                if (row.Everyone)
-                    group = Math.Min(group, row.Start);
-                else
-                    solo = Math.Min(solo, row.Start);
+                nextSolo = Math.Min(nextSolo, rows[j].Start);
                 break;
             }
         }
-        return group < time + LookAheadSeconds && group < solo && solo > time;
+        return double.IsFinite(chorusEnd) && nextSolo >= chorusEnd + LookAheadSeconds;
     }
 
     readonly record struct Subtitle(Glyph? Glyph, double Scale, double Offset)
