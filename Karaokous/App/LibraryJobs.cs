@@ -87,7 +87,7 @@ internal sealed partial class BackgroundJobs
 
         // A queued mix still needs its original video, and Ctrl+B can switch either way.
         var waiting = queue.Snapshot().Select(row => row.Entry.Song.SourceMedia).ToHashSet();
-        foreach (var song in catalog.Songs.Where(s => s.Repository == source.Id && !waiting.Contains(s.SourceMedia)))
+        foreach (var song in catalog.RepositorySongs.Where(s => s.Repository == source.Id && !waiting.Contains(s.SourceMedia)))
         {
             if (Path.GetDirectoryName(song.Audio) == source.MediaFolder)
                 File.Delete(song.Audio);

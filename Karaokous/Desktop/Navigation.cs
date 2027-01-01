@@ -105,7 +105,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <param name="autoplay">Whether the playlist picked this song after running out of requests.</param>
     public void Choose(string file, Request? request = null, bool autoplay = false)
     {
-        var song = request?.Song ?? catalog.Songs.FirstOrDefault(s => s.File == file);
+        var song = catalog.ForPlayback(file, request?.Song);
         int operation = ++revision;
         if (song != null && !jobs.IsReady(song))
         {
@@ -119,7 +119,9 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         }
 
         // Parse before closing a preview so a malformed chart leaves it intact.
-        var choice = new SongSelection(file, request, autoplay, song?.Repository);
+        if (request != null && song != null && request.Song != song)
+            request = request with { Song = song };
+        var choice = new SongSelection(song?.File ?? file, request, autoplay, song?.Repository);
         browser.ClosePreview();
 
         if (choice.Chart.Parts.Length == 1)

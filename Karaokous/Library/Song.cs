@@ -65,6 +65,10 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     public double Duration { get; init; }
     public string Collection { get; init; } = "";
 
+    /// <summary>Karaoke Mugen's chart UUID, shared by copies of the same manifest.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? MugenId { get; init; }
+
     /// <summary>Connected catalog identity. A cached recording still belongs to its remote catalog.</summary>
     public string? Repository { get; init; }
     [JsonIgnore] public bool IsRemote => Repository != null;

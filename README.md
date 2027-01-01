@@ -142,6 +142,10 @@ When an enabled repository has songs to browse, press **↑** three times from t
 | **Remote** | All songs from connected repositories, including cached songs |
 | **All** | The entire library |
 
+When a local Karaoke Mugen song and a repository song share the same valid `data.kid` UUID, Karaokous lists the song once in **All**. Even in **Remote**, picking that song uses the local chart and recording without downloading another copy. This also applies to guest requests. Different or missing IDs keep the entries separate, as do cached off-vocal mixes.
+
+If you move or remove the local recording, press **Ctrl+R** to rescan. Karaokous can then use the cached recording or download it on demand. Existing cached files stay on disk until you clear them.
+
 Cached songs use embedded artwork or a video frame for their cover when available. If no repository songs are available, the browser hides **Source** and shows local songs without overwriting your preference.
 
 When someone queues or plays a remote song, Karaokous downloads its recording and checks for playable audio before caching it. With volume normalization enabled, playback waits for a valid loudness reading. Karaokous reuses saved readings for unchanged recordings. Browsing alone leaves recordings on the server. Press **Ctrl+D** to prepare a song ahead of time.

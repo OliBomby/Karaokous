@@ -9,7 +9,7 @@ namespace Karaokous;
 internal sealed class Catalog(Settings? settings = null)
 {
     // Bump when new metadata cannot be inferred from previously cached songs.
-    const int CacheVersion = 9;
+    const int CacheVersion = 10;
 
     /// <summary>
     /// Stored chart metadata and the file revision used to decide whether it can be reused.
@@ -19,6 +19,12 @@ internal sealed class Catalog(Settings? settings = null)
     {
         public bool CanReuse()
         {
+            // Older manifests must be read once to pick up data.kid.
+            if (Version == CacheVersion)
+                return true;
+            if (Charts.IsManifest(Song.File))
+                return false;
+
             // Previous versions counted overlapping lines as additional voices.
             // Reuse solo charts and formats that already counted by singer.
             if (Version is >= 5 and <= 8)
@@ -27,7 +33,7 @@ internal sealed class Catalog(Settings? settings = null)
                     ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp" or ".kfn";
                 return !timedLyrics || Song.Voices == 1;
             }
-            return Version == CacheVersion;
+            return Version == 9;
         }
     }
 
@@ -43,9 +49,12 @@ internal sealed class Catalog(Settings? settings = null)
     }
 
     // Keep source changes instant even when a repository contains thousands of charts.
-    sealed record Snapshot(Song[] All, Song[] Local, Song[] Remote)
+    sealed record Snapshot(Song[] All, Song[] Remote, Song[] MatchedOriginals)
     {
-        readonly string[] mediaFolders = Remote.Select(s => Path.GetDirectoryName(s.Audio)!).Distinct().ToArray();
+        public Song[] Local { get; } = All.Where(s => !s.IsRemote).ToArray();
+        public IEnumerable<Song> RepositorySongs => All.Where(s => s.IsRemote).Concat(MatchedOriginals);
+        readonly string[] mediaFolders = Remote.Where(s => s.IsRemote)
+            .Select(s => Path.GetDirectoryName(s.Audio)!).Distinct().ToArray();
 
         public Song[] LocalAndCached()
         {
@@ -57,6 +66,7 @@ internal sealed class Catalog(Settings? settings = null)
     volatile Snapshot snapshot = new([], [], []);
 
     public Song[] Songs => snapshot.All;
+    public IEnumerable<Song> RepositorySongs => snapshot.RepositorySongs;
     public bool HasRemoteSongs => snapshot.Remote.Length != 0;
 
     public Song[] ForSource(SongSource source) => source switch
@@ -66,6 +76,26 @@ internal sealed class Catalog(Settings? settings = null)
         SongSource.Remote => snapshot.Remote,
         _ => snapshot.All
     };
+
+    // A drive can disappear or be added between queueing and playback. Never
+    // substitute an original recording for an explicitly selected off-vocal mix.
+    public Song? ForPlayback(string file, Song? queued)
+    {
+        var current = snapshot;
+        var song = queued ?? current.All.FirstOrDefault(s => s.File == file);
+        if (song?.MugenId is not { } id || song.OriginalAudio != null)
+            return song;
+        if (song.IsRemote && queued == null)
+            return song;
+        if (!song.IsRemote && File.Exists(song.Audio) && File.Exists(song.File))
+            return song;
+        var local = current.Local.FirstOrDefault(s => s.MugenId == id && File.Exists(s.Audio) && File.Exists(s.File));
+        if (local != null)
+            return local;
+        if (song.IsRemote)
+            return song;
+        return current.RepositorySongs.FirstOrDefault(s => s.MugenId == id && s.OriginalAudio == null) ?? song;
+    }
 
     public string[] Collections { get; private set; } = [];
 
@@ -137,17 +167,57 @@ internal sealed class Catalog(Settings? settings = null)
         // Non-default lyrics in a repository are not standalone charts.
         Parallel.ForEach(paths.Where(path => !index.InLyricsFolder(path)), parallel, Read);
 
+        // Choose the whole local chart so playback, previews and guest requests all
+        // use the lyrics that go with its recording. Keep both raw entries in the
+        // scan cache so removing a folder restores the repository on the next scan.
+        var local = fresh.Values.Select(c => c.Song)
+            .Where(s => !s.IsRemote && InCollection(s) && File.Exists(s.Audio)).ToArray();
+        var localById = new Dictionary<Guid, Song>();
+        foreach (var song in local)
+            if (song.MugenId is { } id && (!localById.TryGetValue(id, out var other) ||
+                string.CompareOrdinal(song.File, other.File) < 0))
+                localById[id] = song;
+
+        Song? LocalCopy(Song song) => song.MugenId is { } id ? localById.GetValueOrDefault(id) : null;
+
         // Read just the queued remote charts first. The saved queue must be in place
         // before any new host or phone request can rewrite it.
-        restoreQueue?.Restore(key =>
+        Song? QueuedChart(string path)
         {
             token.ThrowIfCancellationRequested();
-            string path = Mugen.ManifestPath(key);
             if (remote.Remove(path))
                 Read(path);
-            if (!fresh.TryGetValue(path, out var item) || !Include(item.Song))
-                return null;
-            return key == path ? item.Song : Companion(item.Song);
+            return fresh.GetValueOrDefault(path)?.Song;
+        }
+
+        ILookup<Guid?, Song>? previousRepositories = null;
+        restoreQueue?.Restore(key =>
+        {
+            string path = Mugen.ManifestPath(key);
+            var song = QueuedChart(path);
+            if (key != path)
+                return song != null && InCollection(song) ? Companion(song) : null;
+            if (song != null && InCollection(song))
+            {
+                if (song.IsRemote && LocalCopy(song) is { } copy)
+                    return copy;
+                if (Available(song))
+                    return song;
+            }
+
+            // A saved local path can be on a disconnected drive. Use the previous
+            // scan only to find candidates and verify the current manifest's ID.
+            if (cache.GetValueOrDefault(path)?.Song is { IsRemote: false, MugenId: { } id })
+            {
+                if (localById.TryGetValue(id, out var moved))
+                    return moved;
+                previousRepositories ??= cache.Values.Select(c => c.Song).Where(s => s.IsRemote).ToLookup(s => s.MugenId);
+                foreach (var candidate in previousRepositories[id])
+                    if (QueuedChart(candidate.File) is { } fallback && fallback.MugenId == id &&
+                        InCollection(fallback) && Available(fallback))
+                        return fallback;
+            }
+            return null;
         });
 
         if (remote.Count > 0)
@@ -166,13 +236,11 @@ internal sealed class Catalog(Settings? settings = null)
 
         Publish();
 
-        bool Include(Song song)
-        {
-            if (config?.Collection is { Length: > 0 } filter && Charts.IsManifest(song.File) &&
-                !song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase))
-                return false;
-            return song.Repository is { } id ? online.Contains(id) || media.Contains(song.Audio) : File.Exists(song.Audio);
-        }
+        bool InCollection(Song song) => config?.Collection is not { Length: > 0 } filter ||
+            !Charts.IsManifest(song.File) || song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase);
+
+        bool Available(Song song) => song.Repository is { } id
+            ? online.Contains(id) || media.Contains(song.Audio) : File.Exists(song.Audio);
 
         // Derive companions from the current media cache, never from catalog.json.
         // This also discovers mixes generated before the browser supported them.
@@ -185,14 +253,28 @@ internal sealed class Catalog(Settings? settings = null)
             Collections = charts.SelectMany(s => s.Collection.Split(", ", StringSplitOptions.RemoveEmptyEntries))
                 .Distinct().Order().ToArray();
             var entries = new List<Song>(charts.Length);
-            foreach (var song in charts.Where(Include))
+            entries.AddRange(local);
+            var matched = new HashSet<string>();
+            var originals = new List<Song>();
+            foreach (var song in charts.Where(s => s.IsRemote && InCollection(s)))
             {
-                entries.Add(song);
+                if (LocalCopy(song) is { } copy)
+                {
+                    // The Remote filter can still find the song. Keep the actual
+                    // repository path for clearing its cache and finding mixes.
+                    matched.Add(copy.File);
+                    originals.Add(song);
+                }
+                else if (Available(song))
+                    entries.Add(song);
+                else
+                    continue;
+
                 if (Companion(song) is { } mix)
                     entries.Add(mix);
             }
             var all = entries.OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
-            snapshot = new(all, all.Where(s => !s.IsRemote).ToArray(), all.Where(s => s.IsRemote).ToArray());
+            snapshot = new(all, all.Where(s => s.IsRemote || matched.Contains(s.File)).ToArray(), originals.ToArray());
         }
 
         void Read(string path)

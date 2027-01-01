@@ -122,6 +122,7 @@ internal static class Mugen
         var song = new Song(file, artist, title, audio)
         {
             Id = Charts.ChartId(file),
+            MugenId = Guid.TryParse(Field(data, "kid"), out var kid) && kid != Guid.Empty ? kid : null,
             Repository = repository?.Id,
             Video = Charts.IsVideo(recording) ? audio : null,
             Duration = Charts.Number(Field(media, "duration")),
