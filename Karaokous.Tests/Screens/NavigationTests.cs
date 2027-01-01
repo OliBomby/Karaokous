@@ -78,6 +78,9 @@ public sealed class NavigationTests
         Assert.False(menu.Editing);
         menu.Activate(Row("Appearance"));
         menu.Select(Row("Outline thickness"));
+        Assert.Equal("Thick (outside)", menu.Value);
+        for (int i = 0; i < 4; i++)
+            menu.Step(-1);
         Assert.Equal("Theme", menu.Value);
         menu.Step(1);
         Assert.Equal("Off", menu.Value);
@@ -94,7 +97,7 @@ public sealed class NavigationTests
         Assert.Equal("Medium (centered)", menu.Value);
         Assert.False(settings.Lyrics.OutsideOutline);
         menu.HandleKey(Key.R, true);
-        Assert.Equal("Theme", menu.Value);
+        Assert.Equal("Thick (outside)", menu.Value);
         Assert.True(menu.Back());
 
         menu.Activate(Row("Colors"));
@@ -143,11 +146,11 @@ public sealed class NavigationTests
         menu.HandleKey(Key.R, true);
         Assert.Equal(4, settings.Lyrics.PreviewSeconds);
         menu.Select(Row("Lyric position"));
-        Assert.Equal("Center", menu.Value);
-        menu.Step(1);
         Assert.Equal("Bottom", menu.Value);
-        menu.HandleKey(Key.R, true);
+        menu.Step(1);
         Assert.Equal("Center", menu.Value);
+        menu.HandleKey(Key.R, true);
+        Assert.Equal("Bottom", menu.Value);
         menu.Activate(Row("Rendering mode"));
         Assert.Equal("Subtitles", menu.Value);
         Assert.Contains("F8", menu.Hint);

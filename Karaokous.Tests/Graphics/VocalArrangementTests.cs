@@ -207,7 +207,7 @@ public sealed class VocalArrangementTests
         using var canvas = new Canvas(settings);
         var styles = new LyricStyles(canvas.Text, p);
         var group = new Phrase([new(0, 1, "Duet")])
-            { Shared = true, SingerSymbols = "▲ ■", GroupColor = "#E5D9FF" };
+        { Shared = true, SingerSymbols = "▲ ■", GroupColor = "#E5D9FF" };
         Part[] parts = [new("A", [group]), new("B", [group with { }]), Singers[2]];
         var combined = new VocalArrangement(parts, p, styles);
         var duet = Assert.Single(combined.Passages.SelectMany(g => g.Panels)
@@ -309,7 +309,7 @@ public sealed class VocalArrangementTests
     public void FastResponsesPreviewInSingingOrderWhileTheFirstLineIsHeld(int transition)
     {
         using var profile = new TestProfile();
-        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        var settings = new Settings { Centered = true, Shadow = false, LyricJump = LyricJumpMode.Off };
         var options = settings.Lyrics;
         options.Transition = (LineTransition)transition;
         options.Upcoming = 1;
@@ -511,6 +511,13 @@ public sealed class VocalArrangementTests
                 Assert.Equal(LyricStyles.Parse(options.Highlight), row.Current.Inks[0].Active.Fill);
     }
 
+    static Phrase BilingualLine(double start)
+    {
+        double end = start + 3;
+        var note = new Syllable(start, end, "空") { Reading = [new(start, end, "そら")] };
+        return new Phrase([note]) { Romanization = [new(start, end, "sora")] };
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
@@ -522,10 +529,8 @@ public sealed class VocalArrangementTests
         options.Layout = SingerLayout.Combined;
         options.RomanizationBelow = true;
         using var canvas = new Canvas(settings);
-        static Phrase Line(double t) => new([new Syllable(t, t + 3, "空")
-            { Reading = [new(t, t + 3, "そら")] }]) { Romanization = [new(t, t + 3, "sora")] };
         var parts = Enumerable.Range(0, voices).Select(i =>
-            new Part($"Voice {i}", i == 0 ? [Line(13), Line(16)] : [Line(17)])).ToArray();
+            new Part($"Voice {i}", i == 0 ? [BilingualLine(13), BilingualLine(16)] : [BilingualLine(17)])).ToArray();
         var arrangement = new VocalArrangement(parts, options, new LyricStyles(canvas.Text, options));
         var layout = new LyricLayout(canvas.Text, Assert.Single(arrangement.Passages).Panels, settings, arrangement);
         var panels = layout.Panels(540);
@@ -554,17 +559,16 @@ public sealed class VocalArrangementTests
         options.RomanizationBelow = true;
         options.ReadingSize = 80;
         using var canvas = new Canvas(settings);
-        var parts = Enumerable.Range(0, singers).Select(i =>
-        {
-            var note = new Syllable(0, 2, "空") { Reading = [new(0, 2, "そら")] };
-            return new Part($"Singer {i}", [new Phrase([note]) { Romanization = [new(0, 2, "Sora")] }]);
-        }).ToArray();
+        // A departing row, its successor and two upcoming lines.
+        var parts = Enumerable.Range(0, singers).Select(i => new Part($"Singer {i}",
+            [BilingualLine(0), BilingualLine(3), BilingualLine(6), BilingualLine(9)])).ToArray();
         var arrangement = new VocalArrangement(parts, options, new LyricStyles(canvas.Text, options));
         var layout = new LyricLayout(canvas.Text, Assert.Single(arrangement.Passages).Panels, settings, arrangement);
         var panels = layout.Panels(height);
         Assert.Equal(singers, panels.Length);
         double above = layout.ReadingHeight + LyricLayout.RowSpacing / 2;
-        double below = 3 * (layout.Spacing + layout.ReadingHeight) + layout.ExtraHeight + LyricLayout.RowSpacing / 2;
+        double below = 3 * (layout.Spacing + layout.ReadingHeight + layout.ExtraHeight)
+            + layout.ExtraHeight + LyricLayout.RowSpacing / 2;
         for (int i = 0; i < panels.Length; i++)
         {
             var panel = panels[i];
@@ -584,7 +588,7 @@ public sealed class VocalArrangementTests
     public void SeparatePanelsRenderEveryoneOnceAtFullSizeAndKeepSubgroupsDistinct()
     {
         using var profile = new TestProfile();
-        var settings = new Settings();
+        var settings = new Settings { Centered = true };
         var group = new Phrase([new(4, 6, "All")]) { Shared = true };
         var parts = Singers.Select(s => s with { Lines = [.. s.Lines, group] }).ToArray();
         using var canvas = new Canvas(settings);
@@ -606,7 +610,6 @@ public sealed class VocalArrangementTests
         settings.Lyrics.SingerSymbols = SingerStyleMode.Off;
         Assert.Equal(actual, Draw(parts));
         settings.Lyrics.SingerColors = SingerStyleMode.Off;
-        settings.Centered = true;
         Assert.Equal(Draw([new Part("Group", [group])]), actual);
 
         parts[2] = Singers[2];

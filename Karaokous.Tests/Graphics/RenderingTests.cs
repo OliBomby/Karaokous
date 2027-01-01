@@ -475,8 +475,9 @@ public sealed class RenderingTests
                     Draw(1.9 + i / 60d);
 
                 // Both styles must be ready before the first frame of the slide.
-                Assert.False(canvas.Text.PrepareLyric(next, canvas.Text.StyleFor("sing_lyricscurrent")));
-                Assert.False(canvas.Text.PrepareLyric(following, canvas.Text.StyleFor("sing_lyricsnext")));
+                var styles = new LyricStyles(canvas.Text, settings.Lyrics);
+                Assert.False(canvas.Text.PrepareLyric(next, styles.Theme(false)));
+                Assert.False(canvas.Text.PrepareLyric(following, styles.Theme(true)));
             }
 
             Draw(2.125);

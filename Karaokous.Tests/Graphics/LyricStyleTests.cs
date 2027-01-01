@@ -7,7 +7,7 @@ public sealed class LyricStyleTests
     {
         using var profile = new TestProfile();
         using var type = new Typography("default");
-        var options = new LyricPreferences { Weight = 400, Current = "#FFFFFF", Stroke = "#000000" };
+        var options = new LyricPreferences { Outline = -1, Weight = 400, Current = "#FFFFFF", Stroke = "#000000" };
         var styles = new LyricStyles(type.StyleFor, options);
         Assert.False(styles.Theme(false).OutsideOutline);
         options.Font = "DejaVu Sans";
@@ -73,15 +73,17 @@ public sealed class LyricStyleTests
     }
 
     [Theory]
-    [InlineData(0, false, 0)]
-    [InlineData(4, false, 2)]
-    [InlineData(3, true, 3)]
-    [InlineData(6, true, 6)]
-    public void CustomFontsLeaveRoomForOneOutlineEdgeBetweenLetters(int width, bool outside, double gap)
+    [InlineData("DejaVu Sans", 0, false, 0)]
+    [InlineData("DejaVu Sans", 4, false, 2)]
+    [InlineData("DejaVu Sans", 3, true, 3)]
+    [InlineData("DejaVu Sans", 6, true, 6)]
+    [InlineData("", 4, true, 4)]
+    [InlineData("", 6, true, 6)]
+    public void LyricsLeaveRoomForOneOutlineEdgeBetweenLetters(string font, int width, bool outside, double gap)
     {
         using var profile = new TestProfile();
         using var type = new Typography("default");
-        var options = new LyricPreferences { Font = "DejaVu Sans", Outline = width, OutsideOutline = outside };
+        var options = new LyricPreferences { Font = font, Outline = width, OutsideOutline = outside };
         var style = new LyricStyles(type.StyleFor, options).Theme(false);
         var plain = style with { Border = 0 };
         Syllable[] notes = [new(0, 1, "Ti"), new(1, 2, "ght")];
@@ -94,6 +96,21 @@ public sealed class LyricStyleTests
         using var bitmap = word.Bitmap;
         Assert.InRange(Math.Abs(spaced[1].X + spaced[1].Width - word.Advance), 0, .34);
         Assert.Contains(bitmap.Pixels, pixel => pixel.Alpha > 0);
+    }
+
+    [Fact]
+    public void ThemeOutlineKeepsWordSpacingAcrossSyllableBoundaries()
+    {
+        using var profile = new TestProfile();
+        using var type = new Typography("default");
+        var style = new LyricStyles(type.StyleFor, new()).Theme(false);
+        var whole = type.Render("One two", style, true);
+        using var bitmap = whole.Bitmap;
+        foreach (var (first, last) in new[] { ("One ", "two"), ("One", " two") })
+        {
+            var split = type.Measure([new(0, 1, first), new(1, 2, last)], style);
+            Assert.InRange(Math.Abs(split[1].X + split[1].Width - whole.Advance), 0, .34);
+        }
     }
 
     [Fact]
@@ -411,7 +428,7 @@ public sealed class LyricStyleTests
     public void PreviewTimeControlsTheFirstLineAndResponsesWithoutDimmingTheFirstSyllable(int transition)
     {
         using var profile = new TestProfile();
-        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        var settings = new Settings { Centered = true, Shadow = false, LyricJump = LyricJumpMode.Off };
         var options = settings.Lyrics;
         options.Transition = (LineTransition)transition;
         options.Zoom = 100;
@@ -516,19 +533,25 @@ public sealed class LyricStyleTests
         settings.Lyrics.RomanizationBelow = true;
         settings.Lyrics.Upcoming = 2;
         using var canvas = new Canvas(settings);
-        var cue = new Syllable(2, 3, "空") { Reading = [new(2, 2.5, "そ"), new(2.5, 3, "ら")] };
-        var phrase = new Phrase([cue]) { Romanization = [new(2, 3, "Sora")] };
-        var part = new Part("Voice", [phrase]);
+        static Phrase Line(double t)
+        {
+            var cue = new Syllable(t, t + 1, "空") { Reading = [new(t, t + .5, "そ"), new(t + .5, t + 1, "ら")] };
+            return new Phrase([cue]) { Romanization = [new(t, t + 1, "Sora")] };
+        }
+        var part = new Part("Voice", [Line(2), Line(3), Line(4)]);
         var layout = new LyricLayout(canvas.Text, [part, part, part, part], settings);
         var panels = layout.Panels(768);
         Assert.True(layout.ReadingHeight > 0 && layout.ExtraHeight > 0);
         foreach (var panel in panels)
         {
-            var row = Assert.Single(panel.Rows);
-            Assert.Equal(2, row.Current.Readings[0].Length);
-            Assert.Equal("Sora", Assert.Single(row.Romanization).Text);
+            Assert.Equal(3, panel.Rows.Length);
+            Assert.All(panel.Rows, row =>
+            {
+                Assert.Equal(2, row.Current.Readings[0].Length);
+                Assert.Equal("Sora", Assert.Single(row.Romanization).Text);
+            });
             Assert.InRange(panel.Y - layout.ReadingHeight * panel.Scale, 0, 768);
-            double spacing = layout.Spacing + row.ReadingHeight;
+            double spacing = layout.Spacing + layout.ReadingHeight + layout.ExtraHeight;
             Assert.InRange(panel.Y + (2 * spacing + layout.ExtraHeight) * panel.Scale, 0, 768);
         }
     }

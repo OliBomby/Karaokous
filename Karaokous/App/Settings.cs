@@ -57,7 +57,7 @@ internal sealed class Settings : IJsonOnDeserialized
     public LyricPreferences Lyrics { get; set; } = new();
     public RepositorySettings Repositories { get; set; } = new();
 
-    public bool Centered { get; set; } = true;
+    public bool Centered { get; set; }
     public bool Wrap { get; set; } = true;
     public bool Shadow { get; set; } = true;
     public bool Progressive { get; set; } = true;

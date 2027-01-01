@@ -94,6 +94,52 @@ public sealed class SubtitleRenderingTests
         Assert.Equal(first, Red(1.5));
     }
 
+    [Theory]
+    [InlineData((int)LineTransition.Slide)]
+    [InlineData((int)LineTransition.Fade)]
+    [InlineData((int)LineTransition.Instant)]
+    public void RomanizationAppearsWithBothPreviewsAndStaysBelowThemDuringTransitions(int transition)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = true, Shadow = false, LyricJump = LyricJumpMode.Off };
+        var options = settings.Lyrics;
+        options.RomanizationBelow = true;
+        options.Transition = (LineTransition)transition;
+        options.Upcoming = 2;
+        options.PreviewSeconds = 6;
+        options.Zoom = 100;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        static Phrase Line(double t) => new([new(t, t + 2, "空")]) { Romanization = [new(t, t + 2, "reading")] };
+        Part part = new("One", [Line(0), Line(2), Line(4)]);
+        using var lyrics = new Lyrics(canvas, [part], settings);
+        var panel = new LyricLayout(canvas.Text, [part], settings).Panels(surface.Bitmap.Height)[0];
+
+        void CheckPreviews(double time, double progress)
+        {
+            surface.Begin(SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            var pixels = surface.Bitmap.Pixels;
+            int width = surface.Bitmap.Width;
+            double slide = options.Transition == LineTransition.Slide ? progress : 0;
+            for (int i = 1; i <= 2; i++)
+            {
+                int y = (int)Math.Round(panel.Y + (i - slide + .5) * panel.Pitch);
+                // Only the wider romanization reaches this far from the center.
+                int start = (y - 10) * width + width / 2 + 40;
+                Assert.Contains(Enumerable.Range(0, 20), dy =>
+                    pixels.AsSpan(start + dy * width, 60).ContainsAnyExcept(SKColors.Black));
+            }
+        }
+
+        CheckPreviews(1.9, 0);
+        CheckPreviews(2, 0);
+        CheckPreviews(2.25, .5);
+        CheckPreviews(2.5, 1);
+        CheckPreviews(1.9, 0);
+    }
+
     const string Script = """
         [Script Info]
         ScriptType: v4.00+

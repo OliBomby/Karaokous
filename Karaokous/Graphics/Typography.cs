@@ -62,14 +62,12 @@ internal sealed class Typography(string theme) : IDisposable
 
         var layout = new TextBlock { FontMapper = Fonts, MaxWidth = maxWidth };
 
-        if (lyric && style.CustomFont && style.StrokeWidth > 0 && style.Stroke.A != 0)
-        {
-            // Make room for one outward edge between letters. Their borders can
-            // meet, but the next syllable's border shouldn't cover the fill.
+        // Leave room for one outline edge between letters. Keep the original
+        // theme spacing when its centered outline is drawn over the fill.
+        if (lyric && (style.CustomFont || style.OutsideOutline) && style.Stroke.A != 0)
             font.LetterSpacing = (float)style.StrokeWidth * Quality / 2;
-            AddSpacedText(layout, text, font);
-        }
-        else if (lyric && !style.CustomFont && text.Contains(' '))
+
+        if (lyric && !style.CustomFont && text.Contains(' '))
         {
             // Only the theme font gets an extra fifth of an em per lyric space.
             var space = font.Modify(letterSpacing: font.FontSize / 5);
@@ -80,17 +78,17 @@ internal sealed class Typography(string theme) : IDisposable
                 if (text[i] != ' ')
                     continue;
                 if (i > start)
-                    layout.AddText(text[start..i], font);
+                    AddSpacedText(layout, text[start..i], font);
 
                 layout.AddText(" ", space);
                 start = i + 1;
             }
 
             if (start < text.Length)
-                layout.AddText(text[start..], font);
+                AddSpacedText(layout, text[start..], font);
         }
         else
-            layout.AddText(text, font);
+            AddSpacedText(layout, text, font);
 
         Fonts.Shape(layout, style.Weight);
 
@@ -101,7 +99,7 @@ internal sealed class Typography(string theme) : IDisposable
     // Keep cursive scripts joined even when a line also contains Latin text.
     static void AddSpacedText(TextBlock layout, string text, FontStyle font)
     {
-        if (Ascii.IsValid(text))
+        if (font.LetterSpacing == 0 || Ascii.IsValid(text))
         {
             layout.AddText(text, font);
             return;
@@ -134,14 +132,18 @@ internal sealed class Typography(string theme) : IDisposable
     // between syllables, outside the bitmap we center and zoom for each one.
     static float Advance(TextBlock layout, Style style)
     {
-        if (!style.CustomFont || layout.FontRuns.Count == 0)
+        if (layout.FontRuns.Count == 0 || IsThemeSpace(layout.FontRuns[^1], style))
             return layout.MeasuredWidth;
         return Math.Max(0, layout.MeasuredWidth - layout.FontRuns[^1].Style.LetterSpacing);
     }
 
-    // Only the theme uses a separate style for widened, blank spaces.
+    // A widened space is part of the word gap, even at the end of a syllable.
+    // Its font metrics shouldn't shift the visible letters up or down.
+    static bool IsThemeSpace(FontRun run, Style style) => !style.CustomFont &&
+        run.Style.LetterSpacing > 0 && !run.CodePoints.AsSpan().ContainsAnyExcept((int)' ');
+
     static IEnumerable<FontRun> InkRuns(TextBlock layout, Style style) =>
-        style.CustomFont ? layout.FontRuns : layout.FontRuns.Where(run => run.Style.LetterSpacing == 0);
+        style.CustomFont ? layout.FontRuns : layout.FontRuns.Where(run => !IsThemeSpace(run, style));
 
     /// <summary>Break at shaped word boundaries before allocating any label bitmaps.</summary>
     public string[] WrapLabel(string text, Style style, double width)

@@ -113,7 +113,7 @@ internal static class Frames
             }
         }
 
-        // Exercise both the bottom position and the centered default.
+        // Exercise both the bottom default and the centered position.
         settings.Centered = false;
         Sample("lift", 3.73);
         Sample("onset", 4);

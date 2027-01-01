@@ -161,7 +161,7 @@ internal sealed partial class SettingsOptions
                 () => p.ReadingSize, v => p.ReadingSize = v, 30, 80, 50),
             Mode("Furigana highlight", "Use each reading's timing, follow the word below it or keep the reading unlit.",
                 () => p.ReadingHighlight, v => p.ReadingHighlight = v),
-            Switch("Romanization below", "Highlight timed syllables below the lyrics. Fade and Instant include previews.",
+            Switch("Romanization below", "Show romanization below current and upcoming lines. Syllables highlight as you sing.",
                 () => p.RomanizationBelow, v => p.RomanizationBelow = v),
             Switch("Translation above", "Show line translations in Karaokous mode when the chart includes your language.",
                 () => p.TranslationAbove, v => p.TranslationAbove = v),

@@ -17,8 +17,8 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
 {
     public string Font { get; set; } = "";
     public int Weight { get; set; }
-    public int Outline { get; set; } = -1;
-    public bool OutsideOutline { get; set; }
+    public int Outline { get; set; } = 4;
+    public bool OutsideOutline { get; set; } = true;
 
     public const int DefaultShadowOpacity = 88;
 

@@ -47,7 +47,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
 
     // A fixed slot reserves its readings and romanization from the first preview.
     public double FixedPitch(int voice) => Spacing + (hasReadings[voice] ? ReadingHeight : 0) + ExtraHeight;
-    double SubtitleSpace => ExtraHeight * (options.Transition == LineTransition.Slide ? 1 : options.Upcoming + 1);
+    double SubtitleSpace => ExtraHeight * (options.Upcoming + 1);
     double BlockHeight(double readingHeight) => (Spacing + readingHeight) * (options.Upcoming + 2) + SubtitleSpace;
 
     internal sealed record SingerLabel((string Text, double Center)[] Marks, Style Style, double Width, double Left = 0);
@@ -66,6 +66,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         public bool Everyone { get; init; }
         public Syllable[] Romanization { get; init; } = [];
         public Shape? RomanShape { get; init; }
+        public double RomanHeight { get; init; }
+        public double RomanOffset => RomanHeight == 0 ? 0 : (RowSpacing + RomanHeight) / 2;
         public double ReadingHeight { get; init; }
         public double Start => Notes[0].Start;
         public double End => Notes[^1].End;
@@ -83,8 +85,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     public readonly record struct Panel(Row[] Rows, double X, double Y, double Scale, double Width, double Pitch);
 
     readonly Panel[] panels = new Panel[parts.Length];
-    int? maxExtraRows;
-    int MaxExtraRows => maxExtraRows ??= parts.Length == 0 ? 0 : parts.Max(ExtraRows);
+    (int Extra, int Total)? rowLimits;
+    (int Extra, int Total) RowLimits => rowLimits ??= MeasureRowLimits();
 
     // Lines start in order but can end out of order. An echo finishing during
     // a hold frees a row for the next preview, even while the hold continues.
@@ -106,27 +108,39 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     }
 
     // Size the grid before wrapping. Wrapping a phrase never creates another voice.
-    int ExtraRows(Part part)
+    (int Extra, int Total) MeasureRowLimits()
     {
-        var active = new ActiveLines();
-        foreach (var phrase in part.Lines)
+        int extra = 0, total = 0;
+        foreach (var part in parts)
         {
-            var notes = options.Main(phrase);
-            active.Add(notes[0].Start, notes[^1].End);
+            var active = new ActiveLines();
+            int rows = 0;
+            foreach (var phrase in part.Lines)
+            {
+                var notes = options.Main(phrase);
+                active.Add(notes[0].Start, notes[^1].End);
+                rows += settings.Wrap ? notes.Length : 1;
+            }
+            extra = Math.Max(extra, active.Peak - 1);
+            total = Math.Max(total, rows);
         }
-        return active.Peak - 1;
+        return (extra, total);
     }
 
     (double Above, double Below) Extents()
     {
         // When several lines end together, each leaves a gap until the rows
         // below it have slid up. Keep those rows clear of the next singer.
-        int slide = options.Transition == LineTransition.Slide
-            ? MaxExtraRows + (options.Upcoming > 0 ? 1 : 0) : 0;
+        var (extra, total) = RowLimits;
+        int slide = options.Transition == LineTransition.Slide ? extra + (options.Upcoming > 0 ? 1 : 0) : 0;
+        int steps = options.Upcoming + slide + extra;
+        // A short bilingual passage may not have enough lines to fill the
+        // preview slots. Don't shrink it to make room for nonexistent rows.
+        if (secondary && slide > 0)
+            steps = Math.Min(steps, Math.Max(0, total - 1));
         double halfLine = Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
         double above = ReadingHeight + halfLine;
-        double below = (Spacing + ReadingHeight) * (options.Upcoming + slide + MaxExtraRows)
-            + SubtitleSpace + MaxExtraRows * ExtraHeight + halfLine;
+        double below = (Spacing + ReadingHeight + ExtraHeight) * steps + ExtraHeight + halfLine;
         return (above, below);
     }
 
@@ -163,7 +177,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             scale = Math.Min(scale, grid.CellHeight / (tallest + ReadingHeight + 20));
 
         double above = 0, below = 0;
-        if (MaxExtraRows > 0)
+        if (RowLimits.Extra > 0 || secondary && options.Transition == LineTransition.Slide)
         {
             (above, below) = Extents();
             scale = Math.Min(scale, FitHeight(grid.CellHeight, pixelScale, above, below));
@@ -291,6 +305,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
                     Everyone = arrangement?.Everyone(phrase) == true,
                     Romanization = below,
                     RomanShape = below.Length == 0 ? null : Fit(Metrics(below, Preview, phrase), width / RomanizationScale, null),
+                    RomanHeight = below.Length == 0 ? 0 : ExtraHeight,
                     ReadingHeight = line.Any(n => n.Reading.Length > 0) ? ReadingHeight : 0
                 };
                 result.Add(row);
