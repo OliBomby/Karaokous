@@ -6,7 +6,8 @@ namespace Karaokous;
 internal union GlyphImage(StageImage, SKImage);
 
 /// <summary>A drawable text run with layout metrics separate from its padded bitmap.</summary>
-internal sealed record Glyph(GlyphImage Image, double Advance, double Height, double Padding, int Pixels) : IDisposable
+internal sealed record Glyph(GlyphImage Image, double Advance, double Height, double Padding, SKRect InkBounds,
+    int Pixels) : IDisposable
 {
     public double Width => Advance + 2 * Padding;
 
@@ -91,7 +92,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
         var pixels = type.Render(text, style, lyric, italic);
         using var bitmap = pixels.Bitmap;
         GlyphImage image = lyric ? SKImage.FromBitmap(bitmap) : new StageImage(bitmap);
-        glyph = new Glyph(image, pixels.Advance, pixels.Height, pixels.Padding, bitmap.Width * bitmap.Height);
+        glyph = new Glyph(image, pixels.Advance, pixels.Height, pixels.Padding, pixels.InkBounds, bitmap.Width * bitmap.Height);
         cache.Add(key, glyph);
         order.Enqueue(key);
         cachedPixels += glyph.Pixels;

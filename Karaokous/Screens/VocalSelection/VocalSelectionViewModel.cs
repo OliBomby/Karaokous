@@ -12,7 +12,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPref
     /// <summary>Indicates whether to keep selecting, start singing or cancel the turn.</summary>
     internal enum Result { Stay, Start, Cancel }
 
-    readonly string[] names = PartNames(selection.Chart.Parts, lyrics);
+    readonly (string Name, string? Symbol)[] names = PartNames(selection.Chart.Parts, lyrics);
     Dictionary<Part, System.Drawing.Color>? colors;
     int cursor;
 
@@ -23,19 +23,15 @@ internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPref
     int Quit => names.Length + 1;
 
     /// <summary>Distinguish different singers with the same display name.</summary>
-    static string[] PartNames(Part[] parts, LyricPreferences? options)
+    static (string Name, string? Symbol)[] PartNames(Part[] parts, LyricPreferences? options)
     {
         bool singleLead = parts.Count(p => !p.Backing) == 1;
-        var labels = parts.Select(p => singleLead && !p.Backing && p.Name == "P1" ? "Main lyrics" : p.Name).ToArray();
-        if (options != null)
-        {
-            var symbols = SingerSymbols.Assign(parts, options);
-            for (int i = 0; i < parts.Length; i++)
-                if (symbols.TryGetValue(parts[i], out string? mark))
-                    labels[i] = $"{mark} {labels[i]}";
-        }
+        var symbols = options == null ? null : SingerSymbols.Assign(parts, options);
+        var labels = parts.Select(p => (
+            Name: singleLead && !p.Backing && p.Name == "P1" ? "Main lyrics" : p.Name,
+            Symbol: symbols?.GetValueOrDefault(p))).ToArray();
         var counts = labels.CountBy(label => label).ToDictionary();
-        return labels.Select((label, i) => counts[label] == 1 ? label : $"{label} (P{i + 1})").ToArray();
+        return labels.Select((label, i) => counts[label] == 1 ? label : ($"{label.Name} (P{i + 1})", label.Symbol)).ToArray();
     }
 
     /// <summary>Routes input between part choices, group layout and confirmation.</summary>
@@ -133,20 +129,20 @@ internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPref
         }
 
         // Preserve the open space either side of each name in the original theme.
-        double widest = names.Select((name, i) =>
-            theme.Label(PopupViewModel.Face(cursor == i + 1), name, SingerColor(i + 1)).Advance).Max();
+        double widest = names.Select((label, i) =>
+            theme.Label(PopupViewModel.Face(cursor == i + 1), label.Name, SingerColor(i + 1), label.Symbol).Advance).Max();
         double cell = Math.Min(.9 * Width / grid.Columns, widest + 1.65 * step);
         double inset = Math.Min(.76 * step, .22 * cell);
         double width = Math.Max(.25 * Width, grid.Columns * cell + .04 * Width);
 
-        PopupOption Option(string name, int index, double slot, double w, double h) =>
+        PopupOption Option(string name, int index, double slot, double w, double h, string? symbol = null) =>
             new(name, PopupViewModel.Face(cursor == index), slot, w, h, TextAlignment.Center,
-                choose(index), SingerColor(index));
+                choose(index), SingerColor(index), symbol);
 
         PopupRow Edge(string title, int index) =>
             new([Option(title, index, width, width - .03 * Width, .63 * step)], step);
 
-        var singers = names.Select((name, i) => Option(name, i + 1, cell, cell - 2 * inset, inset));
+        var singers = names.Select((label, i) => Option(label.Name, i + 1, cell, cell - 2 * inset, inset, label.Symbol));
         var rows = singers.Chunk(grid.Columns).Select(parts => new PopupRow(parts, step));
         double comment = (height + panelHeight) / 2 + .04 * Width;
 

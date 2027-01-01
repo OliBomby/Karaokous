@@ -505,6 +505,8 @@ public sealed class VocalArrangementTests
         settings.Lyrics.Layout = SingerLayout.Separate;
         var actual = Draw(parts);
         settings.Lyrics.Layout = SingerLayout.Combined;
+        // Compare the same words without the combined layout's singer markers.
+        settings.Lyrics.SingerSymbols = SingerStyleMode.Off;
         Assert.Equal(actual, Draw(parts));
         settings.Lyrics.SingerColors = SingerStyleMode.Off;
         settings.Centered = true;
@@ -626,7 +628,11 @@ public sealed class VocalArrangementTests
         var styles = new LyricStyles(canvas.Text, options);
         var solo = new Phrase([new(1, 2, "Test")]) { SingerSymbols = "♣" };
         var pair = new Phrase([new(3, 4, "Both")])
-            { SingerSymbols = "♣ ♦", Shared = true, GroupColor = "#C14DEB" };
+        {
+            SingerSymbols = "♣ ♦",
+            Shared = true,
+            GroupColor = "#C14DEB"
+        };
         Part[] singers = [
             new("First", [solo, pair]) { Color = "#3C84FF" },
             new("Second", [pair]) { Color = "#FF8A00" }
@@ -649,8 +655,8 @@ public sealed class VocalArrangementTests
         options.SingerSymbols = SingerStyleMode.Chart;
         var marked = Rows(singers);
         Assert.Equal(plain[0].Notes, marked[0].Notes);
-        Assert.Equal("♣", marked[0].Current.Label!.Text.Trim());
-        Assert.Equal("♣ ♦", marked[1].Preview.Label!.Text.Trim());
+        Assert.Equal("♣", Assert.Single(marked[0].Current.Label!.Marks).Text);
+        Assert.Equal(["♣", "♦"], marked[1].Preview.Label!.Marks.Select(mark => mark.Text));
         Assert.True(marked[0].Current.HalfWidth > plain[0].Current.HalfWidth);
         Assert.Equal(LyricStyles.Parse("#3C84FF"), marked[0].Current.Label!.Style.Fill);
         var combined = new VocalArrangement(singers, options, styles);
@@ -660,6 +666,47 @@ public sealed class VocalArrangementTests
         var uncolored = new VocalArrangement(singers, options, styles);
         Assert.Null(uncolored.Accent(pair));
         Assert.Null(uncolored.Accent(solo));
+    }
+
+    [Theory]
+    [InlineData("", "H")]
+    [InlineData("DejaVu Sans", "g")]
+    public void SingerSymbolsCenterOnTheVisibleLetters(string font, string letter)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.Layout = SingerLayout.Combined;
+        settings.Lyrics.Font = font;
+        settings.Lyrics.Upcoming = 0;
+        settings.Lyrics.Zoom = 100;
+        Part[] parts = [
+            new("First", [new([new(1, 3, letter)]) { SingerSymbols = "● ★ ▲ ♥" }]),
+            new("Second", [new([new(10, 12, "Later")])])
+        ];
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        using var lyrics = new Lyrics(canvas, parts, settings);
+        surface.Begin(SkiaSharp.SKColors.Black);
+        lyrics.Draw(2);
+        canvas.End();
+
+        // Blank columns separate the four marks and the letter. Compare their visible centers.
+        var pixels = surface.Bitmap.Pixels;
+        var visible = Enumerable.Range(0, pixels.Length)
+            .Where(i => pixels[i] is { Red: > 90 } or { Green: > 90 } or { Blue: > 90 });
+        var shapes = new List<List<int>>();
+        int previous = -2;
+        foreach (int i in visible.OrderBy(i => i % Canvas.Width))
+        {
+            int x = i % Canvas.Width;
+            if (x > previous + 1)
+                shapes.Add([]);
+            shapes[^1].Add(i / Canvas.Width);
+            previous = x;
+        }
+        Assert.Equal(5, shapes.Count);
+        var centers = shapes.Select(rows => (rows.Min() + rows.Max()) / 2d).ToArray();
+        Assert.All(centers[..^1], y => Assert.InRange(Math.Abs(y - centers[^1]), 0, 2));
     }
 
     [Fact]

@@ -20,6 +20,8 @@ internal sealed class ThemeText : Control
 
     public static readonly StyledProperty<string?> TextProperty =
         AvaloniaProperty.Register<ThemeText, string?>(nameof(Text));
+    public static readonly StyledProperty<string?> SymbolProperty =
+        AvaloniaProperty.Register<ThemeText, string?>(nameof(Symbol));
     public static readonly StyledProperty<System.Drawing.Color?> TextColorProperty =
         AvaloniaProperty.Register<ThemeText, System.Drawing.Color?>(nameof(TextColor));
     public static readonly StyledProperty<string> FaceProperty =
@@ -32,6 +34,7 @@ internal sealed class ThemeText : Control
         AvaloniaProperty.Register<ThemeText, TextAlignment>(nameof(Alignment));
 
     public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
+    public string? Symbol { get => GetValue(SymbolProperty); set => SetValue(SymbolProperty, value); }
     public System.Drawing.Color? TextColor { get => GetValue(TextColorProperty); set => SetValue(TextColorProperty, value); }
     public string Face { get => GetValue(FaceProperty); set => SetValue(FaceProperty, value); }
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
@@ -41,12 +44,13 @@ internal sealed class ThemeText : Control
     /// <summary>Prepares the control for measuring and drawing theme text.</summary>
     static ThemeText()
     {
-        AffectsMeasure<ThemeText>(PaletteProperty, TextProperty, FaceProperty, ZoomProperty);
-        AffectsRender<ThemeText>(PaletteProperty, TextProperty, TextColorProperty, FaceProperty, ZoomProperty, AlignmentProperty, LyricShadowProperty);
+        AffectsMeasure<ThemeText>(PaletteProperty, TextProperty, SymbolProperty, FaceProperty, ZoomProperty);
+        AffectsRender<ThemeText>(PaletteProperty, TextProperty, SymbolProperty, TextColorProperty, FaceProperty,
+            ZoomProperty, AlignmentProperty, LyricShadowProperty);
     }
 
     /// <summary>Resolves the text, font and style against the inherited palette.</summary>
-    MenuTheme.Ink? Ink => string.IsNullOrEmpty(Text) ? null : GetValue(PaletteProperty)?.Label(Face, Text, TextColor);
+    MenuTheme.Ink? Ink => string.IsNullOrEmpty(Text) ? null : GetValue(PaletteProperty)?.Label(Face, Text, TextColor, Symbol);
 
     protected override Size MeasureOverride(Size availableSize)
     {

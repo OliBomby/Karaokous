@@ -60,7 +60,7 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     } = SingerStyleMode.ChartAndGenerated;
 
     [JsonPropertyName("SingerSymbolMode")]
-    public SingerStyleMode SingerSymbols { get; set; }
+    public SingerStyleMode SingerSymbols { get; set; } = SingerStyleMode.ChartAndGenerated;
 
     [JsonPropertyName("SingerSymbols"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public bool LegacySingerSymbols

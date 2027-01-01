@@ -12,7 +12,7 @@ namespace Karaokous;
 internal sealed class Typography(string theme) : IDisposable
 {
     /// <summary>Rendered text pixels and their layout metrics before positioning on a screen.</summary>
-    internal readonly record struct Raster(SKBitmap Bitmap, double Advance, double Height, double Padding);
+    internal readonly record struct Raster(SKBitmap Bitmap, double Advance, double Height, double Padding, SKRect InkBounds);
 
     const int Quality = 3;
     const int MaxGlyphPixels = 16_000_000;
@@ -243,10 +243,8 @@ internal sealed class Typography(string theme) : IDisposable
         return builder.Build();
     }
 
-    static SKPath Outline(TextBlock layout, Style style, bool italic, FontRun[] runs, int above)
+    static void AddRuns(SKPathBuilder builder, IEnumerable<FontRun> runs, int above, bool italic)
     {
-        using var builder = new SKPathBuilder();
-
         foreach (var run in runs)
         {
             if (run.Glyphs.Length == 0)
@@ -263,11 +261,27 @@ internal sealed class Typography(string theme) : IDisposable
             float shift = font.SkewX * font.Size / 3;
             builder.AddPath(path, offset + shift, above - run.Line.BaseLine - offset);
         }
+    }
+
+    static SKPath Outline(FontRun[] runs, int above, bool italic, Style style, float width, TextBlock? symbol)
+    {
+        using var builder = new SKPathBuilder();
+        AddRuns(builder, runs, above, italic);
+
+        // Center the singer's mark on the name before adding the selection underline.
+        if (symbol != null)
+        {
+            using var name = builder.Detach();
+            AddRuns(builder, symbol.FontRuns, above, italic);
+            using var mark = builder.Detach();
+            builder.AddPath(mark, 0, name.Bounds.MidY - mark.Bounds.MidY);
+            builder.AddPath(name, symbol.MeasuredWidth, 0);
+        }
 
         if (style.Underline)
         {
             float em = style.Size * Quality;
-            builder.AddRect(SKRect.Create(0, above + em * .07f, Advance(layout, style), em * .055f));
+            builder.AddRect(SKRect.Create(0, above + em * .07f, width, em * .055f));
         }
 
         return builder.Detach();
@@ -278,7 +292,8 @@ internal sealed class Typography(string theme) : IDisposable
     /// <param name="style">Font and outline settings parsed from the theme.</param>
     /// <param name="lyric">Whether to use the lyric rendering rules for this run.</param>
     /// <param name="italic">Whether to italicize upright glyphs without changing the layout.</param>
-    public Raster Render(string text, Style style, bool lyric, bool italic = false)
+    /// <param name="symbol">Optional symbol to align with a name in the part picker.</param>
+    public Raster Render(string text, Style style, bool lyric, bool italic = false, string? symbol = null)
     {
         var layout = Layout(text, style, lyric);
         // Single-line surfaces such as the queue and stage also show song metadata.
@@ -294,15 +309,17 @@ internal sealed class Typography(string theme) : IDisposable
         int above = (int)Math.Ceiling(runs.Max(r => (float?)-r.Ascent) ?? 0);
         int height = above + (int)Math.Ceiling(runs.Max(r => (float?)r.Descent) ?? 0);
 
+        var prefix = symbol == null ? null : Layout(symbol + " ", style, lyric: false);
+        float advance = Advance(layout, style) + (prefix?.MeasuredWidth ?? 0);
         var ink = SKRect.Empty;
-        using var glyphs = style.CacheGlyphs && !lyric ? TitleGlyphs(runs, above, out ink) : null;
-        using var outlinePath = glyphs == null ? Outline(layout, style, italic, runs, above) : null;
+        using var glyphs = style.CacheGlyphs && !lyric && prefix == null ? TitleGlyphs(runs, above, out ink) : null;
+        using var outlinePath = glyphs == null ? Outline(runs, above, italic, style, advance, prefix) : null;
 
         // Bold outlines can overlap. Simplify the finished path so its even-odd
         // fill rule survives and letters like P and e retain their counters.
         using var merged = style.Weight >= 700 ? outlinePath?.Simplify() : null;
         var path = merged ?? outlinePath;
-        double width = Math.Round(Advance(layout, style));
+        double width = Math.Round(advance);
         float stroke = (float)style.StrokeWidth * Quality;
 
         // The text advance excludes overhanging ink (for example an italic
@@ -323,7 +340,10 @@ internal sealed class Typography(string theme) : IDisposable
 
         Paint(surface, path, glyphs, layout, style, stroke, padding);
 
-        return new Raster(bitmap, (width + stroke) / Quality, (height + stroke) / Quality, (double)padding / Quality);
+        // Draw positions a run by its center. Padding and stroke extend equally on both sides.
+        ink.Offset(-(float)width / 2, -height / 2f);
+        var bounds = new SKRect(ink.Left / Quality, ink.Top / Quality, ink.Right / Quality, ink.Bottom / Quality);
+        return new Raster(bitmap, (width + stroke) / Quality, (height + stroke) / Quality, (double)padding / Quality, bounds);
     }
 
     /// <summary>Paints stroke and fill while preserving the transparent counters inside letters.</summary>

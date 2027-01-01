@@ -1,3 +1,4 @@
+using SkiaSharp;
 using static Karaokous.LyricLayout;
 
 namespace Karaokous;
@@ -313,8 +314,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     void DrawLine(Row row, Shape shape, double x, double y, double scale, double time, double opacity, double maxLift)
     {
         scale *= shape.Scale;
-        if (shape.Label is { } label)
-            canvas.Text.Draw(canvas.Text.Raster(label.Text, label.Style, true), x + label.Center * scale, y, scale, opacity);
+        var words = SKRect.Empty;
 
         for (int i = 0; i < row.Notes.Length; i++)
         {
@@ -330,7 +330,9 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
                 1 + (Zoom(note, time, settings.Progressive) - 1) * ((options.Zoom - 100) / 10d);
 
             var ink = shape.Inks[i];
-            DrawNote(note, note.Text, ink, center, y - lift, scale * zoom, time, opacity);
+            var glyph = DrawNote(note, note.Text, ink, center, y - lift, scale * zoom, time, opacity);
+            if (shape.Label != null)
+                words.Union(glyph.InkBounds);
 
             if (shape.Readings[i] is not { } positions)
                 continue;
@@ -346,10 +348,21 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
                     y - lift - (ink.Normal.Size * zoom + row.ReadingHeight) * scale / 2, size, clock, opacity);
             }
         }
+
+        // Align visible shapes at rest, independent of fallback font metrics, jumps and furigana.
+        if (shape.Label is { } label)
+        {
+            foreach (var mark in label.Marks)
+            {
+                var glyph = canvas.Text.Raster(mark.Text, label.Style, true);
+                double center = x + (label.Left + mark.Center) * scale;
+                canvas.Text.Draw(glyph, center, y + (words.MidY - glyph.InkBounds.MidY) * scale, scale, opacity);
+            }
+        }
     }
 
     // Highlight state is independent of motion, including when zoom is 100%.
-    void DrawNote(Syllable note, string value, LyricStyles.Ink ink, double x, double y,
+    Glyph DrawNote(Syllable note, string value, LyricStyles.Ink ink, double x, double y,
         double scale, double time, double opacity)
     {
         bool active = time >= note.Start && note.End > note.Start && (settings.Progressive || time < note.End);
@@ -362,15 +375,19 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
 
         var text = canvas.Text;
         if (progress < 1)
-            text.Draw(text.Raster(value, ink.Normal, true, ink.Italic), x, y, scale, opacity);
-        if (progress <= 0)
-            return;
+        {
+            var normal = text.Raster(value, ink.Normal, true, ink.Italic);
+            text.Draw(normal, x, y, scale, opacity);
+            if (progress <= 0)
+                return normal;
+        }
 
         var glyph = text.Raster(value, ink.Active, true, ink.Italic);
         if (progress < 1 && transition == HighlightTransition.Wipe)
             canvas.Wipe(glyph, x, y, scale, opacity, progress);
         else
             text.Draw(glyph, x, y, scale, opacity * progress);
+        return glyph;
     }
 
     /// <summary>

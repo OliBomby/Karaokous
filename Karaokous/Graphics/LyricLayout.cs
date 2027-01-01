@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Karaokous;
 
 /// <summary>
@@ -48,7 +50,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     double SubtitleSpace => ExtraHeight * (options.Transition == LineTransition.Slide ? 1 : options.Upcoming + 1);
     double BlockHeight(double readingHeight) => (Spacing + readingHeight) * (options.Upcoming + 2) + SubtitleSpace;
 
-    internal sealed record SingerLabel(string Text, Style Style, double Width, double Center = 0);
+    internal sealed record SingerLabel((string Text, double Center)[] Marks, Style Style, double Width, double Left = 0);
 
     /// <summary>Horizontal syllable centers, fitted scale and half-width for one text style.</summary>
     internal record Shape(double[] Centers, double Scale, double HalfWidth)
@@ -385,8 +387,17 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             return null;
         if (arrangement.Accent(phrase) is { } color)
             style = style with { Fill = color };
-        string label = symbols + " ";
-        return new(label, style, text.Measure([new(0, 0, label)], style)[0].Width);
+
+        // Center each mark independently, keeping emoji sequences and variation selectors intact.
+        var elements = StringInfo.GetTextElementEnumerator(symbols);
+        var pieces = new List<Syllable>();
+        while (elements.MoveNext())
+            pieces.Add(new(0, 0, elements.GetTextElement()));
+        pieces.Add(new(0, 0, " "));
+        var bounds = text.Measure([.. pieces], style);
+        var marks = pieces.Select((piece, i) => (piece.Text, Center: bounds[i].X + bounds[i].Width / 2))
+            .Where(mark => !string.IsNullOrWhiteSpace(mark.Text)).ToArray();
+        return new(marks, style, bounds[^1].X + bounds[^1].Width);
     }
 
     Shape Fit(Measurements measured, double width, SingerLabel? label)
@@ -400,7 +411,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         if (label != null)
         {
             edge = Math.Max(edge, middle);
-            label = label with { Center = prefix / 2 - middle };
+            label = label with { Left = -middle };
         }
         double scale = Math.Min(1, width / 2 / Math.Max(1, edge));
         return new Shape(centers, scale, edge * scale) { Inks = measured.Inks, Readings = measured.Readings, Label = label };

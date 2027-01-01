@@ -7,8 +7,12 @@ using static Karaokous.Canvas;
 namespace Karaokous;
 
 /// <summary>A measured button with its text style, alignment and optional command.</summary>
-internal sealed record PopupOption(string Title, string Face, double CellWidth, double TextWidth,
-    double TextHeight, TextAlignment Alignment, ICommand? Command, System.Drawing.Color? TextColor = null);
+internal sealed record PopupOption(string Text, string Face, double CellWidth, double TextWidth,
+    double TextHeight, TextAlignment Alignment, ICommand? Command, System.Drawing.Color? TextColor = null,
+    string? Symbol = null)
+{
+    public string Title => Symbol == null ? Text : $"{Symbol} {Text}";
+}
 
 /// <summary>One centered row of buttons in the action menu or vocal grid.</summary>
 internal sealed record PopupRow(PopupOption[] Options, double Height);

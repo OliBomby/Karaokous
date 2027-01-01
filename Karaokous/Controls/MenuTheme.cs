@@ -17,7 +17,7 @@ internal sealed class MenuTheme(string name) : IDisposable
     internal sealed record Ink(Bitmap Image, double Advance, double Height, double Padding);
 
     const long LabelPixelBudget = 12_000_000;
-    readonly record struct LabelKey(string Face, string Text, System.Drawing.Color? Color);
+    readonly record struct LabelKey(string Face, string Text, System.Drawing.Color? Color, string? Symbol);
 
     readonly Typography type = new(name);
     readonly Dictionary<string, Bitmap?> pictures = [];
@@ -51,9 +51,9 @@ internal sealed class MenuTheme(string name) : IDisposable
     }
 
     /// <summary>Reuses rendered labels while bounding the cache as the user browses titles.</summary>
-    public Ink Label(string face, string text, System.Drawing.Color? textColor = null)
+    public Ink Label(string face, string text, System.Drawing.Color? textColor = null, string? symbol = null)
     {
-        var key = new LabelKey(face, text, textColor);
+        var key = new LabelKey(face, text, textColor, symbol);
         if (labels.TryGetValue(key, out var cached))
         {
             if (cached.Node != usage.Last)
@@ -69,7 +69,7 @@ internal sealed class MenuTheme(string name) : IDisposable
         // color and underline the focused name instead.
         if (textColor is { } color)
             style = style with { Fill = color, Underline = face == PopupViewModel.Face(true) };
-        var run = type.Render(text, style, lyric: false);
+        var run = type.Render(text, style, lyric: false, symbol: symbol);
         using var bitmap = run.Bitmap;
         var ink = new Ink(Copy(bitmap), run.Advance, run.Height, run.Padding);
 

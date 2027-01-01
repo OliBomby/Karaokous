@@ -116,10 +116,14 @@ public sealed class NavigationTests
         menu.Step(-1);
         Assert.Equal("Off", menu.Value);
         menu.Select(Row("Singer symbols"));
-        Assert.Equal("Off", menu.Value);
-        menu.Step(1);
+        Assert.Equal("Chart + generated", menu.Value);
+        menu.Step(-1);
         Assert.Equal("Chart", menu.Value);
-        menu.Step(1);
+        menu.Step(-1);
+        Assert.Equal("Off", menu.Value);
+        settings.Save();
+        Assert.Equal(SingerStyleMode.Off, Settings.Load().Lyrics.SingerSymbols);
+        menu.HandleKey(Key.R, true);
         Assert.Equal("Chart + generated", menu.Value);
         Assert.Equal(SingerStyleMode.Off, settings.Lyrics.SingerColors);
         menu.Select(Row("Highlight"));
