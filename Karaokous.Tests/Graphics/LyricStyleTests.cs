@@ -526,7 +526,7 @@ public sealed class LyricStyleTests
         {
             var row = Assert.Single(panel.Rows);
             Assert.Equal(2, row.Current.Readings[0].Length);
-            Assert.Equal("Sora", row.Subtitle);
+            Assert.Equal("Sora", Assert.Single(row.Romanization).Text);
             Assert.InRange(panel.Y - layout.ReadingHeight * panel.Scale, 0, 768);
             double spacing = layout.Spacing + row.ReadingHeight;
             Assert.InRange(panel.Y + (2 * spacing + layout.ExtraHeight) * panel.Scale, 0, 768);

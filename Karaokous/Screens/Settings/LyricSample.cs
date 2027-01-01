@@ -18,7 +18,7 @@ internal sealed class LyricSample : IDisposable
         new(1, 2, " の"), new(2, 3, " 空")
     ])
     {
-        Romanization = [new(0, 1, "Ashita"), new(1, 2, " no"), new(2, 3, " sora")]
+        Romanization = [new(0, .3, "A"), new(.3, .7, "shi"), new(.7, 1, "ta"), new(1, 2, " no"), new(2, 3, " sora")]
     };
 
     // Only the second singer has a chart symbol, so the preview shows the
@@ -51,7 +51,7 @@ internal sealed class LyricSample : IDisposable
     public LyricSample(Settings settings)
     {
         canvas = new Canvas(settings);
-        lyrics = new Lyrics(canvas, Voices, settings);
+        lyrics = new Lyrics(canvas, Voices, settings, [new(0, 3, "en", "Tomorrow’s sky")]);
     }
 
     public void Draw(double time)

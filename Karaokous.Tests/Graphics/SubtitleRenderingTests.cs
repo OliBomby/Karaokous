@@ -4,6 +4,96 @@ namespace Karaokous.Tests;
 
 public sealed class SubtitleRenderingTests
 {
+    const string Multilingual = """
+        [Events]
+        Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+        Comment: 0,0:00:01.00,0:00:03.00,Voice,A,0,0,0,karaoke,{\k100}空|そ{\k100}#|ら
+        Comment: 0,0:00:01.00,0:00:03.00,Voice,A,0,0,0,romanization,{\kf100}so{\kf100}ra
+        Comment: 0,0:00:00.50,0:00:02.30,Caption,,0,0,0,translation:en,{\an8}Blue\Nsky
+        Comment: 0,0:00:00.50,0:00:02.30,Caption,,0,0,0,translation:de,Himmel
+        """;
+
+    [Fact]
+    public void AlternateScriptsKeepTheirClocksWithoutAddingSingers()
+    {
+        var chart = Ass.Read(Multilingual, new());
+        var part = Assert.Single(chart.Parts);
+        var phrase = Assert.Single(part.Lines);
+        Assert.Equal("A", part.Name);
+        Assert.Equal(2, Assert.Single(phrase.Notes).Reading.Length);
+        Assert.Equal(["so", "ra"], phrase.Romanization.Select(s => s.Text));
+        Assert.Equal([1d, 2d], phrase.Romanization.Select(s => s.Start));
+        Assert.Equal(new Translation(.5, 2.3, "en", "Blue\nsky"), chart.Translations[0]);
+        Assert.Null(chart.Subtitles);
+    }
+
+    [Fact]
+    public void TranslationIsOptionalAndFollowsLanguagePositionAndSize()
+    {
+        using var profile = new TestProfile();
+        var chart = Ass.Read(Multilingual, new());
+        var settings = new Settings();
+        var p = settings.Lyrics;
+        Assert.False(p.TranslationAbove);
+        Assert.Equal("en", p.TranslationLanguage);
+        Assert.Equal(TranslationPosition.Top, p.TranslationPosition);
+        p.PreviewSeconds = 0;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(960, 540);
+        int Ink(double time, bool top = true)
+        {
+            using var display = new LyricDisplay(canvas, settings, chart, chart.Parts, true);
+            surface.Begin(SKColors.Black);
+            display.Draw(time);
+            canvas.End();
+            int half = 960 * 270;
+            return surface.Bitmap.Pixels.Skip(top ? 0 : half).Take(half).Count(c => c.Red > 10);
+        }
+
+        Assert.Equal(0, Ink(.6));
+        p.TranslationAbove = true;
+        int original = Ink(.6);
+        Assert.True(original > 0);
+        Assert.Equal(0, Ink(.4));
+        p.TranslationSize = 40;
+        Assert.InRange(Ink(.6), 1, original - 1);
+        p.TranslationPosition = TranslationPosition.Bottom;
+        Assert.Equal(0, Ink(.6));
+        Assert.True(Ink(.6, false) > 0);
+        p.TranslationLanguage = "fr";
+        Assert.Equal(0, Ink(.6, false));
+        p.TranslationLanguage = "de";
+        Assert.True(Ink(.6, false) > 0);
+    }
+
+    [Fact]
+    public void RomanizationBelowHighlightsItsOwnSyllables()
+    {
+        using var profile = new TestProfile();
+        var chart = Ass.Read(Multilingual, new());
+        var settings = new Settings { Centered = true, Progressive = true, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.RomanizationBelow = true;
+        settings.Lyrics.Highlight = "#FF0000";
+        settings.Lyrics.Zoom = 100;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(1366, 768);
+        using var display = new LyricDisplay(canvas, settings, chart, chart.Parts, true);
+        int Red(double time)
+        {
+            surface.Begin(SKColors.Black);
+            display.Draw(time);
+            canvas.End();
+            return surface.Bitmap.Pixels.Skip(1366 * 413).Count(c => c.Red > 160 && c.Green < 70);
+        }
+
+        int first = Red(1.5);
+        Assert.True(first > 0);
+        Assert.True(Red(2.5) > first);
+        Assert.Equal(first, Red(1.5));
+    }
+
     const string Script = """
         [Script Info]
         ScriptType: v4.00+

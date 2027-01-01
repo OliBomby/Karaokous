@@ -64,7 +64,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     internal record Row(Syllable[] Notes, Shape Current, Shape Preview)
     {
         public bool Everyone { get; init; }
-        public string Subtitle { get; init; } = "";
+        public Syllable[] Romanization { get; init; } = [];
+        public Shape? RomanShape { get; init; }
         public double ReadingHeight { get; init; }
         public double Start => Notes[0].Start;
         public double End => Notes[^1].End;
@@ -200,10 +201,12 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         double halfHeight = grid.Rows * grid.CellHeight / 2;
         double top = above * scale + MaxLift;
         double bottom = below * scale;
-        double centeredPitch = (halfHeight - Math.Max(top, bottom)) / pairs;
+        int aboveLead = grid.Rows == 2 ? 0 : pairs;
+        double centeredPitch = (halfHeight - (aboveLead == 0 ? bottom : Math.Max(top, bottom))) / pairs;
         double pitch = Math.Clamp(centeredPitch, Math.Min(top + bottom, grid.CellHeight), grid.CellHeight);
-        double margin = halfHeight - pairs * pitch;
-        double baseline = height / 2 + Math.Max(0, top - margin) - Math.Max(0, bottom - margin);
+        double first = height / 2 - halfHeight + aboveLead * pitch + top;
+        double last = height / 2 + halfHeight - pairs * pitch - bottom;
+        double baseline = Math.Clamp(height / 2, Math.Min(first, last), last);
 
         for (int i = 0; i < parts.Length; i++)
         {
@@ -257,7 +260,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         foreach (var phrase in phrases)
         {
             var notes = LyricText.ForDisplay(options.Main(phrase));
-            string subtitle = secondary ? string.Concat(phrase.Romanization.Select(n => n.Text)) : "";
+            var roman = secondary ? LyricText.ForDisplay(phrase.Romanization) : [];
 
             var current = Metrics(notes, Current, phrase);
             var preview = Metrics(notes, Preview, phrase);
@@ -271,14 +274,23 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
                 lines = Wrap.Rows(notes, widths, Math.Max(1, width - labelWidth));
             }
 
+            int consumed = 0, firstRoman = 0;
             foreach (var line in lines)
             {
+                // A wrap may cut a word in the other script. Assign each cue once by onset.
+                consumed += line.Length;
+                int next = firstRoman;
+                while (next < roman.Length && (consumed == notes.Length || roman[next].Start < notes[consumed].Start - .001))
+                    next++;
+                var below = roman[firstRoman..next];
+                firstRoman = next;
                 Shape Measure(Style style, Measurements full, SingerLabel? label) =>
                     Fit(line == notes ? full : Metrics(line, style, phrase), width, label);
                 var row = new Row(line, Measure(Current, current, currentLabel), Measure(Preview, preview, previewLabel))
                 {
                     Everyone = arrangement?.Everyone(phrase) == true,
-                    Subtitle = subtitle,
+                    Romanization = below,
+                    RomanShape = below.Length == 0 ? null : Fit(Metrics(below, Preview, phrase), width / RomanizationScale, null),
                     ReadingHeight = line.Any(n => n.Reading.Length > 0) ? ReadingHeight : 0
                 };
                 result.Add(row);

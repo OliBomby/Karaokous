@@ -142,8 +142,9 @@ internal static partial class Ass
             return string.Join(" ", marks);
         }
 
-        public bool TryAdd(TimedLyrics lyrics, Event cue, Syllable[] notes, string? accent)
+        public bool TryAdd(TimedLyrics lyrics, Event cue, Phrase line, string? accent)
         {
+            var notes = line.Notes;
             if (singers.Count < 2 || notes.Length == 0)
                 return false;
 
@@ -172,8 +173,9 @@ internal static partial class Ass
                     notes[0] = notes[0] with { Text = word };
             }
 
-            var phrase = new Phrase(notes)
+            var phrase = line with
             {
+                Notes = notes,
                 SingerSymbols = marks,
                 Shared = keys.Length > 1,
                 GroupColor = keys.Length > 1 ? accent : null

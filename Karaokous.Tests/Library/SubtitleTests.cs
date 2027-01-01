@@ -334,7 +334,27 @@ public sealed class SubtitleTests
     }
 
     [Fact]
-    public void TtmlRetainsPronunciationBackingAndSingersWithoutTranslations()
+    public void TtmlReadsPictographicAliasesAndSeparateTranslationLines()
+    {
+        var chart = Ttml.Read("""
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:m="http://www.w3.org/ns/ttml#metadata">
+              <head><metadata>
+                <m:agent xml:id="one" type="character"><m:name type="alias">★</m:name><m:name type="full">A</m:name></m:agent>
+                <m:agent xml:id="two" type="person"><m:name>B</m:name><m:name type="alias">Bee</m:name></m:agent>
+              </metadata></head>
+              <body><div>
+                <p m:agent="one two" begin="1s" end="3s">Hola</p>
+                <p m:role="x-translation" xml:lang="en" begin="0.5s" end="2s">Hello<br/>there!</p>
+              </div></body>
+            </tt>
+            """, new());
+        Assert.Equal(["A", "B"], chart.Parts.Select(p => p.Name));
+        Assert.All(chart.Parts, p => Assert.Equal("★", Assert.Single(p.Lines).SingerSymbols));
+        Assert.Equal(new Translation(.5, 2, "en", "Hello\nthere!"), Assert.Single(chart.Translations));
+    }
+
+    [Fact]
+    public void TtmlSeparatesTranslationsFromPronunciationBackingAndSingers()
     {
         var tags = new Dictionary<string, string>();
         var chart = Ttml.Read("""
@@ -365,6 +385,8 @@ public sealed class SubtitleTests
         Assert.Equal(4, line.End);
         var display = new LyricPreferences { Primary = PrimaryText.Romanization };
         Assert.Equal("ao", Assert.Single(display.Main(line)).Text);
+        Assert.Contains(new Translation(2, 4, "de", "Blau"), chart.Translations);
+        Assert.Contains(new Translation(2, 4, "en", "Blue"), chart.Translations);
         Assert.Single(line.Romanization);
         display.Primary = PrimaryText.Reading;
         Assert.Equal("あお 空", string.Concat(display.Main(line).Select(n => n.Text)));

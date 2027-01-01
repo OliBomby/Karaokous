@@ -19,10 +19,15 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     readonly List<Shadow> shadows = [];
     readonly Row?[] prepared = new Row?[Math.Max(arrangement.Passages.Max(p => p.Panels.Length), arrangement.Chorus.Length)];
 
-    public Lyrics(Canvas canvas, Part[] parts, Settings settings)
+    readonly TranslationDisplay? translation;
+
+    public Lyrics(Canvas canvas, Part[] parts, Settings settings, Translation[]? translations = null)
         : this(canvas, settings, new VocalArrangement(parts, settings.Lyrics,
             new LyricStyles(canvas.Text, settings.Lyrics)))
-    { }
+    {
+        if (settings.Lyrics.TranslationAbove && translations is { Length: > 0 })
+            translation = new(canvas, settings, translations);
+    }
 
     Shadow ShadowFor(int index)
     {
@@ -41,30 +46,42 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
         while (passage + 1 < layouts.Length && time >= arrangement.Passages[passage + 1].From + tail)
             passage++;
 
+        double inset = translation?.Inset ?? 0;
+        double height = canvas.Height - inset;
+        double shift = options.TranslationPosition == TranslationPosition.Top ? inset : 0;
         var layout = layouts[passage];
-        if (chorus != null && CanCenterChorus(layout.Panels(canvas.Height, canvas.Scale), time))
+        if (chorus != null && CanCenterChorus(layout.Panels(height, canvas.Scale), time))
             layout = chorus;
-        DrawPanels(layout, time);
+        DrawPanels(layout, time, height, shift);
 
         foreach (var line in textLines)
         {
             DrawLine(line.Row, line.Shape, line.X, line.Y, line.Scale, time, line.Opacity, layout.MaxLift);
-            if (line.Subtitle.Glyph != null)
-                canvas.Text.Draw(line.Subtitle.Glyph, line.X, line.Y + line.Subtitle.Offset * line.Scale,
-                    line.Scale * line.Subtitle.Scale, line.Opacity);
+            if (line.Subtitle.Shape is not { } roman)
+                continue;
+            double scale = line.Scale * RomanizationScale * roman.Scale;
+            double y = line.Y + line.Subtitle.Offset * line.Scale;
+            for (int i = 0; i < line.Row.Romanization.Length; i++)
+            {
+                var note = line.Row.Romanization[i];
+                if (!string.IsNullOrWhiteSpace(note.Text))
+                    DrawNote(note, note.Text, roman.Inks[i], line.X + roman.Centers[i] * scale,
+                        y, scale, time, line.Opacity);
+            }
         }
         textLines.Clear();
+        translation?.Draw(time);
     }
 
-    void DrawPanels(LyricLayout layout, double time)
+    void DrawPanels(LyricLayout layout, double time, double height, double shift)
     {
-        var panels = layout.Panels(canvas.Height, canvas.Scale);
+        var panels = layout.Panels(height, canvas.Scale);
         bool canPrepare = true;
         bool slide = options.Transition == LineTransition.Slide;
         int shadow = 0;
         for (int i = 0; i < panels.Length; i++)
         {
-            var panel = panels[i];
+            var panel = panels[i] with { Y = panels[i].Y + shift };
             var rows = panel.Rows;
             int first = CurrentRow(rows, time);
             if (slide)
@@ -140,20 +157,14 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
         return double.IsFinite(chorusEnd) && lastSolo <= chorusStart && soloNeededBy >= chorusEnd;
     }
 
-    readonly record struct Subtitle(Glyph? Glyph, double Scale, double Offset)
+    readonly record struct Subtitle(Shape? Shape, double Offset)
     {
         public Shadow.Band Band(Row row) => new(Math.Max(row.Current.HalfWidth,
-            (Glyph?.Advance ?? 0) * Scale / 2), -row.ReadingHeight, Offset);
+            (Shape?.HalfWidth ?? 0) * RomanizationScale), -row.ReadingHeight, Offset);
     }
 
-    Subtitle MeasureSubtitle(LyricLayout layout, Row row, double width)
-    {
-        if (row.Subtitle.Length == 0)
-            return default;
-        var glyph = canvas.Text.Raster(row.Subtitle, layout.Preview, true);
-        double scale = Math.Min(RomanizationScale, width / Math.Max(1, glyph.Advance));
-        return new(glyph, scale, (RowSpacing + layout.ExtraHeight) / 2);
-    }
+    static Subtitle MeasureSubtitle(LyricLayout layout, Row row) =>
+        row.RomanShape == null ? default : new(row.RomanShape, (RowSpacing + layout.ExtraHeight) / 2);
 
     /// <summary>Spreads rasterization across the frames leading up to a line change.</summary>
     /// <param name="layout">Visible grid and styles.</param>
@@ -180,7 +191,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     // Each line stays in its assigned position from preview through fade-out.
     void PlaceFixedRows(LyricLayout layout, Panel panel, ref int shadow, double time)
     {
-        var (rows, x, y, scale, width, pitch) = panel;
+        var (rows, x, y, scale, _, pitch) = panel;
         bool fade = options.Transition == LineTransition.Fade;
 
         // A quick exchange shares the available gap between its two fades.
@@ -211,7 +222,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
 
             double top = y + row.Slot * pitch;
             var shape = time >= row.CurrentFrom ? row.Current : row.Preview;
-            var subtitle = MeasureSubtitle(layout, row, width);
+            var subtitle = MeasureSubtitle(layout, row);
             if (settings.Shadow && options.ShadowOpacity > 0)
                 ShadowFor(shadow++).Draw(x, top, scale, opacity, subtitle.Band(row));
             textLines.Add(new(row, shape, x, top, scale, opacity, subtitle));
@@ -231,7 +242,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     // short responses can come and go without moving a sustained lyric.
     void PlaceSlide(LyricLayout layout, Panel panel, int first, ref int shadow, double time)
     {
-        var (rows, x, y, scale, width, _) = panel;
+        var (rows, x, y, scale, _, _) = panel;
         if (first == rows.Length || rows[first].Start > time + options.PreviewSeconds)
             return;
 
@@ -255,8 +266,8 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             bool current = i == first || row.Start <= time;
             if (textLines.Count > begin)
                 offset += previousExtra + layout.Spacing + row.ReadingHeight;
-            var subtitle = current ? MeasureSubtitle(layout, row, width) : default;
-            previousExtra = subtitle.Glyph == null ? 0 : layout.ExtraHeight;
+            var subtitle = current ? MeasureSubtitle(layout, row) : default;
+            previousExtra = subtitle.Shape == null ? 0 : layout.ExtraHeight;
             if (current)
                 lastCurrent = textLines.Count;
             textLines.Add(new(row, current ? row.Current : row.Preview, x, y + offset * scale,

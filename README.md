@@ -102,6 +102,25 @@ Dialogue: 0,0:00:01.00,0:00:03.00,Default,Lead,0,0,0,,{\k100}{\kf50}空|そ{\kf5
 
 </details>
 
+### Alternate text in ASS
+
+In **Karaokous** mode, **Lyrics → Pronunciation → Romanization below** highlights each timed syllable.
+**Translation above** is off by default. Choose a language code (default `en`), a top or bottom position and a size.
+Translations use their own line times, including during individual part playback. TTML supports inline
+`x-translation` spans with `xml:lang` and translations in keyed metadata. Use a separate `p` with `ttm:role="x-translation"`,
+`xml:lang`, `begin` and `end` for independent line times. To identify a singer, add a `ttm:name`
+with `type="alias"` containing a single symbol such as ★ alongside the full name in `ttm:agent`.
+
+For ASS, these optional Effect values extend the standard Mugen source comments. Use the same start, end,
+style and actor as the original line for `romanization`. Use `translation:en` or another language code
+for a separate caption. Other players ignore comments, so include rendered `fx` dialogue for Subtitles mode.
+
+```ass
+Comment: 0,0:00:01.00,0:00:03.00,Lead,Lead,0,0,0,karaoke,{\k100}空|そ{\k100}#|ら
+Comment: 0,0:00:01.00,0:00:03.00,Lead,Lead,0,0,0,romanization,{\k100}so{\k100}ra
+Comment: 0,0:00:01.00,0:00:03.00,Caption,,0,0,0,translation:en,Sky
+```
+
 ### Karaoke Mugen
 
 For a local [Karaoke Mugen repository](https://gitlab.com/kara.moe/karaokebase), add the parent folder in **Configure → Paths**. A typical library looks like this.

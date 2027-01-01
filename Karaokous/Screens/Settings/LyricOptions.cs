@@ -12,7 +12,7 @@ internal sealed partial class SettingsOptions
         new("Appearance", "Adjust the font, size, outline and shadow.", Appearance()),
         new("Colors", "Choose a color for each element or keep the theme color.", Colors()),
         new("Effects", "Adjust highlights, lyric jumps and motion.", Effects()),
-        new("Pronunciation", "Choose romanization and furigana for Karaokous lyrics.", Pronunciation())
+        new("Pronunciation", "Choose readings, romanization and translations for Karaokous lyrics.", Pronunciation())
     ];
 
     static Option Count(string title, string hint, Func<int> read, Action<int> write, int min, int max, int initial,
@@ -143,6 +143,12 @@ internal sealed partial class SettingsOptions
         ];
     }
 
+    // Put common choices first, then offer the other language codes supported by the runtime.
+    static readonly string[] TranslationLanguages = new[] { "en", "ja", "es", "fr", "de", "nl", "pt", "it", "zh", "ko" }
+        .Concat(System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.NeutralCultures)
+            .Select(c => c.TwoLetterISOLanguageName).Where(code => code != "iv").Order())
+        .Distinct().ToArray();
+
     Option[] Pronunciation()
     {
         var p = Preferences;
@@ -155,8 +161,16 @@ internal sealed partial class SettingsOptions
                 () => p.ReadingSize, v => p.ReadingSize = v, 30, 80, 50),
             Mode("Furigana highlight", "Use each reading's timing, follow the word below it or keep the reading unlit.",
                 () => p.ReadingHighlight, v => p.ReadingHighlight = v),
-            Switch("Romanization below", "Show romanization below the lyrics. Fade and Instant include upcoming lines.",
-                () => p.RomanizationBelow, v => p.RomanizationBelow = v)
+            Switch("Romanization below", "Highlight timed syllables below the lyrics. Fade and Instant include previews.",
+                () => p.RomanizationBelow, v => p.RomanizationBelow = v),
+            Switch("Translation above", "Show line translations in Karaokous mode when the chart includes your language.",
+                () => p.TranslationAbove, v => p.TranslationAbove = v),
+            Mode("Translation position", "Place translations near the top or bottom of the screen.",
+                () => p.TranslationPosition, v => p.TranslationPosition = v),
+            Choice("Translation language", "Choose a language code. No translation appears if the chart has no match.",
+                () => p.TranslationLanguage, v => p.TranslationLanguage = v, "en", TranslationLanguages, code => code),
+            Count("Translation size", "Set the translation size relative to the main lyrics.",
+                () => p.TranslationSize, v => p.TranslationSize = v, 30, 100, 70)
         ];
     }
 }

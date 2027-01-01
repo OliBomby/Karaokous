@@ -68,6 +68,15 @@ internal sealed class VocalArrangement
         if (Combined)
         {
             var individual = leads.SelectMany(p => p.Part.Lines.Where(l => !Everyone(l)).Select(l => new Cue(p.Singer, l)));
+            // A chart-supplied group label and color already identify the subgroup.
+            // Show one copy on the combined stage while retaining all selectable parts.
+            if (options.SingerSymbols != SingerStyleMode.Off && useGroupColors)
+            {
+                var shown = new HashSet<((double, string) Key, double End, string Label, string Color)>();
+                individual = individual.Where(c => !c.Line.Shared || c.Line.SingerSymbols.Length == 0 ||
+                    c.Line.GroupColor is not { } color ||
+                    shown.Add((SharedKey(c.Line), c.Line.End, c.Line.SingerSymbols, color)));
+            }
             var support = backing.SelectMany(p => p.Lines.Select(l => new Cue(p, l)));
             var timeline = Timeline(individual.Concat(together.Select(l => new Cue(null, l))).Concat(support));
             foreach (var cue in timeline)

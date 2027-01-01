@@ -30,6 +30,8 @@ internal static partial class Ass
         string[] fields = [];
         var styles = new Dictionary<string, AssStyle>(StringComparer.OrdinalIgnoreCase);
         var events = new List<Event>();
+        var romanizations = new Dictionary<(double, double, string, string), Event>();
+        var translations = new List<Translation>();
         foreach (var row in text.Split('\n', StringSplitOptions.TrimEntries))
         {
             if (row.StartsWith('['))
@@ -82,12 +84,27 @@ internal static partial class Ass
             {
                 string effect = Field("Effect").ToLowerInvariant();
                 bool source = type == "comment";
-                if (source && effect is not ("karaoke" or "legend") || effect == "credits" || effect.StartsWith("template"))
+                bool roman = effect == "romanization";
+                bool translated = effect.StartsWith("translation:", StringComparison.Ordinal);
+                if (source && !roman && !translated && effect is not ("karaoke" or "legend") || effect == "credits" || effect.StartsWith("template"))
                     continue;
 
                 string actor = Field("Name");
-                events.Add(new(TimedLyrics.Time(Field("Start")), TimedLyrics.Time(Field("End")),
-                    Field("Style"), actor.Length > 0 ? actor : Field("Actor"), effect, Field("Text"), source));
+                var cue = new Event(TimedLyrics.Time(Field("Start")), TimedLyrics.Time(Field("End")),
+                    Field("Style"), actor.Length > 0 ? actor : Field("Actor"), effect, Field("Text"), source);
+                // Keep auxiliary events away from singer inference and the Mugen template detector.
+                if (roman)
+                    romanizations[(cue.Start, cue.End, cue.Style, cue.Actor)] = cue;
+                else if (translated)
+                {
+                    string language = effect["translation:".Length..].Trim();
+                    string value = string.Concat(Token.Matches(cue.Text).Select(m => m.Groups[2].Value))
+                        .Replace(@"\N", "\n").Replace(@"\n", "\n").Replace(@"\h", " ").Trim();
+                    if (language.Length > 0 && value.Length is > 0 and <= 8192 && cue.End > cue.Start)
+                        translations.Add(new(cue.Start, cue.End, language, value));
+                }
+                else
+                    events.Add(cue);
             }
         }
 
@@ -110,18 +127,24 @@ internal static partial class Ass
                 continue;
             var style = styles.GetValueOrDefault(cue.Style) ?? new();
             var notes = ParseText(cue, style, styles);
-            if (symbols.TryAdd(lyrics, cue, notes, style.Accent))
+            var line = new Phrase(notes);
+            if (romanizations.TryGetValue((cue.Start, cue.End, cue.Style, cue.Actor), out var roman))
+                line = line with { Romanization = ParseText(roman, style, styles) };
+            if (symbols.TryAdd(lyrics, cue, line, style.Accent))
                 continue;
             bool singerStyle = styles.ContainsKey(cue.Style + "-furigana") ||
                 mugen && (cue.Source || styles.ContainsKey(cue.Style));
             bool namedSinger = cast.Count >= 2 && cast.Contains(cue.Style) &&
                 (cast.Contains(cue.Actor) || cue.Actor.StartsWith(cue.Style + " ", StringComparison.OrdinalIgnoreCase));
-            AddLine(lyrics, namedSinger ? cue with { Actor = cue.Style } : cue, new Phrase(notes), style.Accent, singerStyle);
+            AddLine(lyrics, namedSinger ? cue with { Actor = cue.Style } : cue, line, style.Accent, singerStyle);
         }
         // Mugen charts often give the last syllable a fixed hold, even when
         // the next line comes in sooner.
         lyrics.ClassifyChoir();
-        var chart = lyrics.Build(overlapTolerance: .5);
+        var chart = lyrics.Build(overlapTolerance: .5) with
+        {
+            Translations = translations.Distinct().OrderBy(t => t.Start).ToArray()
+        };
         // Comments alone are editable karaoke sources. libass needs visible dialogue.
         return events.Any(e => !e.Source && e.Effect != "legend")
             ? chart with { Subtitles = new(text, SubtitleFormat.Ass, folder) } : chart;

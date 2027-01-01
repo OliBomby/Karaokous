@@ -56,6 +56,17 @@ internal readonly record struct VoiceGrid(int Count, int Columns, int Rows, doub
             if (columns == 1)
                 break;
         }
+        // An empty row above a duet can make even the solo lines in its
+        // passage very small. Keep the full-width lead and fit the other
+        // voice below it. A crowded trio can share that lower row.
+        if (count == 2 || count == 3 && best.Scale < .7)
+        {
+            int columns = count - 1;
+            double cellHeight = available / 2;
+            double scale = Math.Min(1, Math.Min(cellHeight / blockHeight, 1 / (PanelWidthFraction * columns)));
+            if (scale > best.Scale)
+                return new(count, columns, 2, cellHeight, scale);
+        }
         return best;
     }
 
@@ -63,6 +74,9 @@ internal readonly record struct VoiceGrid(int Count, int Columns, int Rows, doub
     {
         if (index == 0)
             return (0, 0);
+
+        if (Rows == 2)
+            return ((index - .5 - Columns / 2d) * Canvas.Width / Columns, pitch);
 
         int side = index % 2 == 1 ? 1 : -1;
         int slot = (index - 1) / 2;

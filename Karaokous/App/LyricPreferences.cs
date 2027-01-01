@@ -4,6 +4,7 @@ namespace Karaokous;
 
 internal enum HighlightTransition { Instant, Wipe, Fade }
 internal enum LineTransition { Slide, Fade, Instant }
+internal enum TranslationPosition { Top, Bottom }
 internal enum PrimaryText { Original, Romanization, Reading }
 internal enum RenderingMode { Karaokous, Subtitles }
 internal enum SingerLayout { Automatic, Separate, Combined }
@@ -99,6 +100,10 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
     public string ReadingColor { get; set; } = "";
     public ReadingMode ReadingHighlight { get; set; }
     public bool RomanizationBelow { get; set; }
+    public bool TranslationAbove { get; set; }
+    public TranslationPosition TranslationPosition { get; set; }
+    public string TranslationLanguage { get; set => field = string.IsNullOrWhiteSpace(value) ? "en" : value.Trim(); } = "en";
+    public int TranslationSize { get; set => field = Math.Clamp(value, 30, 100); } = 70;
     public bool TextEmphasis { get; set; } = true;
 
     [JsonPropertyName("Secondary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
