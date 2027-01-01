@@ -212,6 +212,9 @@ public sealed class GuestTests
         Assert.Equal(58, matches.GetProperty("total").GetInt32());
         Assert.Equal(8, matches.GetProperty("songs").GetArrayLength());
         Assert.Equal("Band 100", matches.GetProperty("songs")[0].GetProperty("Artist").GetString());
+        var keywords = await Search("  ete  BAND ", 2);
+        Assert.Equal(58, keywords.GetProperty("total").GetInt32());
+        Assert.Equal("Band 100", keywords.GetProperty("songs")[0].GetProperty("Artist").GetString());
         Assert.Equal(3, (await Search("", int.MaxValue)).GetProperty("page").GetInt32());
         Assert.Equal(0, (await Search("missing song", 1)).GetProperty("songs").GetArrayLength());
         using var invalid = await phone.GetAsync(url + "&page=0", token);

@@ -62,7 +62,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         var source = catalog.HasRemoteSongs ? settings.BrowserSource : SongSource.Local;
         var sort = (Sort)order;
         var category = (Filter)filter;
-        string query = search;
+        var query = new SongQuery(search);
         var songs = source == SongSource.LocalCached
             ? await Task.Run(() => catalog.ForSource(source))
             : catalog.ForSource(source);
@@ -70,7 +70,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
             return false;
 
         // The catalog already has the default artist, title and file order.
-        if (sort != Sort.Artist || category != Filter.All || query.Length != 0)
+        if (sort != Sort.Artist || category != Filter.All || !query.IsEmpty)
         {
             // The desktop can edit these collections while a worker is reading.
             var favorites = category == Filter.Favorites ? new HashSet<string>(settings.Favorites) : null;
@@ -89,9 +89,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
                     _ => songs
                 };
 
-                if (query.Length != 0)
-                    matches = matches.Where(song => song.Matches(query));
-
+                matches = query.Filter(matches);
                 return sort switch
                 {
                     Sort.Title => matches.OrderBy(song => song.Title).ToArray(),

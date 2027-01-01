@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace Karaokous;
@@ -108,17 +107,6 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
 
     [JsonIgnore] public string Caption => $"{Artist} - {Title}";
 
-    /// <summary>
-    /// Tests the searchable song metadata against a query without requiring exact accent marks.
-    /// </summary>
-    public bool Matches(string query)
-    {
-        if (query.Length == 0)
-            return true;
-
-        var text = $"{Artist}\n{Title}\n{Genre}\n{Edition}\n{Language}\n{Collection}\n{File}";
-
-        return CultureInfo.CurrentCulture.CompareInfo.IndexOf(text, query,
-            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreWidth) >= 0;
-    }
+    /// <summary>Test one song. Reuse a SongQuery when filtering a whole catalog.</summary>
+    public bool Matches(string query) => new SongQuery(query).Matches(this);
 }

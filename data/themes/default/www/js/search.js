@@ -38,12 +38,19 @@
                 process(songs);
             });
         },
+        // The host already matched and ranked every keyword, including metadata
+        // that isn't part of the name shown in the dropdown.
+        matcher: function () { return true; },
+        sorter: function (songs) { return songs; },
         highlighter: function (name) {
-            var start = name.toLowerCase().indexOf(this.query.toLowerCase());
-            if (start < 0) return escapeHtml(name);
-            var end = start + this.query.length;
-            return escapeHtml(name.slice(0, start)) + "<strong>" +
-                escapeHtml(name.slice(start, end)) + "</strong>" + escapeHtml(name.slice(end));
+            var terms = this.query.match(/\S+/g);
+            if (!terms) return escapeHtml(name);
+            var pattern = terms.map(function (term) {
+                return term.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&");
+            }).join("|");
+            return name.split(new RegExp("(" + pattern + ")", "gi")).map(function (part, i) {
+                return i % 2 ? "<strong>" + escapeHtml(part) + "</strong>" : escapeHtml(part);
+            }).join("");
         },
         select: function () {
             var song = this.$menu.find(".active").data("value");

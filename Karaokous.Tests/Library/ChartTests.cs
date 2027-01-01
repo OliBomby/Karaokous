@@ -39,6 +39,30 @@ public sealed class ChartTests
     }
 
     [Fact]
+    public void KeywordSearchFoldsAccentsAndWidthAndTracksChangesToMetadata()
+    {
+        var song = new Song("folder/demo.txt", "Ａｒｔｉｓｔ", "Été", "")
+        {
+            Genre = "Pop",
+            Language = "French",
+            Edition = "Live",
+            Collection = "Summer",
+            Year = "2024",
+            Creator = "Mira",
+            ProvidedBy = "Studio",
+            Comment = "Bonus"
+        };
+        Assert.True(song.Matches("ete ＰＯＰ artist   ÉTÉ"));
+        Assert.True(song.Matches("summer live french 2024 mira bonus studio demo"));
+        Assert.True(song.Matches("   "));
+        var changed = song with { Title = "Winter" };
+        Assert.False(changed.Matches("ete artist"));
+        Assert.True(changed.Matches("ART winter"));
+        var international = song with { Artist = "Søren", Title = "Straße" };
+        Assert.True(international.Matches("strasse soren"));
+    }
+
+    [Fact]
     public void ResolvesAudioAndPreservesSyllableBoundaries()
     {
         using var profile = new TestProfile();

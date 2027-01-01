@@ -19,6 +19,34 @@ public sealed class SearchTests
     }
 
     [Fact]
+    public void SuggestionsMatchScatteredKeywordsAndPreferTheCompletePhrase()
+    {
+        var spaced = new Song("", "Unit", "Bad ∞ End ∞ Night", "");
+        var phrase = spaced with { Title = "Bad End Night" };
+        var partial = spaced with { Title = "Bad ∞ Night" };
+        Song[] songs = [spaced, partial, phrase];
+        Assert.Equal([phrase, spaced], Remote.Suggestions(songs, "bad end night"));
+        Assert.Equal([spaced, phrase], Remote.Suggestions(songs, "end unit bad"));
+        Assert.Empty(Remote.Suggestions(songs, "  "));
+    }
+
+    [Fact]
+    public void RepeatedSearchesDoNotRebuildMetadataForEverySong()
+    {
+        var songs = Enumerable.Range(0, 10_000).Select(i => Song($"Été {i}")).ToArray();
+        Assert.Equal(songs.Length, new SongQuery("ete").Filter(songs).Count());
+
+        // Check allocation rather than wall time so this also runs on slow CI hosts.
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var matches = new SongQuery("ete missing").Filter(songs).ToArray();
+        var suggestions = Remote.Suggestions(songs, "ete").ToArray();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Empty(matches);
+        Assert.Equal(10, suggestions.Length);
+        Assert.True(allocated < 64 * 1024, $"Repeat searches allocated {allocated} bytes");
+    }
+
+    [Fact]
     public void OnlyTheTenBestSuggestionsAreSent()
     {
         var substrings = Enumerable.Range(0, 20).Select(i => Song($"{i} artist"));
@@ -35,7 +63,7 @@ public sealed class SearchTests
         // Capture the real typeahead, source-change and submit handlers. The pager
         // and jQuery stand-ins expose requests without requiring a browser.
         client.Execute("""
-            var suggest, submit, loadPage, last, hits, source = "", query = "";
+            var document = {}, typeahead, submit, loadPage, last, hits, source = "", query = "";
             var translations = {}, handlers = [], requests = [];
             var localStorage = {
                 getItem(key) { return this[key]; },
@@ -47,7 +75,7 @@ public sealed class SearchTests
             }
             function lookup(value) {
                 query = value;
-                suggest(query, songs => { hits = songs; });
+                typeahead.source(query, songs => { hits = typeahead.sorter(songs.filter(typeahead.matcher)); });
             }
             function $(selector) {
                 return {
@@ -55,7 +83,7 @@ public sealed class SearchTests
                         if (selector === "#search-database") submit = handler;
                     },
                     typeahead(options) {
-                        if (typeof options === "object") suggest = options.source;
+                        if (typeof options === "object") typeahead = options;
                     },
                     data() { return {}; },
                     is() { return true; },
@@ -84,6 +112,7 @@ public sealed class SearchTests
             """);
 
         string scripts = Path.Combine(AppContext.BaseDirectory, "data", "themes", "default", "www", "js");
+        client.Execute(File.ReadAllText(Path.Combine(scripts, "documentloader.js")));
         client.Execute(File.ReadAllText(Path.Combine(scripts, "songs.js")));
         client.Execute("""
             songPager = function (list, request) {
@@ -94,6 +123,11 @@ public sealed class SearchTests
         client.Execute(File.ReadAllText(Path.Combine(scripts, "search.js")));
 
         Assert.True(client.Evaluate("requests.length === 0").AsBoolean());
+        client.Execute("lookup('end bad'); last.reply([{name:'Bad ∞ End ∞ Night'}]);");
+        Assert.Equal("Bad ∞ End ∞ Night", client.Evaluate("hits[0].name").AsString());
+        client.Execute("typeahead.query = 'end bad +';");
+        Assert.Equal("<strong>Bad</strong> ∞ <strong>End</strong> &lt;Night&gt; <strong>+</strong>",
+            client.Evaluate("typeahead.highlighter('Bad ∞ End <Night> +')").AsString());
         client.Execute("lookup('art'); var first = last; lookup('artist');");
         Assert.True(client.Evaluate("first.cancelled").AsBoolean());
         Assert.Equal("api/suggest", client.Evaluate("last.url").AsString());

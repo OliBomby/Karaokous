@@ -362,6 +362,40 @@ public sealed class BrowserTests
         }
     }
 
+    [Fact]
+    public async Task SearchFindsAllKeywordsAcrossTheTitleAndArtistInAnyOrder()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        File.WriteAllText(Path.Combine(profile.Songs, "night.txt"), """
+            #TITLE:Bad ∞ End ∞ Night
+            #ARTIST:Hatsune Miku
+            #BPM:120
+            #AUDIO:back.ogg
+            : 0 4 3 Test
+            E
+            """);
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+        var browser = new SongBrowser(catalog, new Settings());
+        browser.Type("bad end night");
+        await browser.RefreshAsync();
+        var hit = Assert.Single(browser.Visible);
+        Assert.Equal("Bad ∞ End ∞ Night", hit.Title);
+
+        browser.ClearSearchOrFilter();
+        browser.Type("  NIGHT  miku\tEn  ");
+        await browser.RefreshAsync();
+        Assert.Same(hit, Assert.Single(browser.Visible));
+        browser.Type("missing");
+        await browser.RefreshAsync();
+        Assert.Empty(browser.Visible);
+        browser.ClearSearchOrFilter();
+        browser.Type("   ");
+        await browser.RefreshAsync();
+        Assert.Equal(2, browser.Count);
+    }
+
     [AvaloniaFact]
     public async Task LatestSortWinsAndTheSongRowKeepsItsHelp()
     {

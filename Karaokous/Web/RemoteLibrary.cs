@@ -49,7 +49,8 @@ internal static partial class Remote
         if (suggest)
             return Results.Json(Suggestions(songs, query).Select(song => Listing(song, search: false)), Json);
 
-        var matches = query.Length == 0 ? songs : songs.Where(song => song.Matches(query)).ToArray();
+        var search = new SongQuery(query);
+        var matches = search.IsEmpty ? songs : search.Filter(songs).ToArray();
         return ListSongs(catalog, matches, page, search: true);
     }
 
@@ -89,15 +90,23 @@ internal static partial class Remote
     // Keep the typeahead ranking stable without sorting or sending the entire catalog.
     internal static IEnumerable<Song> Suggestions(Song[] songs, string query)
     {
-        if (query.Length == 0)
+        query = query.Trim();
+        var search = new SongQuery(query);
+        if (search.IsEmpty)
             return [];
 
         var prefixes = new List<Song>();
         var exactCase = new List<Song>();
         var other = new List<Song>();
-        foreach (var song in songs)
+        var keywords = new List<Song>();
+        // A common genre can match the entire catalog. Reuse space for the display
+        // name while ranking, keeping unusually long artist credits intact.
+        Span<char> buffer = stackalloc char[256];
+        foreach (var song in search.Filter(songs))
         {
-            string name = $"{song.Artist} {song.Title}";
+            // Prefer a contiguous match in the display name over scattered keywords.
+            ReadOnlySpan<char> name = buffer.TryWrite($"{song.Artist} {song.Title}", out int length)
+                ? buffer[..length] : $"{song.Artist} {song.Title}";
             int position = name.IndexOf(query, StringComparison.OrdinalIgnoreCase);
             if (position == 0)
             {
@@ -112,8 +121,10 @@ internal static partial class Remote
                 else if (other.Count < SuggestionLimit)
                     other.Add(song);
             }
+            else if (position < 0 && keywords.Count < SuggestionLimit)
+                keywords.Add(song);
         }
-        return prefixes.Concat(exactCase).Concat(other).Take(SuggestionLimit);
+        return prefixes.Concat(exactCase).Concat(other).Concat(keywords).Take(SuggestionLimit);
     }
 
     /// <summary>Formats a song for the phone API without exposing its local file paths.</summary>
