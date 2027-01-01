@@ -115,6 +115,50 @@ public sealed class VocalArrangementTests
         Assert.Equal(LyricStyles.Parse(p.Highlight), row.Current.Inks[0].Active.Fill);
     }
 
+    [Theory]
+    [InlineData((int)SingerLayout.Combined)]
+    [InlineData((int)SingerLayout.Automatic)]
+    public void LyricPositionFollowsSingleCellPassagesBeforeAndAfterAnOverlap(int layout)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = false, Shadow = false, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.Layout = (SingerLayout)layout;
+        settings.Lyrics.Upcoming = 0;
+        settings.Lyrics.Transition = LineTransition.Instant;
+        var together = new Phrase([new(16, 18, "Together")]) { Shared = true };
+        Part[] parts = [
+            new("First", [new([new(0, 2, "First")]), new([new(7, 12, "Hold")]), together]),
+            new("Second", [new([new(2, 4, "Second")]), new([new(8, 10, "Echo")]), together]),
+            new("Third", [together])
+        ];
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        using var lyrics = new Lyrics(canvas, parts, settings);
+
+        int Top(double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            int first = Array.FindIndex(surface.Bitmap.Pixels, pixel => pixel.Red > 0);
+            Assert.True(first >= 0);
+            return first / surface.Bitmap.Width;
+        }
+
+        int bottom = surface.Bitmap.Height * 3 / 4;
+        Assert.True(Top(1) > bottom);
+        Assert.True(Top(3) > bottom);
+        int duet = Top(9);
+        Assert.True(duet < bottom);
+        Assert.True(Top(17) > bottom);
+
+        // Ctrl+K changes the live setting without rebuilding the arrangement.
+        settings.Centered = true;
+        Assert.True(Top(17) < bottom);
+        Assert.Equal(duet, Top(9));
+        Assert.True(Top(1) < bottom);
+    }
+
     [Fact]
     public void CombinedKeepsTheHeldLineInPlaceAsAnEchoAppearsAndOnSeek()
     {

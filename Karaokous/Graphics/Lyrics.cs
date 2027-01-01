@@ -12,7 +12,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     const double FadePerSecond = .6;
 
     readonly LyricLayout[] layouts = arrangement.Passages.Select(p =>
-        new LyricLayout(canvas.Text, p.Panels, settings, arrangement, center: arrangement.Combined)).ToArray();
+        new LyricLayout(canvas.Text, p.Panels, settings, arrangement)).ToArray();
     readonly LyricLayout? chorus = arrangement.Chorus.Length == 0 ? null
         : new(canvas.Text, arrangement.Chorus, settings, arrangement, center: true);
     readonly LyricPreferences options = settings.Lyrics;

@@ -47,7 +47,7 @@ internal sealed partial class SettingsOptions
                 () => p.Rendering, v => p.Rendering = v),
             Mode("Singer layout", "Combined splits overlapping voices into cells. Automatic combines 3+ singers when colors are on.",
                 () => p.Layout, v => p.Layout = v),
-            Toggle("Lyric position", "Place solo lyrics at the bottom or in the center. Combined keeps the main line centered.",
+            Toggle("Lyric position", "Place lyrics at the bottom or in the center, including when Combined uses one cell.",
                 s => s.Centered, value => settings.Centered = value, "Center", "Bottom"),
             Toggle("Dynamic word wrap", "Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.",
                 s => s.Wrap, value => settings.Wrap = value),
