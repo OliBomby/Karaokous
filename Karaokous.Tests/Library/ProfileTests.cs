@@ -80,6 +80,7 @@ public sealed class ProfileTests
     [Theory]
     [InlineData(5)]
     [InlineData(8)]
+    [InlineData(10)]
     public void CatalogRecountsOldAssOverlapTracksWithoutReparsingSingleVoiceCharts(int version)
     {
         using var profile = new TestProfile();

@@ -9,7 +9,7 @@ namespace Karaokous;
 internal sealed class Catalog(Settings? settings = null)
 {
     // Bump when new metadata cannot be inferred from previously cached songs.
-    const int CacheVersion = 10;
+    const int CacheVersion = 11;
 
     /// <summary>
     /// Stored chart metadata and the file revision used to decide whether it can be reused.
@@ -19,21 +19,24 @@ internal sealed class Catalog(Settings? settings = null)
     {
         public bool CanReuse()
         {
-            // Older manifests must be read once to pick up data.kid.
             if (Version == CacheVersion)
                 return true;
+            // Version 10 added the Mugen ID. Earlier manifests need a full read.
+            // Recount multi-part ASS imports that may include editing labels as singers.
             if (Charts.IsManifest(Song.File))
-                return false;
+                return Version == 10 && Song.Voices == 1;
+            if (Path.GetExtension(Song.File).ToLowerInvariant() is ".ass" or ".ssa")
+                return Version is >= 5 and <= 10 && Song.Voices == 1;
 
             // Previous versions counted overlapping lines as additional voices.
             // Reuse solo charts and formats that already counted by singer.
             if (Version is >= 5 and <= 8)
             {
                 bool timedLyrics = Subtitle != null || Path.GetExtension(Song.File).ToLowerInvariant() is
-                    ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp" or ".kfn";
+                    ".ttml" or ".lrc" or ".kbp" or ".kfn";
                 return !timedLyrics || Song.Voices == 1;
             }
-            return Version == 9;
+            return Version is 9 or 10;
         }
     }
 

@@ -5,6 +5,75 @@ namespace Karaokous.Tests;
 public sealed class SubtitleTests
 {
     [Fact]
+    public void AssUsesTheSingerLegendAndRenderedSymbolsWithTheOriginalSyllableClock()
+    {
+        const string script = """
+            [V4+ Styles]
+            Format: Name, PrimaryColour, SecondaryColour
+            Style: Blue,&H00FFFFFF,&H00FF843C
+            Style: BlueChoir,&H00FFFFFF,&H00FF843C
+            Style: Gold,&H00FFFFFF,&H00008AFF
+            Style: Pair,&H00FFFFFF,&H00EB4DC1
+            [Events]
+            Comment: 0,0:00:00.10,0:00:06.00,who,,0,0,0,karaoke,{\k9999999}{\2c&HFFFFFF&}♣ {\rBlue}First Singer   {\2c&HFFFFFF&}♦ {\rGold}Second Singer\N{\2c&HFFFFFF&}♣ ♦{\rPair} Duet
+            Comment: 0,0:00:02.00,0:00:03.00,Blue,C-1,0,0,0,karaoke,{\k50}A{\k50}B
+            Comment: 0,0:00:03.00,0:00:04.00,Gold,D-2 (keep together),0,0,0,karaoke,{\k100}C
+            Comment: 0,0:00:04.00,0:00:05.00,BlueChoir,A-2,0,0,0,karaoke,{\k100}D
+            Comment: 0,0:00:05.00,0:00:06.00,Pair,D-3,0,0,0,karaoke,{\k100}E
+            Dialogue: 0,0:00:01.10,0:00:03.25,Blue,C-1,0,0,0,fx,{\k90\fad(300,250)}♣ {\k100}AB
+            Dialogue: 0,0:00:02.10,0:00:04.25,Gold,D-2 (keep together),0,0,0,fx,{\k90}♦ {\k100}C
+            Dialogue: 0,0:00:03.10,0:00:05.25,BlueChoir,A-2,0,0,0,fx,{\k90}♣ {\k100}D
+            Dialogue: 0,0:00:04.10,0:00:06.25,Pair,D-3,0,0,0,fx,{\k90}♣ ♦ {\k100}E
+            """;
+
+        var chart = Ass.Read(script, new());
+        Assert.Equal(script, chart.Subtitles!.Text);
+        Assert.Equal(["First Singer", "Second Singer"], chart.Parts.Select(p => p.Name));
+        Assert.Equal(["#3C84FF", "#FF8A00"], chart.Parts.Select(p => p.Color));
+        var first = chart.Parts[0].Lines;
+        Assert.Equal([2, 4, 5], first.Select(l => l.Start));
+        Assert.Equal([2, 2.5], first[0].Notes.Select(n => n.Start));
+        Assert.Equal(["♣", "♣", "♣ ♦"], first.Select(l => l.SingerSymbols));
+        Assert.Equal(["♦", "♣ ♦"], chart.Parts[1].Lines.Select(l => l.SingerSymbols));
+        Assert.All(chart.Parts, part =>
+        {
+            Assert.False(part.Backing);
+            Assert.Equal("#C14DEB", Assert.Single(part.Lines, l => l.Shared).GroupColor);
+        });
+    }
+
+    [Fact]
+    public void RenderedAssSeparatesSingerMarkersFromWordsWithoutMovingTheFirstCue()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:03.00,Default,One,0,0,0,,{\k90}★ {\k100}A
+            Dialogue: 0,0:00:03.00,0:00:04.00,Default,Two,0,0,0,,{\k100}☆ B
+            Dialogue: 0,0:00:04.00,0:00:06.00,Default,,0,0,0,,{\k90}★☆ {\k100}C
+            """, new());
+        Assert.Equal(["One", "Two"], chart.Parts.Select(p => p.Name));
+        Assert.Equal(1.9, chart.Parts[0].Lines[0].Start, 6);
+        Assert.Equal("A", Assert.Single(chart.Parts[0].Lines[0].Notes).Text);
+        Assert.Equal("B", Assert.Single(chart.Parts[1].Lines[0].Notes).Text);
+        Assert.All(chart.Parts, p => Assert.Equal("★ ☆", Assert.Single(p.Lines, l => l.Shared).SingerSymbols));
+    }
+
+    [Fact]
+    public void UnrelatedSymbolsInOrdinaryAssStayInTheLyrics()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:02.00,Verse,,0,0,0,,♪ A
+            Dialogue: 0,0:00:02.00,0:00:03.00,Verse,,0,0,0,,B
+            Dialogue: 0,0:00:03.00,0:00:04.00,Chorus,,0,0,0,,♫ C
+            Dialogue: 0,0:00:04.00,0:00:05.00,Chorus,,0,0,0,,D
+            """, new());
+        var lines = Assert.Single(chart.Parts).Lines;
+        Assert.Equal(["♪ A", "B", "♫ C", "D"], lines.Select(l => l.Notes[0].Text));
+        Assert.All(lines, line => Assert.Empty(line.SingerSymbols));
+    }
+
+    [Fact]
     public void AssUsesSourceTimingAndSkipsAutomationAndDrawings()
     {
         var chart = Ass.Read("""

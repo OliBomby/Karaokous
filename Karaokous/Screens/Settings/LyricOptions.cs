@@ -110,7 +110,9 @@ internal sealed partial class SettingsOptions
             Color("Furigana", "Set the color of the small readings above the lyrics. Theme follows the lyric color.",
                 () => p.ReadingColor, v => p.ReadingColor = v),
             Mode("Singer colors", "Automatic uses chart colors, then known singer colors. Combined fills gaps even in Chart mode.",
-                () => p.SingerColors, v => p.SingerColors = v, Defaults.Lyrics.SingerColors)
+                () => p.SingerColors, v => p.SingerColors = v, Defaults.Lyrics.SingerColors),
+            Switch("Singer symbols", "Show the chart’s symbols beside singer names and at the start of lyric lines.",
+                () => p.SingerSymbols, v => p.SingerSymbols = v)
         ];
     }
 

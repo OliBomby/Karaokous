@@ -24,6 +24,9 @@ internal sealed record Phrase(Syllable[] Notes)
 {
     public Syllable[] Romanization { get; init; } = [];
     public bool Shared { get; init; }
+    // Singer markers are visual cues, outside the sung syllables and their timing.
+    public string SingerSymbols { get; init; } = "";
+    public string? GroupColor { get; init; }
     public double Start => Notes[0].Start;
     public double End => Notes[^1].End;
 }

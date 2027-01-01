@@ -18,19 +18,21 @@ internal sealed class LyricSample : IDisposable
         new(1, 2, " の"), new(2, 3, " 空")
     ])
     {
-        Romanization = [new(0, 1, "Ashita"), new(1, 2, " no"), new(2, 3, " sora")]
+        Romanization = [new(0, 1, "Ashita"), new(1, 2, " no"), new(2, 3, " sora")],
+        SingerSymbols = "♣"
     };
 
-    static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
+    static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true, SingerSymbols = "♣ ♦" };
     static readonly Part[] Voices = [
         new("P1", [
             Example, Chorus,
-            new([new(7, 7.5, "Here"), new(7.5, 8, " we"), new(8, 9.5, " go")])
+            new([new(7, 7.5, "Here"), new(7.5, 8, " we"), new(8, 9.5, " go")]) { SingerSymbols = "♣" }
         ]) { Color = "#FFAA66" },
         new("P2", [
-            new([new(3, 3.3, "One", Bold: true), new(3.3, 3.6, " two", Italic: true), new(3.6, 4, " three", Underline: true)]),
+            new([new(3, 3.3, "One", Bold: true), new(3.3, 3.6, " two", Italic: true), new(3.6, 4, " three", Underline: true)])
+                { SingerSymbols = "♦" },
             Chorus,
-            new([new(8, 8.5, "Here"), new(8.5, 9, " we"), new(9, Duration, " go")])
+            new([new(8, 8.5, "Here"), new(8.5, 9, " we"), new(9, Duration, " go")]) { SingerSymbols = "♦" }
         ]) { Color = "#72E89C" }
     ];
 

@@ -313,6 +313,9 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     void DrawLine(Row row, Shape shape, double x, double y, double scale, double time, double opacity, double maxLift)
     {
         scale *= shape.Scale;
+        if (shape.Label is { } label)
+            canvas.Text.Draw(canvas.Text.Raster(label.Text, label.Style, true), x + label.Center * scale, y, scale, opacity);
+
         for (int i = 0; i < row.Notes.Length; i++)
         {
             var note = row.Notes[i];

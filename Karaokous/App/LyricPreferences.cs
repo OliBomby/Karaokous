@@ -58,6 +58,8 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
         }
     } = SingerColorMode.Automatic;
 
+    public bool SingerSymbols { get; set; }
+
     // The part picker and the stage need the same layout decision to agree
     // on whether every singer needs a distinct color.
     public bool UsesCombinedLayout(int singers) => singers > 1 &&

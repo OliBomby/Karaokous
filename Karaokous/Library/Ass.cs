@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Karaokous;
 
 /// <summary>Extracts voices, timing, readings and emphasis without executing ASS automation.</summary>
-internal static class Ass
+internal static partial class Ass
 {
     static readonly Regex Token = new(@"\{([^}]*)\}|([^{]+)", RegexOptions.NonBacktracking);
     static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|([ibup](?![A-Za-z])|r)([^\\}]*))");
@@ -82,7 +82,7 @@ internal static class Ass
             {
                 string effect = Field("Effect").ToLowerInvariant();
                 bool source = type == "comment";
-                if (source && effect != "karaoke" || effect is "legend" or "credits" || effect.StartsWith("template"))
+                if (source && effect is not ("karaoke" or "legend") || effect == "credits" || effect.StartsWith("template"))
                     continue;
 
                 string actor = Field("Name");
@@ -92,7 +92,8 @@ internal static class Ass
         }
 
         var lyrics = new TimedLyrics();
-        bool templates = events.Any(e => e.Source);
+        var symbols = new SingerSymbols(events, styles);
+        bool templates = events.Any(e => e.Source && !symbols.IsLegend(e));
         bool mugen = events.Any(e => e.Style.StartsWith("Sample KM [", StringComparison.OrdinalIgnoreCase));
         // Some Mugen projects also use Actor for effects or leave the previous
         // actor in place. Require matching style, reading style and actor elsewhere
@@ -104,10 +105,13 @@ internal static class Ass
 
         foreach (var cue in events.Distinct())
         {
-            if (templates && cue.Effect == "fx" || cue.Style.EndsWith("-furigana", StringComparison.OrdinalIgnoreCase))
+            if (symbols.IsLegend(cue) || templates && cue.Effect == "fx" ||
+                cue.Style.EndsWith("-furigana", StringComparison.OrdinalIgnoreCase))
                 continue;
             var style = styles.GetValueOrDefault(cue.Style) ?? new();
             var notes = ParseText(cue, style, styles);
+            if (symbols.TryAdd(lyrics, cue, notes, style.Accent))
+                continue;
             bool singerStyle = styles.ContainsKey(cue.Style + "-furigana") ||
                 mugen && (cue.Source || styles.ContainsKey(cue.Style));
             bool namedSinger = cast.Count >= 2 && cast.Contains(cue.Style) &&
@@ -119,7 +123,8 @@ internal static class Ass
         lyrics.ClassifyChoir();
         var chart = lyrics.Build(overlapTolerance: .5);
         // Comments alone are editable karaoke sources. libass needs visible dialogue.
-        return events.Any(e => !e.Source) ? chart with { Subtitles = new(text, SubtitleFormat.Ass, folder) } : chart;
+        return events.Any(e => !e.Source && e.Effect != "legend")
+            ? chart with { Subtitles = new(text, SubtitleFormat.Ass, folder) } : chart;
     }
 
     static void AddLine(TimedLyrics lyrics, Event cue, Phrase line, string? color, bool singerStyle)

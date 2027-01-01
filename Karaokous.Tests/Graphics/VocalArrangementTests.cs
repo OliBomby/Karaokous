@@ -617,6 +617,45 @@ public sealed class VocalArrangementTests
     }
 
     [Fact]
+    public void SingerSymbolsStayOutsideTheWordsAndFollowTheChartPalette()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        using var canvas = new Canvas(settings);
+        var styles = new LyricStyles(canvas.Text, options);
+        var solo = new Phrase([new(1, 2, "Test")]) { SingerSymbols = "♣" };
+        var pair = new Phrase([new(3, 4, "Both")])
+            { SingerSymbols = "♣ ♦", Shared = true, GroupColor = "#C14DEB" };
+        Part[] singers = [
+            new("First", [solo, pair]) { Color = "#3C84FF" },
+            new("Second", [pair]) { Color = "#FF8A00" }
+        ];
+        var arrangement = new VocalArrangement(singers, options, styles);
+        LyricLayout.Row[] Rows() =>
+            new LyricLayout(canvas.Text, singers, settings, arrangement).Panels(768)[0].Rows;
+
+        var plain = Rows();
+        Assert.Null(plain[0].Current.Label);
+        options.SingerSymbols = true;
+        var marked = Rows();
+        Assert.Equal(plain[0].Notes, marked[0].Notes);
+        Assert.Equal("♣", marked[0].Current.Label!.Text.Trim());
+        Assert.Equal("♣ ♦", marked[1].Preview.Label!.Text.Trim());
+        Assert.True(marked[0].Current.HalfWidth > plain[0].Current.HalfWidth);
+        Assert.Equal(LyricStyles.Parse("#3C84FF"), marked[0].Current.Label!.Style.Fill);
+        Assert.Equal(LyricStyles.Parse("#C14DEB"), arrangement.Accent(arrangement.Chorus[0].Lines[0]));
+        options.Layout = SingerLayout.Combined;
+        var combined = new VocalArrangement(singers, options, styles);
+        var together = combined.Passages.SelectMany(p => p.Panels).SelectMany(p => p.Lines).Single(l => l.Shared);
+        Assert.Equal(LyricStyles.Parse("#C14DEB"), combined.Accent(together));
+        options.SingerColors = SingerColorMode.Off;
+        var uncolored = new VocalArrangement(singers, options, styles);
+        Assert.Null(uncolored.Accent(pair));
+        Assert.Null(uncolored.Accent(solo));
+    }
+
+    [Fact]
     public void EmphasisCanBeDisabledAsOneSetting()
     {
         using var profile = new TestProfile();

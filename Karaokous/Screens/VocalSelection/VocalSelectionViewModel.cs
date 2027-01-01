@@ -12,7 +12,7 @@ internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPref
     /// <summary>Indicates whether to keep selecting, start singing or cancel the turn.</summary>
     internal enum Result { Stay, Start, Cancel }
 
-    readonly string[] names = PartNames(selection.Chart.Parts);
+    readonly string[] names = PartNames(selection.Chart.Parts, lyrics?.SingerSymbols == true);
     Dictionary<Part, System.Drawing.Color>? colors;
     int cursor;
 
@@ -23,10 +23,14 @@ internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPref
     int Quit => names.Length + 1;
 
     /// <summary>Distinguish different singers with the same display name.</summary>
-    static string[] PartNames(Part[] parts)
+    static string[] PartNames(Part[] parts, bool showSymbols)
     {
         bool singleLead = parts.Count(p => !p.Backing) == 1;
         var labels = parts.Select(p => singleLead && !p.Backing && p.Name == "P1" ? "Main lyrics" : p.Name).ToArray();
+        if (showSymbols)
+            for (int i = 0; i < parts.Length; i++)
+                if (parts[i].Lines.FirstOrDefault(l => !l.Shared && l.SingerSymbols.Length > 0) is { } line)
+                    labels[i] = $"{line.SingerSymbols} {labels[i]}";
         var counts = labels.CountBy(label => label).ToDictionary();
         return labels.Select((label, i) => counts[label] == 1 ? label : $"{label} (P{i + 1})").ToArray();
     }

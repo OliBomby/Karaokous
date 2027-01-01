@@ -113,6 +113,11 @@ public sealed class NavigationTests
         Assert.Equal("Automatic", menu.Value);
         menu.Step(-1);
         Assert.Equal("Off", menu.Value);
+        menu.Select(Row("Singer symbols"));
+        Assert.Equal("Off", menu.Value);
+        menu.Step(1);
+        Assert.Equal("On", menu.Value);
+        Assert.Equal(SingerColorMode.Off, settings.Lyrics.SingerColors);
         menu.Select(Row("Highlight"));
         Assert.Equal("Theme", menu.Value);
         Assert.True(menu.Back());
@@ -152,6 +157,7 @@ public sealed class NavigationTests
         Assert.Equal(RenderingMode.Subtitles, saved.Rendering);
         Assert.Equal(SingerLayout.Combined, saved.Layout);
         Assert.Equal(SingerColorMode.Chart, saved.SingerColors);
+        Assert.True(saved.SingerSymbols);
         menu.Step(1);
         Assert.Equal(SingerColorMode.Off, settings.Lyrics.SingerColors);
         Assert.Equal(SingerLayout.Separate, settings.Lyrics.Layout);
@@ -434,9 +440,9 @@ public sealed class NavigationTests
             Format: Name, PrimaryColour
             Style: Pink,&H006655FF
             [Events]
-            Dialogue: 0,0:00:00.00,0:00:03.00,Pink,Robin,0,0,0,,One
-            Dialogue: 0,0:00:01.00,0:00:03.00,Pink,Robin,0,0,0,,Another
-            Dialogue: 0,0:00:03.00,0:00:06.00,Pink,Viola,0,0,0,,Two
+            Dialogue: 0,0:00:00.00,0:00:03.00,Pink,Robin,0,0,0,,♣ One
+            Dialogue: 0,0:00:01.00,0:00:03.00,Pink,Robin,0,0,0,,♣ Another
+            Dialogue: 0,0:00:03.00,0:00:06.00,Pink,Viola,0,0,0,,♦ Two
             Dialogue: 0,0:00:04.00,0:00:05.00,Choir,,0,0,0,,Response
             """);
         var choice = new SongSelection(file, null);
@@ -454,6 +460,9 @@ public sealed class NavigationTests
 
         options.SingerColors = SingerColorMode.Off;
         Assert.All(Names(), o => Assert.Null(o.TextColor));
+        options.SingerSymbols = true;
+        Assert.Equal(["Start", "♣ Robin", "♦ Viola", "Choir", "Quit"], Names().Select(o => o.Title));
+        options.SingerSymbols = false;
         foreach (var mode in new[] { SingerColorMode.Automatic, SingerColorMode.Chart })
         {
             options.SingerColors = mode;

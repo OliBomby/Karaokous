@@ -48,9 +48,12 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     double SubtitleSpace => ExtraHeight * (options.Transition == LineTransition.Slide ? 1 : options.Upcoming + 1);
     double BlockHeight(double readingHeight) => (Spacing + readingHeight) * (options.Upcoming + 2) + SubtitleSpace;
 
+    internal sealed record SingerLabel(string Text, Style Style, double Width, double Center = 0);
+
     /// <summary>Horizontal syllable centers, fitted scale and half-width for one text style.</summary>
     internal record Shape(double[] Centers, double Scale, double HalfWidth)
     {
+        public SingerLabel? Label { get; init; }
         public LyricStyles.Ink[] Inks { get; init; } = [];
         public double[][] Readings { get; init; } = [];
     }
@@ -256,18 +259,21 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
 
             var current = Metrics(notes, Current, phrase);
             var preview = Metrics(notes, Preview, phrase);
+            var currentLabel = LabelFor(phrase, Current);
+            var previewLabel = LabelFor(phrase, Preview);
             IEnumerable<Syllable[]> lines = [notes];
             if (settings.Wrap)
             {
                 var widths = current.Bounds.Zip(preview.Bounds, (a, b) => Math.Max(a.Width, b.Width)).ToArray();
-                lines = Wrap.Rows(notes, widths, width);
+                double labelWidth = Math.Max(currentLabel?.Width ?? 0, previewLabel?.Width ?? 0);
+                lines = Wrap.Rows(notes, widths, Math.Max(1, width - labelWidth));
             }
 
             foreach (var line in lines)
             {
-                Shape Measure(Style style, Measurements full) =>
-                    Fit(line == notes ? full : Metrics(line, style, phrase), width);
-                var row = new Row(line, Measure(Current, current), Measure(Preview, preview))
+                Shape Measure(Style style, Measurements full, SingerLabel? label) =>
+                    Fit(line == notes ? full : Metrics(line, style, phrase), width, label);
+                var row = new Row(line, Measure(Current, current, currentLabel), Measure(Preview, preview, previewLabel))
                 {
                     Everyone = arrangement?.Everyone(phrase) == true,
                     Subtitle = subtitle,
@@ -372,14 +378,31 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return new(bounds, inks, readings);
     }
 
-    Shape Fit(Measurements measured, double width)
+    // Reserve room on every wrapped row without changing the syllables or their onsets.
+    SingerLabel? LabelFor(Phrase phrase, Style style)
+    {
+        if (!options.SingerSymbols || phrase.SingerSymbols.Length == 0)
+            return null;
+        if (arrangement?.Accent(phrase) is { } color)
+            style = style with { Fill = color };
+        string label = phrase.SingerSymbols + " ";
+        return new(label, style, text.Measure([new(0, 0, label)], style)[0].Width);
+    }
+
+    Shape Fit(Measurements measured, double width, SingerLabel? label)
     {
         var metrics = measured.Bounds;
-        double middle = metrics.Max(note => note.X + note.Width) / 2;
-        var centers = metrics.Select(note => note.X + note.Width / 2 - middle).ToArray();
+        double prefix = label?.Width ?? 0;
+        double middle = (prefix + metrics.Max(note => note.X + note.Width)) / 2;
+        var centers = metrics.Select(note => prefix + note.X + note.Width / 2 - middle).ToArray();
         double zoom = options.Zoom / 100d;
         double edge = metrics.Select((note, i) => Math.Abs(centers[i]) + zoom / 2 * note.Width).Max();
+        if (label != null)
+        {
+            edge = Math.Max(edge, middle);
+            label = label with { Center = prefix / 2 - middle };
+        }
         double scale = Math.Min(1, width / 2 / Math.Max(1, edge));
-        return new Shape(centers, scale, edge * scale) { Inks = measured.Inks, Readings = measured.Readings };
+        return new Shape(centers, scale, edge * scale) { Inks = measured.Inks, Readings = measured.Readings, Label = label };
     }
 }

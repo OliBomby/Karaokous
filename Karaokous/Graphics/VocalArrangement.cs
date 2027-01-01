@@ -8,11 +8,17 @@ internal sealed class VocalArrangement
 {
     readonly Dictionary<Phrase, Color> colors = new(ReferenceEqualityComparer.Instance);
     readonly HashSet<Phrase> chorus = new(ReferenceEqualityComparer.Instance);
+    readonly bool useGroupColors;
 
     public Passage[] Passages { get; }
     public Part[] Chorus { get; } = [];
     public bool Combined { get; }
-    public Color? Accent(Phrase phrase) => colors.TryGetValue(phrase, out var color) ? color : null;
+    public Color? Accent(Phrase phrase)
+    {
+        if (useGroupColors && LyricStyles.Parse(phrase.GroupColor) is { } group && group.ToArgb() != Color.White.ToArgb())
+            return group;
+        return colors.TryGetValue(phrase, out var color) ? color : null;
+    }
     public bool Everyone(Phrase phrase) => chorus.Contains(phrase);
 
     public VocalArrangement(Part[] parts, LyricPreferences options, LyricStyles styles)
@@ -21,6 +27,7 @@ internal sealed class VocalArrangement
         // group cues so two members of a trio can sing in their own colors.
         var leads = parts.Where(p => !p.Backing).Select(p => (Singer: p, Part: CopyShared(p))).ToArray();
         int voices = leads.Select(l => l.Singer).Distinct().Count();
+        useGroupColors = voices > 1 && options.SingerColors != SingerColorMode.Off;
         var backing = parts.Where(p => p.Backing).ToArray();
         Combined = options.UsesCombinedLayout(voices);
 
