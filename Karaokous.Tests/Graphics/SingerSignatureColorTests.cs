@@ -32,11 +32,11 @@ public sealed class SingerSignatureColorTests
         Assert.Null(SingerSignatureColors.Find(name));
 
     [Fact]
-    public void AutomaticReservesChartColorsThenRecognizedSingersBeforeGeneratingTheRest()
+    public void ChartAndGeneratedReservesChartColorsThenRecognizedSingersBeforeGeneratingTheRest()
     {
         using var profile = new TestProfile();
         using var type = new Typography("default");
-        var options = new LyricPreferences { SingerColors = SingerColorMode.Automatic };
+        var options = new LyricPreferences { SingerColors = SingerStyleMode.ChartAndGenerated };
         var styles = new LyricStyles(type.StyleFor, options);
         Part unknown = new("P1", []);
         Part miku = new("Miku", [new([new(1, 4, "Hold")]), new([new(2, 3, "Response")])]);
@@ -52,7 +52,7 @@ public sealed class SingerSignatureColorTests
         Assert.Equal(SingerSignatureColors.Find("Len"), colors[len]);
         Assert.Equal(5, colors.Values.Distinct().Count());
         Assert.Empty(styles.Palette([miku]));
-        options.SingerColors = SingerColorMode.Off;
+        options.SingerColors = SingerStyleMode.Off;
         Assert.Empty(styles.Palette(cast));
     }
 
@@ -61,7 +61,7 @@ public sealed class SingerSignatureColorTests
     {
         using var profile = new TestProfile();
         using var type = new Typography("default");
-        var options = new LyricPreferences { SingerColors = SingerColorMode.Chart };
+        var options = new LyricPreferences { SingerColors = SingerStyleMode.Chart };
         var styles = new LyricStyles(type.StyleFor, options);
         var parts = UltraStar.Read("""
             #BPM:120

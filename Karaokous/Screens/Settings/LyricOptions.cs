@@ -31,6 +31,11 @@ internal sealed partial class SettingsOptions
         Choice(title, hint, read, write, initial, Enum.GetValues<T>(),
             value => System.Text.RegularExpressions.Regex.Replace(value.ToString(), "(?<=[a-z])([A-Z])", " $1"));
 
+    static Option SingerStyle(string title, string hint, Func<SingerStyleMode> read, Action<SingerStyleMode> write,
+        SingerStyleMode initial) => Choice(title, hint, read, write, initial,
+            [SingerStyleMode.Off, SingerStyleMode.Chart, SingerStyleMode.ChartAndGenerated],
+            value => value == SingerStyleMode.ChartAndGenerated ? "Chart + generated" : value.ToString());
+
     static Option Color(string title, string hint, Func<string> read, Action<string> write, string initial = "") =>
         Choice(title, hint, read, write, initial, LyricColors.Choices, LyricColors.Label);
 
@@ -109,10 +114,10 @@ internal sealed partial class SettingsOptions
                 () => p.Stroke, v => p.Stroke = v),
             Color("Furigana", "Set the color of the small readings above the lyrics. Theme follows the lyric color.",
                 () => p.ReadingColor, v => p.ReadingColor = v),
-            Mode("Singer colors", "Automatic uses chart colors, then known singer colors. Combined fills gaps even in Chart mode.",
+            SingerStyle("Singer colors", "Use chart colors or fill gaps with signature and generated colors. Combined always fills gaps.",
                 () => p.SingerColors, v => p.SingerColors = v, Defaults.Lyrics.SingerColors),
-            Switch("Singer symbols", "Show the chart’s symbols beside singer names and at the start of lyric lines.",
-                () => p.SingerSymbols, v => p.SingerSymbols = v)
+            SingerStyle("Singer symbols", "Combined layout only. Use chart symbols or generate missing ones for each singer.",
+                () => p.SingerSymbols, v => p.SingerSymbols = v, Defaults.Lyrics.SingerSymbols)
         ];
     }
 

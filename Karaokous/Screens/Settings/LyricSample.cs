@@ -18,15 +18,16 @@ internal sealed class LyricSample : IDisposable
         new(1, 2, " の"), new(2, 3, " 空")
     ])
     {
-        Romanization = [new(0, 1, "Ashita"), new(1, 2, " no"), new(2, 3, " sora")],
-        SingerSymbols = "♣"
+        Romanization = [new(0, 1, "Ashita"), new(1, 2, " no"), new(2, 3, " sora")]
     };
 
-    static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true, SingerSymbols = "♣ ♦" };
+    // Only the second singer has a chart symbol, so the preview shows the
+    // difference between chart-only symbols and filling the gaps.
+    static readonly Phrase Chorus = new([new(4.1, 5, "Together")]) { Shared = true };
     static readonly Part[] Voices = [
         new("P1", [
             Example, Chorus,
-            new([new(7, 7.5, "Here"), new(7.5, 8, " we"), new(8, 9.5, " go")]) { SingerSymbols = "♣" }
+            new([new(7, 7.5, "Here"), new(7.5, 8, " we"), new(8, 9.5, " go")])
         ]) { Color = "#FFAA66" },
         new("P2", [
             new([new(3, 3.3, "One", Bold: true), new(3.3, 3.6, " two", Italic: true), new(3.6, 4, " three", Underline: true)])

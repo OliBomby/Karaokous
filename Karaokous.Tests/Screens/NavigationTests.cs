@@ -110,14 +110,18 @@ public sealed class NavigationTests
         Assert.DoesNotContain("Upcoming lyrics", Enumerable.Range(0, menu.Count).Select(menu.Title));
         Assert.DoesNotContain("High contrast", Enumerable.Range(0, menu.Count).Select(menu.Title));
         menu.Select(Row("Singer colors"));
-        Assert.Equal("Automatic", menu.Value);
+        Assert.Equal("Chart + generated", menu.Value);
+        menu.Step(-1);
+        Assert.Equal("Chart", menu.Value);
         menu.Step(-1);
         Assert.Equal("Off", menu.Value);
         menu.Select(Row("Singer symbols"));
         Assert.Equal("Off", menu.Value);
         menu.Step(1);
-        Assert.Equal("On", menu.Value);
-        Assert.Equal(SingerColorMode.Off, settings.Lyrics.SingerColors);
+        Assert.Equal("Chart", menu.Value);
+        menu.Step(1);
+        Assert.Equal("Chart + generated", menu.Value);
+        Assert.Equal(SingerStyleMode.Off, settings.Lyrics.SingerColors);
         menu.Select(Row("Highlight"));
         Assert.Equal("Theme", menu.Value);
         Assert.True(menu.Back());
@@ -146,23 +150,24 @@ public sealed class NavigationTests
         menu.Activate(Row("Singer layout"));
         menu.Step(1);
         Assert.Equal(SingerLayout.Combined, settings.Lyrics.Layout);
-        Assert.Equal(SingerColorMode.Automatic, settings.Lyrics.SingerColors);
+        Assert.Equal(SingerStyleMode.ChartAndGenerated, settings.Lyrics.SingerColors);
         Assert.True(menu.Back());
         menu.Activate(Row("Colors"));
-        menu.Activate(Row("Singer colors"));
-        Assert.Equal(SingerColorMode.Chart, settings.Lyrics.SingerColors);
+        menu.Select(Row("Singer colors"));
+        menu.Step(-1);
+        Assert.Equal(SingerStyleMode.Chart, settings.Lyrics.SingerColors);
         Assert.Equal(selected, settings.Lyrics.Current);
         settings.Save();
         var saved = Settings.Load().Lyrics;
         Assert.Equal(RenderingMode.Subtitles, saved.Rendering);
         Assert.Equal(SingerLayout.Combined, saved.Layout);
-        Assert.Equal(SingerColorMode.Chart, saved.SingerColors);
-        Assert.True(saved.SingerSymbols);
-        menu.Step(1);
-        Assert.Equal(SingerColorMode.Off, settings.Lyrics.SingerColors);
+        Assert.Equal(SingerStyleMode.Chart, saved.SingerColors);
+        Assert.Equal(SingerStyleMode.ChartAndGenerated, saved.SingerSymbols);
+        menu.Step(-1);
+        Assert.Equal(SingerStyleMode.Off, settings.Lyrics.SingerColors);
         Assert.Equal(SingerLayout.Separate, settings.Lyrics.Layout);
         menu.HandleKey(Key.R, true);
-        Assert.Equal(SingerColorMode.Automatic, settings.Lyrics.SingerColors);
+        Assert.Equal(SingerStyleMode.ChartAndGenerated, settings.Lyrics.SingerColors);
         Assert.True(menu.Back());
         menu.Activate(Row("Pronunciation"));
         Assert.DoesNotContain("Backing vocals", Enumerable.Range(0, menu.Count).Select(menu.Title));
@@ -458,12 +463,15 @@ public sealed class NavigationTests
             return menu.Parts!.Rows.SelectMany(row => row.Options).ToArray();
         }
 
-        options.SingerColors = SingerColorMode.Off;
+        options.SingerColors = SingerStyleMode.Off;
         Assert.All(Names(), o => Assert.Null(o.TextColor));
-        options.SingerSymbols = true;
+        options.SingerSymbols = SingerStyleMode.Chart;
+        Assert.Equal(["Start", "Robin", "Viola", "Choir", "Quit"], Names().Select(o => o.Title));
+        options.Layout = SingerLayout.Combined;
         Assert.Equal(["Start", "♣ Robin", "♦ Viola", "Choir", "Quit"], Names().Select(o => o.Title));
-        options.SingerSymbols = false;
-        foreach (var mode in new[] { SingerColorMode.Automatic, SingerColorMode.Chart })
+        options.Layout = SingerLayout.Separate;
+        options.SingerSymbols = SingerStyleMode.ChartAndGenerated;
+        foreach (var mode in new[] { SingerStyleMode.ChartAndGenerated, SingerStyleMode.Chart })
         {
             options.SingerColors = mode;
             var names = Names();
@@ -472,7 +480,7 @@ public sealed class NavigationTests
             Assert.Null(names[3].TextColor);
             Assert.Null(names[4].TextColor);
             Assert.Equal(LyricStyles.Parse("#FF5566"), names[1].TextColor);
-            if (mode == SingerColorMode.Chart)
+            if (mode == SingerStyleMode.Chart)
                 Assert.Null(names[2].TextColor);
             else
             {

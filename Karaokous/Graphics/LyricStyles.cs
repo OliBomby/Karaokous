@@ -60,7 +60,7 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
     public Dictionary<Part, Color> Palette(Part[] parts)
     {
         var palette = new Dictionary<Part, Color>();
-        if (options.SingerColors == SingerColorMode.Off)
+        if (options.SingerColors == SingerStyleMode.Off)
             return palette;
 
         var singers = parts.Where(p => !p.Backing).Distinct().ToArray();
@@ -83,7 +83,7 @@ internal sealed class LyricStyles(Func<string, Style> styleFor, LyricPreferences
             if (Parse(singer.Color) is { } accent && assigned.Add(accent.ToArgb()))
                 Assign(singer, accent);
 
-        if (options.SingerColors == SingerColorMode.Chart && !options.UsesCombinedLayout(singers.Length))
+        if (options.SingerColors == SingerStyleMode.Chart && !options.UsesCombinedLayout(singers.Length))
             return palette;
 
         // Give every named singer first pick of their signature shade before

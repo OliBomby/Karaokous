@@ -7,6 +7,7 @@ namespace Karaokous;
 internal sealed class VocalArrangement
 {
     readonly Dictionary<Phrase, Color> colors = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<Phrase, string> symbols = new(ReferenceEqualityComparer.Instance);
     readonly HashSet<Phrase> chorus = new(ReferenceEqualityComparer.Instance);
     readonly bool useGroupColors;
 
@@ -20,6 +21,10 @@ internal sealed class VocalArrangement
         return colors.TryGetValue(phrase, out var color) ? color : null;
     }
     public bool Everyone(Phrase phrase) => chorus.Contains(phrase);
+    public string? Symbols(Phrase phrase) => symbols.GetValueOrDefault(phrase);
+
+    static (double Start, string Text) SharedKey(Phrase phrase) =>
+        (phrase.Start, string.Concat(phrase.Notes.Select(n => n.Text)));
 
     public VocalArrangement(Part[] parts, LyricPreferences options, LyricStyles styles)
     {
@@ -27,19 +32,31 @@ internal sealed class VocalArrangement
         // group cues so two members of a trio can sing in their own colors.
         var leads = parts.Where(p => !p.Backing).Select(p => (Singer: p, Part: CopyShared(p))).ToArray();
         int voices = leads.Select(l => l.Singer).Distinct().Count();
-        useGroupColors = voices > 1 && options.SingerColors != SingerColorMode.Off;
+        useGroupColors = voices > 1 && options.SingerColors != SingerStyleMode.Off;
         var backing = parts.Where(p => p.Backing).ToArray();
         Combined = options.UsesCombinedLayout(voices);
 
+        bool generate = Combined && options.SingerSymbols == SingerStyleMode.ChartAndGenerated;
+        var assigned = generate ? SingerSymbols.Assign(parts, options) : [];
+        var groupSymbols = new Dictionary<(double Start, string Text), string>();
         var together = new List<Phrase>();
         if (voices > 1)
         {
             // Holds can be trimmed differently in two singers' copies of a group line.
             // A duet in a trio still belongs to just the two named singers.
             var groups = leads.SelectMany(p => p.Part.Lines.Where(l => l.Shared).Select(l => (p.Singer, Line: l)))
-                .GroupBy(c => (c.Line.Start, Text: string.Concat(c.Line.Notes.Select(n => n.Text))));
-            foreach (var group in groups.Where(g => g.Select(c => c.Singer).Distinct().Count() == voices))
+                .GroupBy(c => SharedKey(c.Line));
+            foreach (var group in groups)
             {
+                var members = group.Select(c => c.Singer).Distinct().ToArray();
+                if (generate)
+                {
+                    // Keep the words readable when a large cast sings together.
+                    string separator = members.Length <= 3 ? " " : "";
+                    groupSymbols[group.Key] = string.Join(separator, members.Select(s => assigned[s]));
+                }
+                if (members.Length != voices)
+                    continue;
                 chorus.UnionWith(group.Select(c => c.Line));
                 together.Add(group.MinBy(c => c.Line.End).Line);
             }
@@ -59,6 +76,15 @@ internal sealed class VocalArrangement
                     chorus.Add(cue.Line);
                 else if (palette.TryGetValue(cue.Singer, out var accent))
                     colors[cue.Line] = accent;
+
+                // Attach marks after trimming holds, while we still know the
+                // singer. A grid cell may contain several different singers.
+                if (options.SingerSymbols == SingerStyleMode.Off || cue.Singer?.Backing == true)
+                    continue;
+                if (cue.Line.SingerSymbols.Length > 0)
+                    symbols[cue.Line] = cue.Line.SingerSymbols;
+                else if (generate)
+                    symbols[cue.Line] = cue.Line.Shared ? groupSymbols[SharedKey(cue.Line)] : assigned[cue.Singer!];
             }
             Passages = Plan(timeline);
         }

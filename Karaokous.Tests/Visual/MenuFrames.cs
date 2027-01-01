@@ -168,7 +168,7 @@ internal static class MenuFrames
             };
 
             if (name == "group-colors")
-                settings.Lyrics.SingerColors = SingerColorMode.Automatic;
+                settings.Lyrics.SingerColors = SingerStyleMode.ChartAndGenerated;
             using var host = DesktopHost.Create(settings);
             host.Start();
 

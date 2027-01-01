@@ -8,7 +8,8 @@ internal enum PrimaryText { Original, Romanization, Reading }
 internal enum RenderingMode { Karaokous, Subtitles }
 internal enum SingerLayout { Automatic, Separate, Combined }
 internal enum ReadingMode { Synchronized, FollowParent, Static }
-internal enum SingerColorMode { Off, Automatic, Chart }
+// Keep the values stored in existing profiles. Automatic colors used value 1.
+internal enum SingerStyleMode { Off = 0, Chart = 2, ChartAndGenerated = 1 }
 
 /// <summary>Presentation only. Timing, singer identity and alternate text belong to the chart.</summary>
 internal sealed class LyricPreferences : IJsonOnDeserialized
@@ -42,40 +43,47 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
         set
         {
             field = value;
-            if (value == SingerLayout.Combined && SingerColors == SingerColorMode.Off)
-                SingerColors = SingerColorMode.Automatic;
+            if (value == SingerLayout.Combined && SingerColors == SingerStyleMode.Off)
+                SingerColors = SingerStyleMode.ChartAndGenerated;
         }
     }
 
-    public SingerColorMode SingerColors
+    public SingerStyleMode SingerColors
     {
         get;
         set
         {
             field = value;
-            if (value == SingerColorMode.Off && Layout == SingerLayout.Combined)
+            if (value == SingerStyleMode.Off && Layout == SingerLayout.Combined)
                 Layout = SingerLayout.Separate;
         }
-    } = SingerColorMode.Automatic;
+    } = SingerStyleMode.ChartAndGenerated;
 
-    public bool SingerSymbols { get; set; }
+    [JsonPropertyName("SingerSymbolMode")]
+    public SingerStyleMode SingerSymbols { get; set; }
+
+    [JsonPropertyName("SingerSymbols"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public bool LegacySingerSymbols
+    {
+        init => SingerSymbols = value ? SingerStyleMode.Chart : SingerStyleMode.Off;
+    }
 
     // The part picker and the stage need the same layout decision to agree
     // on whether every singer needs a distinct color.
     public bool UsesCombinedLayout(int singers) => singers > 1 &&
         (Layout == SingerLayout.Combined ||
-         Layout == SingerLayout.Automatic && singers > 2 && SingerColors != SingerColorMode.Off);
+         Layout == SingerLayout.Automatic && singers > 2 && SingerColors != SingerStyleMode.Off);
 
     [JsonPropertyName("ChartColorMode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public int LegacyChartColorMode
     {
-        init => SingerColors = value is 1 or 2 ? SingerColorMode.Chart : SingerColorMode.Off;
+        init => SingerColors = value is 1 or 2 ? SingerStyleMode.Chart : SingerStyleMode.Off;
     }
 
     [JsonPropertyName("ChartColors"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public bool LegacyChartColors
     {
-        init => SingerColors = value ? SingerColorMode.Chart : SingerColorMode.Off;
+        init => SingerColors = value ? SingerStyleMode.Chart : SingerStyleMode.Off;
     }
 
     public string Current { get; set; } = "";
@@ -126,14 +134,14 @@ internal sealed class LyricPreferences : IJsonOnDeserialized
             Highlight = "#FFFF00";
             Stroke = "#000000";
             ReadingColor = "";
-            SingerColors = SingerColorMode.Off;
+            SingerColors = SingerStyleMode.Off;
             return;
         }
 
         if (Scheme == LegacyScheme.Theme)
             Current = Highlight = Stroke = "";
         if (Singers == LegacyPalette.Chart)
-            SingerColors = SingerColorMode.Chart;
+            SingerColors = SingerStyleMode.Chart;
     }
 
     public Syllable[] Main(Phrase line)

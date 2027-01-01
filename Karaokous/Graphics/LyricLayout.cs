@@ -381,11 +381,11 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     // Reserve room on every wrapped row without changing the syllables or their onsets.
     SingerLabel? LabelFor(Phrase phrase, Style style)
     {
-        if (!options.SingerSymbols || phrase.SingerSymbols.Length == 0)
+        if (arrangement?.Symbols(phrase) is not { } symbols)
             return null;
-        if (arrangement?.Accent(phrase) is { } color)
+        if (arrangement.Accent(phrase) is { } color)
             style = style with { Fill = color };
-        string label = phrase.SingerSymbols + " ";
+        string label = symbols + " ";
         return new(label, style, text.Measure([new(0, 0, label)], style)[0].Width);
     }
 

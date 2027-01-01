@@ -241,6 +241,23 @@ public sealed class LyricStyleTests
     }
 
     [Fact]
+    public void SingerStyleChoicesKeepTheOldColorNumbersAndMigrateBooleanSymbols()
+    {
+        using var profile = new TestProfile();
+        var file = Path.Combine(Storage.Home, "settings.json");
+        File.WriteAllText(file, """{"Lyrics":{"SingerColors":1,"SingerSymbols":true}}""");
+        var settings = Settings.Load();
+        Assert.Equal(SingerStyleMode.ChartAndGenerated, settings.Lyrics.SingerColors);
+        Assert.Equal(SingerStyleMode.Chart, settings.Lyrics.SingerSymbols);
+        settings.Save();
+        Assert.Equal(SingerStyleMode.Chart, Settings.Load().Lyrics.SingerSymbols);
+        File.WriteAllText(file, """{"Lyrics":{"SingerColors":2,"SingerSymbols":false}}""");
+        var options = Settings.Load().Lyrics;
+        Assert.Equal(SingerStyleMode.Chart, options.SingerColors);
+        Assert.Equal(SingerStyleMode.Off, options.SingerSymbols);
+    }
+
+    [Fact]
     public void OlderThemeAndChartSelectorsMigrateToIndependentChoices()
     {
         using var profile = new TestProfile();
@@ -250,12 +267,12 @@ public sealed class LyricStyleTests
         var settings = Settings.Load();
         Assert.Equal("", settings.Lyrics.Current);
         Assert.Equal("", settings.Lyrics.Highlight);
-        Assert.Equal(SingerColorMode.Chart, settings.Lyrics.SingerColors);
+        Assert.Equal(SingerStyleMode.Chart, settings.Lyrics.SingerColors);
         settings.Lyrics.Current = "#FF4040";
-        settings.Lyrics.SingerColors = SingerColorMode.Off;
+        settings.Lyrics.SingerColors = SingerStyleMode.Off;
         settings.Save();
         var saved = Settings.Load().Lyrics;
-        Assert.Equal(SingerColorMode.Off, saved.SingerColors);
+        Assert.Equal(SingerStyleMode.Off, saved.SingerColors);
         Assert.Equal("Red", LyricColors.Label(saved.Current));
     }
 
@@ -273,15 +290,15 @@ public sealed class LyricStyleTests
         Assert.Equal("Yellow", LyricColors.Label(options.Highlight));
         Assert.Equal("Black", LyricColors.Label(options.Stroke));
         Assert.Equal("", options.ReadingColor);
-        Assert.Equal(SingerColorMode.Off, options.SingerColors);
+        Assert.Equal(SingerStyleMode.Off, options.SingerColors);
 
         options.Current = "#FF4040";
-        options.SingerColors = SingerColorMode.Chart;
+        options.SingerColors = SingerStyleMode.Chart;
         settings.Save();
         Assert.DoesNotContain("HighContrast", File.ReadAllText(path));
         var saved = Settings.Load().Lyrics;
         Assert.Equal("Red", LyricColors.Label(saved.Current));
-        Assert.Equal(SingerColorMode.Chart, saved.SingerColors);
+        Assert.Equal(SingerStyleMode.Chart, saved.SingerColors);
     }
 
     [Fact]
@@ -301,7 +318,7 @@ public sealed class LyricStyleTests
 
         var settings = Settings.Load();
         Assert.False(LyricSample.HasMotion(settings));
-        Assert.Equal(SingerColorMode.Chart, settings.Lyrics.SingerColors);
+        Assert.Equal(SingerStyleMode.Chart, settings.Lyrics.SingerColors);
 
         settings.Lyrics.Zoom = 115;
         settings.Save();

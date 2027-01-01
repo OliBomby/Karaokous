@@ -16,7 +16,7 @@ public sealed class VocalArrangementTests
         using var profile = new TestProfile();
         var settings = new Settings();
         var p = settings.Lyrics;
-        p.SingerColors = SingerColorMode.Automatic;
+        p.SingerColors = SingerStyleMode.ChartAndGenerated;
         p.Layout = combined ? SingerLayout.Combined : SingerLayout.Separate;
         p.Current = "#FFFFFF";
         p.Highlight = "#FFFF00";
@@ -43,7 +43,7 @@ public sealed class VocalArrangementTests
         using var profile = new TestProfile();
         var settings = new Settings();
         var options = settings.Lyrics;
-        options.SingerColors = SingerColorMode.Chart;
+        options.SingerColors = SingerStyleMode.Chart;
         options.Layout = SingerLayout.Separate;
         options.Highlight = "#FFCC00";
         using var canvas = new Canvas(settings);
@@ -67,7 +67,7 @@ public sealed class VocalArrangementTests
         using var profile = new TestProfile();
         var settings = new Settings();
         var options = settings.Lyrics;
-        options.SingerColors = SingerColorMode.Chart;
+        options.SingerColors = SingerStyleMode.Chart;
         using var canvas = new Canvas(settings);
         var styles = new LyricStyles(canvas.Text, options);
         var uncolored = Singers.Select(s => s with { Color = null }).ToArray();
@@ -99,9 +99,9 @@ public sealed class VocalArrangementTests
         var group = new Phrase([new(4, 6, "All")]) { Shared = true };
         var parts = Singers.Select(s => s with { Lines = [.. s.Lines, group] }).ToArray();
         VocalArrangement Arrange(Part[] voices) => new(voices, p, styles);
-        p.SingerColors = SingerColorMode.Off;
+        p.SingerColors = SingerStyleMode.Off;
         Assert.False(Arrange(parts).Combined);
-        p.SingerColors = SingerColorMode.Automatic;
+        p.SingerColors = SingerStyleMode.ChartAndGenerated;
         Assert.False(Arrange(parts[..2]).Combined);
         var arrangement = Arrange(parts);
         Assert.True(arrangement.Combined);
@@ -427,7 +427,7 @@ public sealed class VocalArrangementTests
         using var profile = new TestProfile();
         var settings = new Settings();
         var options = settings.Lyrics;
-        options.SingerColors = SingerColorMode.Chart;
+        options.SingerColors = SingerStyleMode.Chart;
         options.Highlight = "#FFCC00";
         using var canvas = new Canvas(settings);
         var styles = new LyricStyles(canvas.Text, options);
@@ -506,7 +506,7 @@ public sealed class VocalArrangementTests
         var actual = Draw(parts);
         settings.Lyrics.Layout = SingerLayout.Combined;
         Assert.Equal(actual, Draw(parts));
-        settings.Lyrics.SingerColors = SingerColorMode.Off;
+        settings.Lyrics.SingerColors = SingerStyleMode.Off;
         settings.Centered = true;
         Assert.Equal(Draw([new Part("Group", [group])]), actual);
 
@@ -526,7 +526,7 @@ public sealed class VocalArrangementTests
     {
         using var profile = new TestProfile();
         var settings = new Settings();
-        settings.Lyrics.SingerColors = SingerColorMode.Off;
+        settings.Lyrics.SingerColors = SingerStyleMode.Off;
         settings.Lyrics.Transition = (LineTransition)transition;
         settings.Lyrics.Upcoming = upcoming;
         using var canvas = new Canvas(settings);
@@ -593,7 +593,7 @@ public sealed class VocalArrangementTests
         var settings = new Settings();
         var options = settings.Lyrics;
         options.Layout = SingerLayout.Combined;
-        options.SingerColors = SingerColorMode.Chart;
+        options.SingerColors = SingerStyleMode.Chart;
         using var canvas = new Canvas(settings);
         var chart = Ass.Read("""
             [V4+ Styles]
@@ -631,28 +631,82 @@ public sealed class VocalArrangementTests
             new("First", [solo, pair]) { Color = "#3C84FF" },
             new("Second", [pair]) { Color = "#FF8A00" }
         ];
-        var arrangement = new VocalArrangement(singers, options, styles);
-        LyricLayout.Row[] Rows() =>
-            new LyricLayout(canvas.Text, singers, settings, arrangement).Panels(768)[0].Rows;
+        LyricLayout.Row[] Rows(Part[] parts)
+        {
+            var arrangement = new VocalArrangement(parts, options, styles);
+            return new LyricLayout(canvas.Text, arrangement.Passages[0].Panels, settings, arrangement).Panels(768)[0].Rows;
+        }
 
-        var plain = Rows();
+        options.SingerSymbols = SingerStyleMode.Chart;
+        var separate = new VocalArrangement(singers, options, styles);
+        Assert.Equal(LyricStyles.Parse("#C14DEB"), separate.Accent(separate.Chorus[0].Lines[0]));
+        Assert.All(Rows(singers), row => Assert.Null(row.Current.Label));
+        options.Layout = SingerLayout.Combined;
+        Assert.All(Rows([singers[0]]), row => Assert.Null(row.Current.Label));
+        options.SingerSymbols = SingerStyleMode.Off;
+        var plain = Rows(singers);
         Assert.Null(plain[0].Current.Label);
-        options.SingerSymbols = true;
-        var marked = Rows();
+        options.SingerSymbols = SingerStyleMode.Chart;
+        var marked = Rows(singers);
         Assert.Equal(plain[0].Notes, marked[0].Notes);
         Assert.Equal("♣", marked[0].Current.Label!.Text.Trim());
         Assert.Equal("♣ ♦", marked[1].Preview.Label!.Text.Trim());
         Assert.True(marked[0].Current.HalfWidth > plain[0].Current.HalfWidth);
         Assert.Equal(LyricStyles.Parse("#3C84FF"), marked[0].Current.Label!.Style.Fill);
-        Assert.Equal(LyricStyles.Parse("#C14DEB"), arrangement.Accent(arrangement.Chorus[0].Lines[0]));
-        options.Layout = SingerLayout.Combined;
         var combined = new VocalArrangement(singers, options, styles);
         var together = combined.Passages.SelectMany(p => p.Panels).SelectMany(p => p.Lines).Single(l => l.Shared);
         Assert.Equal(LyricStyles.Parse("#C14DEB"), combined.Accent(together));
-        options.SingerColors = SingerColorMode.Off;
+        options.SingerColors = SingerStyleMode.Off;
         var uncolored = new VocalArrangement(singers, options, styles);
         Assert.Null(uncolored.Accent(pair));
         Assert.Null(uncolored.Accent(solo));
+    }
+
+    [Fact]
+    public void GeneratedSymbolsKeepTheirSingerThroughHandoffsAndSharedLines()
+    {
+        using var profile = new TestProfile();
+        using var canvas = new Canvas(new Settings());
+        var options = new LyricPreferences { SingerSymbols = SingerStyleMode.Chart };
+        var styles = new LyricStyles(canvas.Text, options);
+        var duet = new Phrase([new(5, 6, "Duet")]) { Shared = true };
+        var all = new Phrase([new(10, 11, "All")]) { Shared = true };
+        Part[] cast = [
+            new("First", [new([new(0, 1.03, "Start")]), duet, new([new(8, 9, "Return")]), all]),
+            new("Second", [new([new(1, 2, "Marked")]) { SingerSymbols = "●" }, all]),
+            new("Third", [new([new(1, 2, "Overlap")]), duet, all]),
+            new("Backing", [new([new(4, 5, "Echo")])]) { Backing = true }
+        ];
+        var chart = new VocalArrangement(cast, options, styles);
+        Assert.True(chart.Combined);
+        Assert.Equal("●", chart.Symbols(cast[1].Lines[0]));
+        Assert.Null(chart.Symbols(cast[2].Lines[0]));
+        Assert.Single(SingerSymbols.Assign(cast, options));
+
+        options.SingerSymbols = SingerStyleMode.ChartAndGenerated;
+        var names = SingerSymbols.Assign(cast, options);
+        Assert.Equal(3, names.Values.Distinct().Count());
+        Assert.Equal("●", names[cast[1]]);
+        Assert.False(names.ContainsKey(cast[3]));
+        var stage = new VocalArrangement(cast, options, styles);
+        var lines = stage.Passages.SelectMany(p => p.Panels).SelectMany(p => p.Lines)
+            .ToLookup(l => l.Notes[0].Text);
+        Assert.Equal(names[cast[0]], stage.Symbols(Assert.Single(lines["Start"])));
+        Assert.Equal(names[cast[0]], stage.Symbols(Assert.Single(lines["Return"])));
+        Assert.Equal("●", stage.Symbols(Assert.Single(lines["Marked"])));
+        Assert.Equal(names[cast[2]], stage.Symbols(Assert.Single(lines["Overlap"])));
+        Assert.Null(stage.Symbols(Assert.Single(lines["Echo"])));
+        Assert.Equal(2, lines["Duet"].Count());
+        Assert.All(lines["Duet"], l => Assert.Equal($"{names[cast[0]]} {names[cast[2]]}", stage.Symbols(l)));
+        Assert.Equal($"{names[cast[0]]} ● {names[cast[2]]}", stage.Symbols(Assert.Single(lines["All"])));
+        Assert.Empty(cast[0].Lines[0].SingerSymbols);
+
+        options.Layout = SingerLayout.Separate;
+        Assert.Empty(SingerSymbols.Assign(cast, options));
+        var separate = new VocalArrangement(cast, options, styles);
+        Assert.Null(separate.Symbols(cast[1].Lines[0]));
+        options.Layout = SingerLayout.Combined;
+        Assert.Empty(SingerSymbols.Assign([cast[1], cast[3]], options));
     }
 
     [Fact]
