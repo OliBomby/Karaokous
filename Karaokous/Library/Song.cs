@@ -40,14 +40,15 @@ internal sealed record Part(string Name, Phrase[] Lines)
 /// <summary>A line on the recording clock, independent of how the singer phrases are divided.</summary>
 internal sealed record Translation(double Start, double End, string Language, string Text);
 
+/// <summary>Original ASS or SSA script and the folder used to find its fonts.</summary>
+internal sealed record SubtitleSource(string Text, string? Folder);
+
 /// <summary>Timed vocal parts and section markers used for lyric layout and seeking.</summary>
 /// <param name="Parts">Vocal parts in singer order.</param>
 /// <param name="Sections">Section start times in seconds, used by the skip shortcuts.</param>
 internal sealed record Chart(Part[] Parts, double[] Sections)
 {
     public Translation[] Translations { get; init; } = [];
-
-    // Keep the original document separate from the normalized singing data.
     public SubtitleSource? Subtitles { get; init; }
 }
 

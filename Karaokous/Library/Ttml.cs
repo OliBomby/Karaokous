@@ -152,7 +152,6 @@ internal static class Ttml
         var people = agents.Where(a => Attr(a.Value, "type") is null or "person" or "character").Select(a => Voice(a.Key));
         return lyrics.Build(people) with
         {
-            Subtitles = new(text, SubtitleFormat.Ttml),
             Translations = translations.Distinct().OrderBy(t => t.Start).ToArray()
         };
     }

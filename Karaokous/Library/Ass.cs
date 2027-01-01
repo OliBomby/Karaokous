@@ -141,13 +141,12 @@ internal static partial class Ass
         // Mugen charts often give the last syllable a fixed hold, even when
         // the next line comes in sooner.
         lyrics.ClassifyChoir();
-        var chart = lyrics.Build(overlapTolerance: .5) with
+        return lyrics.Build(overlapTolerance: .5) with
         {
-            Translations = translations.Distinct().OrderBy(t => t.Start).ToArray()
+            Translations = translations.Distinct().OrderBy(t => t.Start).ToArray(),
+            // Comments alone are editable karaoke sources. libass needs visible dialogue.
+            Subtitles = events.Any(e => !e.Source && e.Effect != "legend") ? new(text, folder) : null
         };
-        // Comments alone are editable karaoke sources. libass needs visible dialogue.
-        return events.Any(e => !e.Source && e.Effect != "legend")
-            ? chart with { Subtitles = new(text, SubtitleFormat.Ass, folder) } : chart;
     }
 
     static void AddLine(TimedLyrics lyrics, Event cue, Phrase line, string? color, bool singerStyle)

@@ -16,20 +16,17 @@ internal sealed class LyricDisplay : IDisposable
         this.canvas = canvas;
         this.singleSinger = singleSinger;
         lyrics = new Lyrics(canvas, parts, settings, chart.Translations);
-        if (singleSinger || chart.Subtitles == null)
+        if (singleSinger || chart.Subtitles is not { } source)
             return;
 
         try
         {
-            if (chart.Subtitles.ToAss(parts) is { } script)
-            {
-                subtitles = new AssRenderer(script, canvas.Theme, chart.Subtitles.Folder);
-                useSubtitles = settings.Lyrics.Rendering == RenderingMode.Subtitles;
-            }
+            subtitles = new AssRenderer(source.Text, canvas.Theme, source.Folder);
+            useSubtitles = settings.Lyrics.Rendering == RenderingMode.Subtitles;
         }
         catch (Exception error)
         {
-            // Conversion and native loading are optional. Keep the playable chart.
+            // Keep the chart playable if libass cannot load the script.
             Trace.TraceWarning("Subtitle rendering unavailable: {0}", error.Message);
         }
     }

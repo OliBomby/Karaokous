@@ -43,7 +43,7 @@ internal sealed partial class SettingsOptions
     {
         var p = Preferences;
         return [
-            Mode("Rendering mode", "Karaokous uses this preview. Subtitles follows the chart when available. Press F8 while singing to switch.",
+            Mode("Rendering mode", "Karaokous uses this preview. Press F8 while singing to switch to the original ASS or SSA subtitles.",
                 () => p.Rendering, v => p.Rendering = v),
             Mode("Singer layout", "Combined splits overlapping voices into cells. Automatic combines 3+ singers when colors are on.",
                 () => p.Layout, v => p.Layout = v),

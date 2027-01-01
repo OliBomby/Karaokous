@@ -211,7 +211,7 @@ public sealed class SubtitleRenderingTests
     }
 
     [Fact]
-    public void TtmlConversionKeepsKaraokeTimingAndFallsBackForUnmatchedContent()
+    public void TtmlAlwaysUsesKaraokousAndKeepsTimedHighlights()
     {
         using var profile = new TestProfile();
         var chart = Ttml.Read("""
@@ -219,28 +219,30 @@ public sealed class SubtitleRenderingTests
               <body><div><p begin="0:00:01.000" end="0:00:04.000" tts:color="blue"><span begin="0:00:01.000" end="0:00:02.500">Test</span> <span begin="0:00:02.500" end="0:00:04.000">Line</span></p></div></body>
             </tt>
             """, new());
-        var script = chart.Subtitles!.ToAss(chart.Parts);
-        Assert.NotNull(script);
-        Assert.Contains(@"\k150", script);
-        Assert.Contains("0:00:01.00,0:00:04.00", script);
-        Assert.Null(chart.Subtitles.ToAss([new("Other", [new([new(1, 4, "Missing")])])]));
+        Assert.Null(chart.Subtitles);
 
         var settings = new Settings();
         settings.Lyrics.Rendering = RenderingMode.Subtitles;
+        settings.Lyrics.Highlight = "#FF0000";
         using var canvas = new Canvas(settings);
         using var surface = new TestSurface(canvas);
         using var display = new LyricDisplay(canvas, settings, chart, chart.Parts, false);
-        Assert.Equal(RenderingMode.Subtitles, display.Mode);
+        Assert.Equal(RenderingMode.Karaokous, display.Mode);
+        Assert.Contains("Subtitles unavailable", display.Toggle());
+        Assert.Equal(RenderingMode.Karaokous, display.Mode);
+        Assert.Equal(RenderingMode.Subtitles, settings.Lyrics.Rendering);
+
         int HighlightedPixels(double time)
         {
             surface.Begin(SKColors.Black);
             display.Draw(time);
             canvas.End();
-            return surface.Bitmap.Pixels.Count(c => c.Blue > 150 && c.Red < 100);
+            return surface.Bitmap.Pixels.Count(c => c.Red > 150 && c.Green < 100);
         }
 
-        Assert.True(HighlightedPixels(1.5) > 0);
-        Assert.True(HighlightedPixels(3.5) > HighlightedPixels(1.5));
+        int first = HighlightedPixels(1.5);
+        Assert.True(first > 0);
+        Assert.True(HighlightedPixels(3.5) > first);
     }
 
     [Fact]

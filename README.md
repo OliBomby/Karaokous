@@ -61,12 +61,12 @@ For audio-only songs, Karaokous can use a picture embedded in the recording as t
 
 ### Choose how lyrics look
 
-Open **Configure → Lyrics → Layout → Rendering mode**. Press **F8** while singing to switch for the current performance. Both modes follow the same playback clock and song timing correction.
+Open **Configure → Lyrics → Layout → Rendering mode**. For ASS and SSA charts with visible dialogue, press **F8** while singing to switch modes for the current performance. Both modes follow the same playback clock and song timing correction.
 
 - **Karaokous** is the default. Your settings control fonts, layout, highlights and motion across chart formats. The chart supplies the words, singers, timing, readings and emphasis. Pitched notes also drive the optional guide tone.
-- **Subtitles** renders the original ASS or SSA document with [libass](https://github.com/libass/libass), including Mugen display events, positions, animations, drawings and embedded fonts. The appearance depends on the available fonts. You can put extra fonts in a `fonts` folder next to a standalone chart or in a Mugen repository root. TTML uses [YTSubConverter](https://github.com/arcusmaximus/YTSubConverter) to convert compatible documents to ASS in memory. Karaokous restores word timing when the converted lines match. TTML styling may differ from the original.
+- **Subtitles** renders the original ASS or SSA document with [libass](https://github.com/libass/libass), including Mugen display events, positions, animations, drawings and embedded fonts. The appearance depends on the available fonts. You can put extra fonts in a `fonts` folder next to a standalone chart or in a Mugen repository root.
 
-Selecting an individual part always uses **Karaokous** so you see only your lyrics and shared lines. The same fallback applies to UltraStar, other charts without playable subtitles, and TTML that cannot be converted faithfully enough to match the lyrics.
+TTML, UltraStar and other charts without playable ASS or SSA dialogue always use **Karaokous**. Selecting an individual part also uses **Karaokous** so you see only your lyrics and shared lines. Your saved rendering preference stays the same.
 
 <details>
 <summary>Try a timed reading in TTML or ASS</summary>
@@ -218,7 +218,7 @@ On the main menu, **Esc** selects **Quit**. Press **Esc** again to exit. If **Qu
 | Ctrl++ / Ctrl+− / Ctrl+0 | Enlarge lyrics / shrink lyrics / reset to 100% |
 | Ctrl+F5 / Ctrl+F6 | Adjust lyric timing by −10 / +10 ms. Hold Shift for 100 ms steps |
 | Ctrl+F7 | Reset lyric timing for this song |
-| F8 | Switch between Karaokous and Subtitles for this performance |
+| F8 | Switch between Karaokous and Subtitles for this performance when ASS or SSA dialogue is available |
 | Ctrl+, / Ctrl+. | Adjust video delay |
 | Ctrl+R / Ctrl+Shift+R | Reload from the start / reload at the current position |
 | Ctrl+S | Toggle the guide tone on pitched charts |
