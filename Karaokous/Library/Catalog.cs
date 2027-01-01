@@ -31,22 +31,27 @@ internal sealed class Catalog(Settings? settings = null)
         }
     }
 
+    // A repository can have tens of thousands of songs but just a handful of downloads.
+    // List the cache once per folder instead of testing every possible recording on disk.
+    static HashSet<string> CachedFiles(IEnumerable<string> folders)
+    {
+        var files = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (string folder in folders)
+            if (Directory.Exists(folder))
+                files.UnionWith(Directory.EnumerateFiles(folder));
+        return files;
+    }
+
     // Keep source changes instant even when a repository contains thousands of charts.
     sealed record Snapshot(Song[] All, Song[] Local, Song[] Remote)
     {
         readonly string[] mediaFolders = Remote.Select(s => Path.GetDirectoryName(s.Audio)!).Distinct().ToArray();
 
-        // A repository can have tens of thousands of songs but just a handful of downloads.
-        // List the cache once per folder instead of testing every possible recording on disk.
         public Song[] LocalAndCached()
         {
-            var cached = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            foreach (string folder in mediaFolders)
-            {
-                if (Directory.Exists(folder))
-                    cached.UnionWith(Directory.EnumerateFiles(folder));
-            }
-            return cached.Count == 0 ? Local : All.Where(s => !s.IsRemote || cached.Contains(s.Audio)).ToArray();
+            var cached = CachedFiles(mediaFolders);
+            return cached.Count == 0 ? Local : All.Where(s => !s.IsRemote ||
+                cached.Contains(s.Audio) && (s.OriginalAudio == null || cached.Contains(s.OriginalAudio))).ToArray();
         }
     }
     volatile Snapshot snapshot = new([], [], []);
@@ -116,6 +121,7 @@ internal sealed class Catalog(Settings? settings = null)
         Collect(folders, paths, token);
 
         var remote = RepositoryCharts(repositories, token);
+        var media = CachedFiles(repositories.Select(r => r.MediaFolder));
         paths.ExceptWith(remote);
         var manifests = paths.Where(Charts.IsManifest).ToArray();
         var index = new Mugen.Index(manifests, repositories);
@@ -133,12 +139,15 @@ internal sealed class Catalog(Settings? settings = null)
 
         // Read just the queued remote charts first. The saved queue must be in place
         // before any new host or phone request can rewrite it.
-        restoreQueue?.Restore(path =>
+        restoreQueue?.Restore(key =>
         {
             token.ThrowIfCancellationRequested();
+            string path = Mugen.ManifestPath(key);
             if (remote.Remove(path))
                 Read(path);
-            return fresh.TryGetValue(path, out var item) && Include(item.Song) ? item.Song : null;
+            if (!fresh.TryGetValue(path, out var item) || !Include(item.Song))
+                return null;
+            return key == path ? item.Song : Companion(item.Song);
         });
 
         if (remote.Count > 0)
@@ -162,15 +171,27 @@ internal sealed class Catalog(Settings? settings = null)
             if (config?.Collection is { Length: > 0 } filter && Charts.IsManifest(song.File) &&
                 !song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase))
                 return false;
-            return (song.Repository is { } id && online.Contains(id)) || File.Exists(song.Audio);
+            return song.Repository is { } id ? online.Contains(id) || media.Contains(song.Audio) : File.Exists(song.Audio);
         }
+
+        // Derive companions from the current media cache, never from catalog.json.
+        // This also discovers mixes generated before the browser supported them.
+        Song? Companion(Song song) => song.IsRemote && media.Contains(song.Audio) &&
+            media.Contains(AudioTracks.OffVocalPath(song.Audio)) ? Mugen.OffVocal(song) : null;
 
         void Publish()
         {
             var charts = fresh.Values.Select(c => c.Song).ToArray();
             Collections = charts.SelectMany(s => s.Collection.Split(", ", StringSplitOptions.RemoveEmptyEntries))
                 .Distinct().Order().ToArray();
-            var all = charts.Where(Include).OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
+            var entries = new List<Song>(charts.Length);
+            foreach (var song in charts.Where(Include))
+            {
+                entries.Add(song);
+                if (Companion(song) is { } mix)
+                    entries.Add(mix);
+            }
+            var all = entries.OrderBy(s => s.Artist).ThenBy(s => s.Title).ThenBy(s => s.File).ToArray();
             snapshot = new(all, all.Where(s => !s.IsRemote).ToArray(), all.Where(s => s.IsRemote).ToArray());
         }
 

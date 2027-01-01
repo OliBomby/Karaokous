@@ -29,7 +29,7 @@ internal static class Separator
             return song.Audio;
         }
 
-        string destination = Path.ChangeExtension(song.Audio, "off-vocal.ogg");
+        string destination = AudioTracks.OffVocalPath(song.Audio);
         var existing = AudioTracks.Mixes(song).FirstOrDefault(m => m != song.Audio && File.Exists(m)
             && AudioTracks.HasMatchingDuration(song.Audio, m));
 

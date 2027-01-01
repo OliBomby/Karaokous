@@ -97,6 +97,8 @@ internal sealed class AudioTracks
     /// <summary>Checks the recording name for a recognized instrumental or off-vocal suffix.</summary>
     public static bool IsAlternate(string audio) => Alternate.IsMatch(Path.GetFileNameWithoutExtension(audio));
 
+    public static string OffVocalPath(string audio) => Path.ChangeExtension(audio, "off-vocal.ogg");
+
     /// <summary>
     /// Resolves a generated chart's sibling to recover the original recording even if its name
     /// differs.
@@ -131,6 +133,12 @@ internal sealed class AudioTracks
     {
         yield return song.Audio;
 
+        if (song.OriginalAudio != null)
+        {
+            yield return song.OriginalAudio;
+            yield break;
+        }
+
         if (song.Instrumental != null)
             yield return song.Instrumental;
 
@@ -142,7 +150,7 @@ internal sealed class AudioTracks
         // A repository can have tens of thousands of unrelated media in the same folder.
         if (Charts.IsManifest(song.File))
         {
-            string mix = Path.ChangeExtension(song.Audio, ".off-vocal.ogg");
+            string mix = OffVocalPath(song.Audio);
             if (File.Exists(mix))
                 yield return mix;
             yield break;

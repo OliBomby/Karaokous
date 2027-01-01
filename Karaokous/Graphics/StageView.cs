@@ -31,9 +31,10 @@ internal sealed class StageView : IDisposable
         this.song = song;
         this.preview = preview;
         background = song.Background ?? (preview ? song.Cover : null);
-        if (background == null && song.Video == null && Charts.IsRecording(song.Audio) && !Charts.IsVideo(song.Audio))
+        string media = song.SourceMedia;
+        if (background == null && song.Video == null && Charts.IsRecording(media) && !Charts.IsVideo(media))
         {
-            using var picture = CoverArt.FromAudio(song.Audio);
+            using var picture = CoverArt.FromAudio(media);
             if (picture != null)
                 embedded = new StageImage(picture);
         }

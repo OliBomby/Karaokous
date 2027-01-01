@@ -88,7 +88,7 @@ internal sealed partial class SettingsOptions
                         Rescan();
                     }
                 }, true),
-            Confirm("Clear cached media", "Type CLEAR to remove cached media. Queued songs are kept.",
+            Confirm("Clear cached media", "Type CLEAR to remove recordings and off-vocal mixes. Queued songs keep both.",
                 jobs.ClearRecordings, "CLEAR"),
             Confirm("Remove repository", "Type REMOVE to disconnect. Cached files are kept.", source =>
             {

@@ -62,7 +62,7 @@ internal static class Charts
         return (song, chart);
     }
 
-    public static bool IsManifest(string file) => file.EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase)
+    public static bool IsManifest(string file) => Mugen.ManifestPath(file).EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase)
         || IsBundle(file);
 
     public static bool IsBundle(string file) => file.EndsWith(".karabundle.json", StringComparison.OrdinalIgnoreCase);

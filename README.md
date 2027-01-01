@@ -222,6 +222,8 @@ The theme’s music loops continuously across the main menu and Configure. Press
 - **Ctrl+B** during playback switches between mixes. To use your own, place a file such as `Song-instrumental.ogg` next to the original. Its duration must match within two seconds.
 - **Ctrl+Shift+B** in the browser or during playback looks for an existing mix or creates one. When it’s ready, press **Ctrl+B** during playback to hear it.
 
+For cached repository songs, the mix also appears as **(Off-vocal)** in the song browser and web UI under **Remote**, **Local + cached** and **All**. You can queue either version. They share the original lyrics, video and artwork. Existing mixes appear on the next scan. The mix stays on the host computer and survives catalog updates. Clearing cached media removes both versions unless either is queued.
+
 The first time you create a mix, Karaokous downloads the tools and model. Your audio stays on your computer. Choose **MDX-Net HQ 3** (about 67 MB) or **BS-RoFormer** (about 645 MB, needs several GB of memory) under **Configure → Audio**. The new mix is saved beside the original.
 
 ## Settings and themes

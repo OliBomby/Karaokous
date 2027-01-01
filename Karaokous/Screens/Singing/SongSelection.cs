@@ -21,17 +21,25 @@ internal sealed class SongSelection
     /// <param name="file">Path to the selected chart.</param>
     /// <param name="request">Queued request to claim once playback starts, if any.</param>
     /// <param name="autoplay">True when the playlist picked the song after the queue emptied.</param>
-    public SongSelection(string file, Request? request, bool autoplay = false)
+    /// <param name="repository">Catalog identity for a song selected directly in the browser.</param>
+    public SongSelection(string file, Request? request, bool autoplay = false, string? repository = null)
     {
-        (Song, Chart) = Charts.Read(file);
+        (Song, Chart) = Read(file, request?.Song.Repository ?? repository);
         Request = request;
         FromPlaylist = request != null || autoplay;
+    }
+
+    // Keep the catalog's repository identity when rereading the manifest.
+    static (Song, Chart) Read(string file, string? repository)
+    {
+        var (song, chart) = Charts.Read(file);
+        return (repository == null ? song : song with { Repository = repository }, chart);
     }
 
     /// <summary>Rereads an edited chart and reconciles the previously selected voices.</summary>
     public void Reload()
     {
-        (Song, Chart) = Charts.Read(Song.File);
+        (Song, Chart) = Read(Song.File, Song.Repository);
 
         if (PartIndex >= Chart.Parts.Length)
             PartIndex = null;

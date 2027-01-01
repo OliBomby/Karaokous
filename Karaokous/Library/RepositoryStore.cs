@@ -122,6 +122,8 @@ internal sealed class RepositoryStore(RepositorySettings settings, HttpClient? c
     {
         if (song.Available)
             return;
+        if (song.OriginalAudio != null)
+            throw new IOException("The off-vocal mix is no longer cached. Generate it again from the original song.");
         await transfer.WaitAsync(token);
         try
         {

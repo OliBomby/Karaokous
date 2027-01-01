@@ -82,11 +82,12 @@ internal sealed partial class BackgroundJobs
 
     public void ClearRecordings(Repository source)
     {
-        if (!InitialLoad.IsCompleted || downloads.Busy || !update.IsCompleted)
-            throw new ArgumentException("Wait for the library scan and transfers to finish first");
+        if (!scanTask.IsCompleted || downloads.Busy || !update.IsCompleted || !separation.IsCompleted)
+            throw new ArgumentException("Wait for scans, transfers and off-vocal generation to finish first");
 
-        var waiting = queue.Snapshot().Select(row => row.Entry.Song.Audio).ToHashSet();
-        foreach (var song in catalog.Songs.Where(s => s.Repository == source.Id && !waiting.Contains(s.Audio)))
+        // A queued mix still needs its original video, and Ctrl+B can switch either way.
+        var waiting = queue.Snapshot().Select(row => row.Entry.Song.SourceMedia).ToHashSet();
+        foreach (var song in catalog.Songs.Where(s => s.Repository == source.Id && !waiting.Contains(s.SourceMedia)))
         {
             if (Path.GetDirectoryName(song.Audio) == source.MediaFolder)
                 File.Delete(song.Audio);

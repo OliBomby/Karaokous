@@ -68,7 +68,13 @@ internal sealed record Song(string File, string Artist, string Title, string Aud
     /// <summary>Connected catalog identity. A cached recording still belongs to its remote catalog.</summary>
     public string? Repository { get; init; }
     [JsonIgnore] public bool IsRemote => Repository != null;
-    [JsonIgnore] public bool Available => !IsRemote || System.IO.File.Exists(Audio);
+
+    // A generated repository mix still uses the original video or embedded cover.
+    [JsonIgnore] public string? OriginalAudio { get; init; }
+    [JsonIgnore] public string SourceMedia => OriginalAudio ?? Audio;
+    [JsonIgnore]
+    public bool Available => !IsRemote || System.IO.File.Exists(Audio) &&
+        (OriginalAudio == null || System.IO.File.Exists(OriginalAudio));
 
     public double Bpm { get; init; }
 

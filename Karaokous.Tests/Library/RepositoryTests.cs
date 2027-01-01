@@ -508,6 +508,144 @@ public sealed class RepositoryTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task CachedOffVocalIsASeparateRepositoryChoiceForDesktopAndGuests()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong(withAudio: true);
+        var token = TestContext.Current.CancellationToken;
+        var settings = new Settings
+        {
+            Folders = [],
+            Port = 0,
+            Normalize = false,
+            Preview = false,
+            BrowserSource = SongSource.Remote
+        };
+        settings.Repositories.Connect("kara.moe");
+        var source = Assert.Single(settings.Repositories.Sources);
+        var fixture = new MugenServer([]);
+        using var client = new HttpClient(fixture);
+        var store = new RepositoryStore(settings.Repositories, client);
+        await store.UpdateAsync(source, token);
+        using var host = DesktopHost.Create(settings, client);
+        var jobs = host.Services.GetRequiredService<BackgroundJobs>();
+        var catalog = host.Services.GetRequiredService<Catalog>();
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        var queue = host.Services.GetRequiredService<Playlist>();
+        await jobs.StartAsync(token);
+        try
+        {
+            await jobs.InitialLoad;
+            await browser.Picker.RefreshAsync();
+            var original = Assert.Single(browser.Picker.Visible);
+            Directory.CreateDirectory(source.MediaFolder);
+            using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "color=red:s=64x36:r=30:d=3",
+                "-i", profile.Audio, "-c:v", "mpeg4", "-c:a", "aac", original.Audio);
+            await encoder.WaitForExitAsync(token);
+            Assert.Equal(0, encoder.ExitCode);
+
+            // Reuse a matching mix so the shortcut takes the normal completion
+            // path without downloading a separation model.
+            string audio = Path.ChangeExtension(original.Audio, "off-vocal.ogg");
+            File.Copy(profile.Audio, audio);
+            var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            jobs.LibraryChanged += () => changed.TrySetResult();
+            browser.HandleKey(Key.B, ctrl: true, shift: true);
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            await browser.Picker.RefreshAsync();
+            var mix = Assert.Single(browser.Picker.Visible, song => song.Audio == audio);
+            Assert.Equal([original, mix], browser.Picker.Visible);
+            Assert.Equal("Essai (Off-vocal)", mix.Title);
+            Assert.Equal(source.Id, mix.Repository);
+            Assert.True(mix.Available);
+            Assert.NotEqual(original.Id, mix.Id);
+            Assert.NotEqual(original.File, mix.File);
+            Assert.Empty(catalog.ForSource(SongSource.Local));
+            Assert.Equal([original, mix], catalog.ForSource(SongSource.LocalCached));
+
+            await using var app = Remote.Start(settings, catalog, queue);
+            using var phone = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            var listing = await phone.GetFromJsonAsync<JsonElement[]>("/api/getDataBase.json?source=remote", token);
+            Assert.Equal([original.Id, mix.Id], listing!.Select(row => row.GetProperty("ChartId").GetInt64()));
+            using var response = await phone.PostAsJsonAsync("/api/add",
+                new { ChartId = mix.Id, RequestedBy = "Guest" }, JsonSerializerOptions.Default, token);
+            response.EnsureSuccessStatusCode();
+            var request = Assert.Single(queue.Snapshot()).Entry;
+            Assert.Equal(mix, request.Song);
+            var choice = new SongSelection(mix.File, request);
+            Assert.Equal(mix, choice.Song);
+            Assert.Equal("Cue", choice.Chart.Parts[0].Lines[0].Notes[0].Text);
+            Assert.Equal(original.Video, choice.Song.Video);
+            Assert.Equal(original.Audio, choice.Song.SourceMedia);
+            var tracks = new AudioTracks(choice.Song, AudioMode.Performance);
+            Assert.Equal(audio, tracks.Selected);
+            tracks.Cycle();
+            Assert.Equal(original.Audio, tracks.Selected);
+            choice.Reload();
+            Assert.Equal(mix, choice.Song);
+
+            await store.UpdateAsync(source, token);
+            settings.Repositories.Offline = true;
+            var restored = new Playlist(settings);
+            var refreshed = new Catalog(settings);
+            await refreshed.LoadAsync([], restored, token);
+            Assert.Equal([original, mix], refreshed.Songs);
+            Assert.Equal(mix, Assert.Single(restored.Snapshot()).Entry.Song);
+            Assert.Equal([source.Catalog, source.Catalog], fixture.Requests);
+
+            changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            jobs.ClearRecordings(source);
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            Assert.True(mix.Available);
+            Assert.Equal([original, mix], catalog.Songs);
+            queue.Clear();
+            changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            jobs.ClearRecordings(source);
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            Assert.Empty(catalog.Songs);
+            Assert.Empty(Directory.GetFiles(source.MediaFolder));
+        }
+        finally
+        {
+            await jobs.StopAsync(token);
+        }
+    }
+
+    [Fact]
+    public async Task CachedMixRequiresBothFilesAndIsNeverFetchedFromTheServer()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        settings.Repositories.Connect("kara.moe");
+        var source = Assert.Single(settings.Repositories.Sources);
+        var fixture = new MugenServer([]);
+        using var client = new HttpClient(fixture);
+        var store = new RepositoryStore(settings.Repositories, client);
+        var token = TestContext.Current.CancellationToken;
+        await store.UpdateAsync(source, token);
+        var catalog = new Catalog(settings);
+        catalog.Scan([], token: token);
+        var song = Assert.Single(catalog.Songs);
+        Directory.CreateDirectory(source.MediaFolder);
+        string audio = Path.ChangeExtension(song.Audio, "off-vocal.ogg");
+        File.WriteAllBytes(audio, []);
+        catalog.Scan([], token: token);
+        Assert.Equal(song, Assert.Single(catalog.Songs));
+
+        File.WriteAllBytes(song.Audio, []);
+        catalog.Scan([], token: token);
+        var mix = Assert.Single(catalog.Songs, s => s.Audio == audio);
+        File.Delete(audio);
+        Assert.False(mix.Available);
+        Assert.Equal(song, Assert.Single(catalog.ForSource(SongSource.LocalCached)));
+        await Assert.ThrowsAsync<IOException>(() => store.PrepareAsync(mix, token));
+        Assert.Throws<InvalidDataException>(() => Charts.Read(mix.File));
+        Assert.Equal([source.Catalog], fixture.Requests);
+        catalog.Scan([], token: token);
+        Assert.Equal(song, Assert.Single(catalog.Songs));
+    }
+
     [Fact]
     public async Task RestoredQueueDoesNotCacheAnInvalidResponse()
     {

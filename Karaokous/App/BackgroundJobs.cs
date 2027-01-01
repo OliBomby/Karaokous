@@ -175,7 +175,8 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
 
                 Post(() =>
                 {
-                    Scan();
+                    // A repository mix adds media, leaving every manifest unchanged.
+                    Scan(announce: !song.IsRemote);
                     notifications.Flash("Off-vocal mix ready. Press Ctrl+B to switch.");
                 });
             }

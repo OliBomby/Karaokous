@@ -57,18 +57,19 @@ internal sealed class SongPictures(string theme) : IDisposable
     bool TryRecording(Song song, out Picture? picture)
     {
         picture = null;
-        if (!Charts.IsRecording(song.Audio))
+        string media = song.SourceMedia;
+        if (!Charts.IsRecording(media))
             return true;
 
-        bool video = Charts.IsVideo(song.Audio);
+        bool video = Charts.IsVideo(media);
         if (video && !song.IsRemote)
             return true;
 
-        var recording = new FileInfo(song.Audio);
+        var recording = new FileInfo(media);
         if (!recording.Exists)
             return true;
 
-        var key = new Key(song.Audio, video ? 512 : width, recording.LastWriteTimeUtc.Ticks);
+        var key = new Key(media, video ? 512 : width, recording.LastWriteTimeUtc.Ticks);
         visible.Add(key);
         return cache.TryGetValue(key, out picture);
     }

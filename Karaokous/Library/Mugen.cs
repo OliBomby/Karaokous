@@ -6,6 +6,28 @@ namespace Karaokous;
 /// <summary>Reads v4 manifests. The manifest is the stable chart identity, even with separate media roots.</summary>
 internal static class Mugen
 {
+    // Keep an independent library key for queues, favorites and guest requests.
+    // The catalog archive can be replaced at any time, so both versions read
+    // the same real manifest and subtitles.
+    const string MixSuffix = ".off-vocal";
+
+    public static string ManifestPath(string key) =>
+        key.EndsWith(".kara.json" + MixSuffix, StringComparison.OrdinalIgnoreCase)
+            ? key[..^MixSuffix.Length] : key;
+
+    public static Song OffVocal(Song original)
+    {
+        string key = original.File + MixSuffix;
+        return original with
+        {
+            File = key,
+            Id = Charts.ChartId(key),
+            Title = original.Title + " (Off-vocal)",
+            Audio = AudioTracks.OffVocalPath(original.Audio),
+            OriginalAudio = original.Audio
+        };
+    }
+
     static string Root(string file)
     {
         var folder = new DirectoryInfo(Path.GetDirectoryName(file)!);
@@ -46,9 +68,16 @@ internal static class Mugen
         return candidates.FirstOrDefault(File.Exists) ?? (external == null ? null : Path.Combine(external, name));
     }
 
-    public static (Song, Chart) Read(string file)
+    public static (Song, Chart) Read(string key)
     {
+        string file = ManifestPath(key);
         var (song, lyrics) = Resolve(file, new Tags(Root(file)), null);
+        if (key != file)
+        {
+            song = OffVocal(song);
+            if (!File.Exists(song.Audio))
+                throw new InvalidDataException("The generated off-vocal mix is no longer cached");
+        }
         var chart = Ass.Read(Charts.ReadText(lyrics), new(StringComparer.OrdinalIgnoreCase), Root(file));
         if (chart.Parts.Length == 0)
             throw new InvalidDataException("No Mugen vocal lines");
