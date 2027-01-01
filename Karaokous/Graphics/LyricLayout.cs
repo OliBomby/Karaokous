@@ -16,6 +16,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     // The preview moves up by one row as the following line comes into view.
     const double SlidingHeight = 3 * RowSpacing;
     const double BottomMargin = .094 * Canvas.Width;
+    // Keep the usual gap beneath a two-line lyric block for the song caption.
+    const double CaptionSpace = BottomMargin - 1.5 * RowSpacing;
     const double ColumnWidthFraction = .94;
     const double UsableWidth = .96;
 
@@ -44,6 +46,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     public double ExtraHeight => secondary ? Current.Size * (RomanizationScale + .18) : 0;
     public double MaxLift { get; private set; } = double.PositiveInfinity;
     public double Spacing => RowSpacing * options.Spacing / 100;
+    public bool Bottom => parts.Length == 1 && !center && !settings.Centered;
+    double HalfLine => Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
 
     // A fixed slot reserves its readings and romanization from the first preview.
     public double FixedPitch(int voice) => Spacing + (hasReadings[voice] ? ReadingHeight : 0) + ExtraHeight;
@@ -77,6 +81,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         public double PreviewFrom { get; set; } = double.NegativeInfinity;
         public double VisibleFrom(double previewSeconds) => Math.Max(PreviewFrom, Start - previewSeconds);
         public int Slot { get; set; }
+        public int ExtraRows { get; set; }
         public double PreviousSlotEnd { get; set; } = double.NegativeInfinity;
         public double NextSlotStart { get; set; } = double.PositiveInfinity;
     }
@@ -96,11 +101,17 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         public double LastFinished { get; private set; } = double.NegativeInfinity;
         public double LastEnd { get; private set; } = double.NegativeInfinity;
         public int Peak { get; private set; } = 1;
+        public int Count => ends.Count;
+
+        public void FinishThrough(double time)
+        {
+            while (ends.TryPeek(out double previous, out _) && previous <= time)
+                LastFinished = ends.Dequeue();
+        }
 
         public void Add(double start, double end)
         {
-            while (ends.TryPeek(out double previous, out _) && previous <= start)
-                LastFinished = ends.Dequeue();
+            FinishThrough(start);
             ends.Enqueue(end, end);
             LastEnd = Math.Max(LastEnd, end);
             Peak = Math.Max(Peak, ends.Count);
@@ -138,9 +149,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         // preview slots. Don't shrink it to make room for nonexistent rows.
         if (secondary && slide > 0)
             steps = Math.Min(steps, Math.Max(0, total - 1));
-        double halfLine = Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
-        double above = ReadingHeight + halfLine;
-        double below = (Spacing + ReadingHeight + ExtraHeight) * steps + ExtraHeight + halfLine;
+        double above = ReadingHeight + HalfLine;
+        double below = (Spacing + ReadingHeight + ExtraHeight) * steps + ExtraHeight + HalfLine;
         return (above, below);
     }
 
@@ -164,10 +174,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         int count = parts.Length;
         var grid = VoiceGrid.Fit(count, height);
         double size = settings.LyricSize / 100d;
+        if (Bottom)
+            return BottomPanel(height, pixelScale, grid.CellHeight, size);
+
         double scale = count switch
         {
             // A centered line needs room for two rows and half a glyph below it.
-            1 => Math.Min(size, height / ((center || settings.Centered) ? 5 * RowSpacing : SlidingHeight)),
+            1 => Math.Min(size, height / (5 * RowSpacing)),
             2 => size * Math.Clamp(height / 2 / (VoiceGrid.PairHeight + BottomMargin), .05, 1),
             _ => Math.Min(size * grid.Scale, grid.CellHeight / SlidingHeight)
         };
@@ -201,6 +214,23 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return panels;
     }
 
+    ReadOnlySpan<Panel> BottomPanel(double height, double pixelScale, double cellHeight, double size)
+    {
+        // Fit the busiest passage, but anchor only the ordinary previews.
+        // Overlaps borrow space above them when they occur.
+        var (extra, total) = RowLimits;
+        int steps = Math.Min(options.Upcoming, Math.Max(0, total - 1)) + extra;
+        double below = HalfLine + ExtraHeight + steps * FixedPitch(0);
+        double scale = Math.Min(size, FitHeight(cellHeight, pixelScale, ReadingHeight + HalfLine, below));
+        double width = Canvas.Width * UsableWidth / scale;
+        var rows = RowsFor(0, width);
+        int previews = Math.Min(options.Upcoming, Math.Max(0, rows.Length - 1));
+        double pitch = FixedPitch(0) * scale;
+        double y = height - CaptionSpace - (HalfLine + ExtraHeight) * scale - previews * pitch;
+        panels[0] = new Panel(rows, Canvas.Width / 2d, y, scale, width, pitch);
+        return panels;
+    }
+
     ReadOnlySpan<Panel> CombinedPanels(double height, double pixelScale)
     {
         // Reserve the entire moving block, even when previews are temporarily
@@ -231,11 +261,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return panels;
     }
 
+    Row[] RowsFor(int index, double width) =>
+        panels[index].Width == width ? panels[index].Rows : Arrange(parts[index].Lines, width);
+
     void SetPanel(int index, double x, double y, double scale, double available)
     {
         double width = available * UsableWidth;
-        var rows = panels[index].Width == width ? panels[index].Rows : Arrange(parts[index].Lines, width);
-        panels[index] = new Panel(rows, x, y, scale, width, FixedPitch(index) * scale);
+        panels[index] = new Panel(RowsFor(index, width), x, y, scale, width, FixedPitch(index) * scale);
     }
 
     /// <summary>Converts a singer's grid cell to the anchor of its main lyric row.</summary>
@@ -251,7 +283,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             double margin = scale <= 1 ? BottomMargin * scale : BottomMargin + SlidingHeight * (scale - 1);
             double baseline = height - margin - Math.Max(0, block - SlidingHeight) * scale;
 
-            if (grid.Count == 1 && (center || settings.Centered))
+            if (grid.Count == 1)
                 baseline = Math.Min(baseline, middle);
             else if (grid.Count == 2 && index == 0)
                 baseline = Math.Min(middle, baseline - Math.Max(SlidingHeight, tallest) * scale);
@@ -334,9 +366,55 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
             else if (i + upcoming < rows.Length)
                 rows[i + upcoming].PreviewFrom = active.LastFinished;
         }
-
-        if (options.Transition != LineTransition.Slide)
+        bool overlaps = parts.Length == 1 && active.Peak > 1;
+        if (options.Transition == LineTransition.Slide)
+        {
+            if (overlaps)
+                ReserveSlideRows(rows);
+        }
+        else
+        {
             AssignSlots(rows, upcoming + 1, options.PreviewSeconds);
+            if (overlaps && upcoming == 0)
+                ReserveFixedRows(rows);
+        }
+    }
+
+    // Without previews each overlapping group starts in slot zero. Keep the
+    // entire group in singing order until its last line ends.
+    static void ReserveFixedRows(Row[] rows)
+    {
+        for (int first = 0, next; first < rows.Length; first = next)
+        {
+            int lastSlot = 0;
+            next = first + 1;
+            while (next < rows.Length && rows[next].Start < rows[next].PreviousEnd)
+                lastSlot = Math.Max(lastSlot, rows[next++].Slot);
+            for (int i = first; i < next; i++)
+                rows[i].ExtraRows = lastSlot;
+        }
+    }
+
+    // Reserve room only while this line leads. Repeated short echoes under
+    // one hold reuse the same row, even when they end out of order.
+    static void ReserveSlideRows(Row[] rows)
+    {
+        var active = new ActiveLines();
+        int index = 0;
+        foreach (var lead in rows)
+        {
+            if (lead.End <= lead.PreviousEnd)
+                continue;
+            active.FinishThrough(lead.PreviousEnd);
+            int peak = active.Count;
+            while (index < rows.Length && rows[index].Start < lead.End)
+            {
+                var row = rows[index++];
+                active.Add(row.Start, row.End);
+                peak = Math.Max(peak, active.Count);
+            }
+            lead.ExtraRows = Math.Max(0, peak - 1);
+        }
     }
 
     // Rotate through the normal positions first. Borrow an extra slot only

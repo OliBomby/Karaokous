@@ -47,6 +47,36 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void QuickBottomSlideMakesRoomForTheNextPreviewBeforeItsCue()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = false, Shadow = false, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.Current = "#00FF00";
+        settings.Lyrics.Highlight = "#FF0000";
+        settings.Lyrics.Highlighting = HighlightTransition.Instant;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        Part part = new("One", [new([new(0, 2, "First")]), new([new(2, 2.3, "Quick")]), new([new(2.3, 5, "Next")])]);
+        using var lyrics = new Lyrics(canvas, [part], settings);
+
+        int PreviewBottom(double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            int last = Array.FindLastIndex(surface.Bitmap.Pixels, pixel => pixel.Green > 150 && pixel.Red < 30);
+            Assert.True(last >= 0);
+            return last / surface.Bitmap.Width;
+        }
+
+        int preview = PreviewBottom(2.17);
+        Assert.InRange(preview, 700, 738);
+        Assert.Equal(preview, PreviewBottom(2.29));
+        Assert.InRange(PreviewBottom(1.95), 700, 738);
+        Assert.Equal(preview, PreviewBottom(2.17));
+    }
+
+    [Fact]
     public void ChangingLyricSizeRewrapsThePlayingSong()
     {
         using var profile = new TestProfile();
@@ -71,6 +101,47 @@ public sealed class RenderingTests
         var small = layout.Panels(768)[0];
         Assert.Equal(.5, small.Scale);
         Assert.Single(small.Rows);
+    }
+
+    [Theory]
+    [InlineData((int)LineTransition.Slide)]
+    [InlineData((int)LineTransition.Instant)]
+    [InlineData((int)LineTransition.Fade)]
+    public void BottomLyricsLeaveOnlyCaptionSpaceEvenWhenAnotherVerseOverlaps(int transition)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Centered = false, Shadow = false, LyricJump = LyricJumpMode.Off };
+        settings.Lyrics.Transition = (LineTransition)transition;
+        settings.Lyrics.RomanizationBelow = true;
+        settings.Lyrics.PreviewSeconds = 6;
+        static Phrase Line(double t)
+        {
+            var note = new Syllable(t, t + 2, "空") { Reading = [new(t, t + 2, "そら")] };
+            return new Phrase([note]) { Romanization = [new(t, t + 2, "sora")] };
+        }
+        Part part = new("One", [Line(0), Line(2), Line(4), Line(10), Line(11), Line(12), Line(18), Line(20), Line(22)]);
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        foreach (int upcoming in new[] { 0, 1, 2 })
+        {
+            settings.Lyrics.Upcoming = upcoming;
+            using var lyrics = new Lyrics(canvas, [part], settings);
+            int Gap(double time)
+            {
+                surface.Begin(SkiaSharp.SKColors.Black);
+                lyrics.Draw(time);
+                canvas.End();
+                int last = Array.FindLastIndex(surface.Bitmap.Pixels, pixel => pixel.Red > 80 || pixel.Green > 80);
+                Assert.True(last >= 0);
+                return surface.Bitmap.Height - last / surface.Bitmap.Width;
+            }
+
+            int gap = Gap(1);
+            Assert.InRange(gap, 35, 65);
+            Assert.True(Gap(11.5) >= 30);
+            Assert.InRange(Gap(19), 35, 65);
+            Assert.Equal(gap, Gap(1));
+        }
     }
 
     [Theory]

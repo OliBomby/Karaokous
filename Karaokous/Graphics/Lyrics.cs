@@ -7,6 +7,7 @@ namespace Karaokous;
 internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement arrangement) : IDisposable
 {
     const double SlideSeconds = .5;
+    const double PreviewFadeDistance = 16;
     const double FadeSeconds = .3;
     const double JumpLeadSeconds = 1.5;
     const double FadePerSecond = .6;
@@ -87,7 +88,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             if (slide)
                 PlaceSlide(layout, panel, first, ref shadow, time);
             else
-                PlaceFixedRows(panel, ref shadow, time);
+                PlaceFixedRows(layout, panel, ref shadow, time);
 
             // Prepare the next words even if a much earlier row is still held.
             if (!canPrepare || first == rows.Length)
@@ -188,7 +189,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     }
 
     // Each line stays in its assigned position from preview through fade-out.
-    void PlaceFixedRows(Panel panel, ref int shadow, double time)
+    void PlaceFixedRows(LyricLayout layout, Panel panel, ref int shadow, double time)
     {
         var (rows, x, y, scale, _, pitch) = panel;
         bool fade = options.Transition == LineTransition.Fade;
@@ -219,7 +220,17 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
                 opacity = Math.Min(incoming, (leave - time) / fadeOut);
             }
 
-            double top = y + row.Slot * pitch;
+            int slot = row.Slot;
+            if (layout.Bottom)
+            {
+                // Keep the normal rotation stationary. Borrow slots above it
+                // so that an extra preview never pushes a visible line up.
+                if (options.Upcoming == 0)
+                    slot -= row.ExtraRows;
+                else if (slot > options.Upcoming)
+                    slot = options.Upcoming - slot;
+            }
+            double top = y + slot * pitch;
             var shape = time >= row.CurrentFrom ? row.Current : row.Preview;
             var line = new PlacedLine(row, shape, x, top, scale, opacity);
             if (settings.Shadow && options.ShadowOpacity > 0)
@@ -241,13 +252,13 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     // short responses can come and go without moving a sustained lyric.
     void PlaceSlide(LyricLayout layout, Panel panel, int first, ref int shadow, double time)
     {
-        var (rows, x, y, scale, _, _) = panel;
+        var (rows, x, y, scale, _, pitch) = panel;
         if (first == rows.Length || rows[first].Start > time + options.PreviewSeconds)
             return;
 
         int begin = textLines.Count;
         int lastCurrent = begin;
-        double offset = 0;
+        double offset = layout.Bottom ? -rows[first].ExtraRows * layout.FixedPitch(0) : 0;
         double previousExtra = 0;
         int recent = CurrentRow(rows, time - SlideSeconds);
         for (int i = recent; i < rows.Length; i++)
@@ -268,8 +279,15 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             previousExtra = row.RomanHeight;
             if (current)
                 lastCurrent = textLines.Count;
-            textLines.Add(new(row, current ? row.Current : row.Preview, x, y + offset * scale,
-                scale, Opacity(row, time)));
+            double opacity = Opacity(row, time);
+            if (layout.Bottom && !current)
+            {
+                // Fade the new preview in as the departing line frees space,
+                // keeping both the lyric and its romanization clear of the caption.
+                double overflow = offset * scale - options.Upcoming * pitch;
+                opacity *= Math.Clamp(1 - overflow / PreviewFadeDistance, 0, 1);
+            }
+            textLines.Add(new(row, current ? row.Current : row.Preview, x, y + offset * scale, scale, opacity));
         }
 
         if (settings.Shadow && options.ShadowOpacity > 0)
@@ -314,8 +332,22 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             return 0;
 
         double duration = Math.Clamp(incoming.End - end, .001, SlideSeconds);
+        if (layout.Bottom && next + 1 < rows.Length)
+        {
+            // On quick exchanges leave at least half the lead-in to read
+            // the new preview after it has cleared the bottom edge.
+            double lead = rows[next + 1].Start - end;
+            if (lead <= 0)
+                return 0;
+            duration = Math.Min(duration, lead / 2);
+        }
         double remaining = Math.Clamp(1 - (time - end) / duration, 0, 1);
-        return (layout.Spacing + rows[index].RomanHeight + incoming.ReadingHeight) * remaining;
+        double distance = layout.Spacing + rows[index].RomanHeight + incoming.ReadingHeight;
+        // Only a departing lead changes the anchor. Start its successor at
+        // the position it already occupied as a preview or response.
+        if (layout.Bottom && end > rows[index].PreviousEnd)
+            distance += (incoming.ExtraRows - rows[index].ExtraRows) * layout.FixedPitch(0);
+        return distance * remaining;
     }
 
     void DrawLine(Row row, Shape shape, double x, double y, double scale, double time, double opacity, double maxLift)
