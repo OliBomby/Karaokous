@@ -204,7 +204,7 @@ Karaokous recognizes alternate recordings with names ending in `off-vocal`, `off
 ./Karaokous --separate "/music/Artist/Track.txt" --roformer
 ```
 
-A matching mix is reused. Otherwise the first run downloads ONNX Runtime and the chosen model, verifies the pinned SHA-256 digests and caches them under `models/`. Audio stays local. The MDX-Net HQ 3 model is about 67 MB. BS-RoFormer EP317 is about 645 MB and needs several GB of RAM. The output is a sibling `.off-vocal.ogg`. UltraStar also gets an `.off-vocal.txt` edition. Existing files are preserved. See [model sources and credits](NOTICE.md).
+A matching mix is reused. Otherwise the first run downloads ONNX Runtime and the chosen model, verifies the pinned SHA-256 digests and caches them under `models/`. Audio stays local. The MDX-Net HQ 3 model is about 67 MB. BS-RoFormer EP317 is about 645 MB and needs several GB of RAM. The output is a sibling `.off-vocal.ogg`. UltraStar and standalone ASS or SSA songs also get a companion chart with the same extension. The ASS and SSA copies use Aegisub’s project fields to pair the instrumental with the original video. Existing files are preserved. See [model sources and credits](NOTICE.md).
 
 ### Hardware acceleration
 

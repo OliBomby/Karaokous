@@ -231,6 +231,104 @@ public sealed class AudioTests
     }
 
     [Fact]
+    public async Task StandaloneAssMixKeepsTheMovieAndBothChartsAfterRescanning()
+    {
+        using var profile = new TestProfile();
+        var token = TestContext.Current.CancellationToken;
+        string file = Path.Combine(profile.Songs, "Studio - Sample.ass");
+        string movie = Path.Combine(profile.Songs, "recording.mp4");
+        const string events = """
+            [Events]
+            Dialogue: 0,0:00:00.50,0:00:01.80,Default,Lead,0,0,0,,{\kf50}Test{\kf80}ing
+            """;
+        File.WriteAllText(file, events);
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "color=red:s=64x36:d=2",
+            "-f", "lavfi", "-i", "anullsrc=d=2", "-c:v", "mpeg4", "-c:a", "aac", movie);
+        await encoder.WaitForExitAsync(token);
+        Assert.Equal(0, encoder.ExitCode);
+
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs], token: token);
+        var original = Assert.Single(catalog.Songs);
+        string mix = AudioTracks.OffVocalPath(movie);
+        // Simulate a previous export that only produced the audio.
+        using var instrumental = MediaTools.Ffmpeg("-i", movie, "-vn", "-c:a", "libopus", mix);
+        await instrumental.WaitForExitAsync(token);
+        Assert.Equal(0, instrumental.ExitCode);
+        Assert.Equal(mix, await Separator.Generate(original, false, _ => { }, token));
+
+        string companion = Path.ChangeExtension(file, "off-vocal.ass");
+        Assert.True(File.Exists(companion));
+        Assert.Equal(events, File.ReadAllText(file));
+        Assert.Contains(events, File.ReadAllText(companion));
+        catalog.Scan([profile.Songs], token: token);
+        catalog.Scan([profile.Songs], token: token); // exercise the saved catalog too
+        Assert.Equal(2, catalog.Songs.Length);
+        Assert.Contains(original, catalog.Songs);
+        var offVocal = Assert.Single(catalog.Songs, s => s.File == companion);
+        Assert.Equal("Studio", offVocal.Artist);
+        Assert.Equal("Sample (Off-vocal)", offVocal.Title);
+        Assert.NotEqual(original.Id, offVocal.Id);
+        Assert.Equal(mix, offVocal.Audio);
+        Assert.Equal(movie, offVocal.Video);
+        var selection = new SongSelection(companion, null);
+        Assert.Equal(offVocal, selection.Song);
+        Assert.Equal(2, Assert.Single(Assert.Single(selection.Chart.Parts).Lines).Notes.Length);
+        var tracks = new AudioTracks(offVocal, AudioMode.Performance);
+        Assert.Equal(mix, tracks.Selected);
+        Assert.Equal("recording.mp4", tracks.Cycle());
+
+        File.Delete(mix);
+        catalog.Scan([profile.Songs], force: true, token: token);
+        Assert.Equal(original, Assert.Single(catalog.Songs));
+    }
+
+    [Fact]
+    public async Task SubtitleCompanionsUpdateEditorMediaAndPreserveUserEdits()
+    {
+        using var profile = new TestProfile();
+        var token = TestContext.Current.CancellationToken;
+        string file = Path.Combine(profile.Songs, "Studio - Sample.ssa");
+        string audio = Path.ChangeExtension(file, "ogg");
+        string alternate = Path.Combine(profile.Songs, "Instrumental.ogg");
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=2", "-c:a", "libopus", audio);
+        await encoder.WaitForExitAsync(token);
+        Assert.Equal(0, encoder.ExitCode);
+        File.Copy(audio, alternate);
+        File.WriteAllText(file, """
+            [Script Info]
+            Title: Été
+            Artist: Test
+            [Aegisub Project Garbage]
+            Audio File: old.mp4
+            Video File: old.mp4
+            Video Zoom Percent: 0.750000
+            [Events]
+            Dialogue: 0,0:00:00.50,0:00:01.80,Default,,0,0,0,,Cue
+            """);
+
+        var original = Charts.Read(file).Song;
+        Assert.Equal(audio, original.Audio);
+        Assert.Equal(alternate, await Separator.Generate(original, false, _ => { }, token));
+        string companion = Path.ChangeExtension(file, "off-vocal.ssa");
+        string text = File.ReadAllText(companion);
+        Assert.Contains("Audio File: Instrumental.ogg", text);
+        Assert.Contains("Video Zoom Percent: 0.750000", text);
+        Assert.DoesNotContain("old.mp4", text);
+        var mix = Charts.Read(companion).Song;
+        Assert.Equal("Été (Off-vocal)", mix.Title);
+        Assert.Equal(alternate, mix.Audio);
+        Assert.Null(mix.Video);
+        Assert.Contains(audio, AudioTracks.Mixes(mix));
+        Assert.Equal(alternate, await Separator.Generate(mix, false, _ => { }, token));
+        Assert.False(File.Exists(Path.ChangeExtension(companion, "off-vocal.ssa")));
+
+        File.WriteAllText(companion, "user-owned");
+        await Separator.Generate(original, false, _ => { }, token);
+        Assert.Equal("user-owned", File.ReadAllText(companion));
+    }
+
+    [Fact]
     public async Task StartsIsolatedSeparationWorker()
     {
         using (var worker = MediaTools.Start("Karaokous", [Separation.SeparationWorker.Command], errors: true))

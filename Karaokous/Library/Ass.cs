@@ -24,6 +24,45 @@ internal static partial class Ass
 
     sealed record AssStyle(string? Accent = null, bool Bold = false, bool Italic = false, bool Underline = false);
 
+    /// <summary>Keep the original styles, cues and editor settings, changing only the title and media.</summary>
+    public static string OffVocal(Song song, string audio)
+    {
+        string text = Charts.ReadText(song.File);
+        string newline = text.Contains("\r\n") ? "\r\n" : "\n";
+        var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+
+        int Section(string header, int fallback)
+        {
+            int index = lines.FindIndex(line => line.Trim().Equals(header, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0)
+                return index;
+            lines.Insert(fallback, header);
+            return fallback;
+        }
+
+        void Set(int section, string field, string? value)
+        {
+            int i = section + 1;
+            while (i < lines.Count && !lines[i].TrimStart().StartsWith('['))
+            {
+                if (lines[i].TrimStart().StartsWith(field + ":", StringComparison.OrdinalIgnoreCase))
+                    lines.RemoveAt(i);
+                else
+                    i++;
+            }
+            if (value != null)
+                lines.Insert(section + 1, $"{field}: {value}");
+        }
+
+        int script = Section("[Script Info]", 0);
+        Set(script, "Title", song.Title + " (Off-vocal)");
+        int next = lines.FindIndex(script + 1, line => line.TrimStart().StartsWith('['));
+        int project = Section("[Aegisub Project Garbage]", next < 0 ? lines.Count : next);
+        Set(project, "Video File", Path.GetFileName(song.Video));
+        Set(project, "Audio File", Path.GetFileName(audio));
+        return string.Join(newline, lines);
+    }
+
     public static Chart Read(string text, Dictionary<string, string> tags, string? folder = null)
     {
         string section = "";
@@ -46,6 +85,11 @@ internal static partial class Ass
                 continue;
             string body = pair[1].TrimStart();
             string type = pair[0].ToLowerInvariant();
+            if (section == "[aegisub project garbage]" && type is "audio file" or "video file")
+            {
+                tags[type] = body;
+                continue;
+            }
             if (section == "[script info]")
             {
                 if (type is "title" or "artist" && body != "")

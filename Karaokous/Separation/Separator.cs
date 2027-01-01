@@ -23,7 +23,7 @@ internal static class Separator
     public static async Task<string> Generate(Song song, bool roformer, Action<string> progress,
         CancellationToken token, bool requireGpu = false)
     {
-        if (AudioTracks.IsAlternate(song.Audio) || song.File.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase))
+        if (AudioTracks.IsAlternate(song.Audio) || Charts.IsOffVocal(song.File))
         {
             progress("Already off-vocal. No inference needed.");
             return song.Audio;
@@ -135,19 +135,29 @@ internal static class Separator
     }
 
     /// <summary>
-    /// Creates an UltraStar companion pointing at the instrumental without replacing an existing
-    /// chart.
+    /// Publishes an independently selectable local chart without replacing a user's edits.
     /// </summary>
     static void PublishChart(Song song, string audio)
     {
-        if (!song.File.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+        string extension = Path.GetExtension(song.File);
+        if (extension.ToLowerInvariant() is not (".txt" or ".ass" or ".ssa"))
             return;
 
-        var target = Path.ChangeExtension(song.File, "off-vocal.txt");
-
+        string target = Path.ChangeExtension(song.File, "off-vocal" + extension);
         if (File.Exists(target))
             return;
 
+        string? copy = extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+            ? UltraStarCompanion(song, audio) : Ass.OffVocal(song, audio);
+        if (copy == null)
+            return;
+
+        using var output = new StreamWriter(new FileStream(target, FileMode.CreateNew));
+        output.Write(copy);
+    }
+
+    static string? UltraStarCompanion(Song song, string audio)
+    {
         foreach (var path in Directory.EnumerateFiles(Path.GetDirectoryName(song.File)!, "*.txt"))
         {
             if (path == song.File)
@@ -156,7 +166,7 @@ internal static class Separator
             try
             {
                 if (Charts.Read(path).Song.Audio == audio)
-                    return;
+                    return null;
             }
             catch (Exception) { /* Unrelated text files can share this directory. */ }
         }
@@ -174,8 +184,6 @@ internal static class Separator
         if (!Regex.IsMatch(copy, @"(?im)^#(AUDIO|MP3):"))
             copy = $"#AUDIO:{relative}\n" + copy;
 
-        using var output = new StreamWriter(new FileStream(target, FileMode.CreateNew));
-
-        output.Write(copy);
+        return copy;
     }
 }

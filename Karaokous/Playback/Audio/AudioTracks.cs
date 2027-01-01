@@ -105,10 +105,12 @@ internal sealed class AudioTracks
     /// </summary>
     static string? OriginalRecording(string chart)
     {
-        if (!chart.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase))
+        if (!Charts.IsOffVocal(chart))
             return null;
 
-        string original = chart[..^".off-vocal.txt".Length] + ".txt";
+        string extension = Path.GetExtension(chart);
+        string suffix = ".off-vocal" + extension;
+        string original = chart[..^suffix.Length] + extension;
 
         if (!File.Exists(original))
             return null;

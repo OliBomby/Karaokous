@@ -31,9 +31,12 @@ internal static class Charts
         var text = ReadText(file);
 
         string extension = Path.GetExtension(file).ToLowerInvariant();
-        if (extension is ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp")
-        {
+        bool standalone = extension is ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp";
+        bool subtitleMix = standalone && IsOffVocal(file);
+        if (standalone)
             TimedLyrics.DefaultTags(file, tags);
+        if (standalone && !subtitleMix)
+        {
             var recording = Recording(file, files);
             tags["AUDIO"] = Path.GetFileName(recording);
             if (IsVideo(recording))
@@ -54,10 +57,13 @@ internal static class Charts
         if (chart.Parts.Length == 0)
             throw new InvalidDataException("No vocal lines");
 
+        if (subtitleMix)
+            ResolveSubtitleMix(file, files, tags);
+
         var song = ReadSong(file, folder, files, tags, chart.Parts.Length);
 
-        if (tags.ContainsKey("AUDIO") && extension is ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp")
-            song = song with { Video = tags.ContainsKey("VIDEO") ? song.Audio : null };
+        if (standalone && !tags.ContainsKey("VIDEO"))
+            song = song with { Video = null };
 
         return (song, chart);
     }
@@ -67,11 +73,34 @@ internal static class Charts
 
     public static bool IsBundle(string file) => file.EndsWith(".karabundle.json", StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsOffVocal(string file) =>
+        file.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase) ||
+        file.EndsWith(".off-vocal.ass", StringComparison.OrdinalIgnoreCase) ||
+        file.EndsWith(".off-vocal.ssa", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsVideo(string file) => Path.GetExtension(file).ToLowerInvariant() is
         ".mp4" or ".mkv" or ".webm" or ".avi" or ".mov" or ".wmv" or ".ogv" or ".mpg" or ".mpeg";
 
     public static bool IsRecording(string file) => IsVideo(file) || Path.GetExtension(file).ToLowerInvariant() is
         ".ogg" or ".oga" or ".mp3" or ".opus" or ".m4a" or ".wav" or ".aac" or ".flac" or ".mka";
+
+    static void ResolveSubtitleMix(string chart, string[] files, Dictionary<string, string> tags)
+    {
+        // Aegisub paths can point outside the song folder. Companions only reference siblings.
+        string? Sibling(string name) => files.FirstOrDefault(path =>
+            Path.GetFileName(path).Equals(name, StringComparison.OrdinalIgnoreCase));
+
+        // Hand-authored editions may rely on a matching filename. Never fall
+        // back to the original vocal recording if the requested mix disappears.
+        string? mix = tags.TryGetValue("Audio File", out string? audio) ? Sibling(audio) : Recording(chart, files);
+        if (mix == null || !IsRecording(mix) || !AudioTracks.IsAlternate(mix))
+            throw new InvalidDataException("Missing off-vocal recording");
+
+        tags["AUDIO"] = Path.GetFileName(mix);
+        string? video = tags.TryGetValue("Video File", out string? movie) ? Sibling(movie) : mix;
+        if (video != null && IsVideo(video))
+            tags["VIDEO"] = Path.GetFileName(video);
+    }
 
     static string Recording(string chart, string[] files)
     {
@@ -115,7 +144,7 @@ internal static class Charts
         // Do not accidentally pick a vocal stem or an exported mix as the main track.
         const string mainTrack = @"^(?!.*(off-vocal|vocals|instrumental)).*\.(ogg|oga|mp3|wav|flac|m4a|opus|aac|mp4|webm)$";
         bool songIni = file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase);
-        bool offVocal = file.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase);
+        bool offVocal = IsOffVocal(file);
         string audio = Find("AUDIO", songIni ? @"^song\.(ogg|mp3|wav|flac)$" : "")
             ?? Find("MP3", mainTrack)
             ?? Find("INSTRUMENTAL", @"\.(ogg|mp3|wav|flac|m4a|opus|mp4)$")
