@@ -22,6 +22,8 @@ internal sealed class VideoPlayer : IDisposable
     /// <summary>
     /// Opens the video at a position in seconds, holding the first frame for negative offsets.
     /// </summary>
+    /// <param name="path">Path to the video stream.</param>
+    /// <param name="position">Initial playback time in seconds including the video offset.</param>
     public VideoPlayer(string path, double position)
     {
         this.path = path;
@@ -30,6 +32,7 @@ internal sealed class VideoPlayer : IDisposable
     }
 
     /// <summary>Restart decoding while Skia keeps the displayed frame and its blurred bars.</summary>
+    /// <param name="position">Target time in seconds on the video clock.</param>
     public void Seek(double position)
     {
         double start = Math.Max(0, position);

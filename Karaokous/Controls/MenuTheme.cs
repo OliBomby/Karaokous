@@ -9,6 +9,7 @@ namespace Karaokous;
 /// <summary>
 /// Caches theme pictures and shaped text for the lifetime of an Avalonia menu palette.
 /// </summary>
+/// <param name="name">Theme name used to resolve menu assets.</param>
 internal sealed class MenuTheme(string name) : IDisposable
 {
     /// <summary>
@@ -21,6 +22,12 @@ internal sealed class MenuTheme(string name) : IDisposable
     public const double MinLabelScale = .5;
 
     const long LabelPixelBudget = 12_000_000;
+
+    /// <summary>Identifies a shaped label including optional per-singer styling.</summary>
+    /// <param name="Face">Theme text style name.</param>
+    /// <param name="Text">Label text before shaping.</param>
+    /// <param name="Color">Optional fill override.</param>
+    /// <param name="Symbol">Optional mark aligned with the text.</param>
     readonly record struct LabelKey(string Face, string Text, System.Drawing.Color? Color, string? Symbol);
 
     readonly Typography type = new(name);
@@ -40,14 +47,27 @@ internal sealed class MenuTheme(string name) : IDisposable
     /// <summary>Resolves the text metrics for a named menu element.</summary>
     public Style Style(string face) => type.StyleFor(face);
 
+    /// <summary>Measures word boundaries before creating menu bitmaps.</summary>
+    /// <param name="face">Theme text style name.</param>
+    /// <param name="text">Label text before shaping.</param>
+    /// <param name="width">Available width in theme units.</param>
+    /// <returns>Label lines in reading order.</returns>
     public string[] WrapLabel(string face, string text, double width) =>
         type.WrapLabel(text, Style(face), width);
 
+    /// <summary>Uses a cached advance when a plain label is already rendered.</summary>
+    /// <param name="face">Theme text style name.</param>
+    /// <param name="text">Label text before shaping.</param>
+    /// <returns>Width including the stroke in theme units.</returns>
     public double LabelWidth(string face, string text) =>
         labels.TryGetValue(new(face, text, null, null), out var cached)
             ? cached.Ink.Advance : type.LabelWidth(text, Style(face));
 
     /// <summary>Fit a single line without splitting an accented character or emoji.</summary>
+    /// <param name="face">Theme text style name.</param>
+    /// <param name="text">Label text before shaping.</param>
+    /// <param name="width">Available width in theme units.</param>
+    /// <returns>Original label, shortened label with dots, or empty when even the dots cannot fit.</returns>
     public string TruncateLabel(string face, string text, double width)
     {
         if (text.Length == 0 || LabelWidth(face, text) <= width)
@@ -70,6 +90,9 @@ internal sealed class MenuTheme(string name) : IDisposable
     }
 
     /// <summary>Caches the most recent notice mask across frames.</summary>
+    /// <param name="textWidth">Width of the notice text in theme units.</param>
+    /// <param name="singleLine">Whether the mask should cover only one line.</param>
+    /// <returns>Shared bitmap for the requested notice dimensions.</returns>
     public Bitmap NoticeShadow(double textWidth, bool singleLine = false)
     {
         if (noticeShadow != null && noticeSize == (textWidth, singleLine))
@@ -81,6 +104,11 @@ internal sealed class MenuTheme(string name) : IDisposable
     }
 
     /// <summary>Reuses rendered labels while bounding the cache as the user browses titles.</summary>
+    /// <param name="face">Theme text style name.</param>
+    /// <param name="text">Label text before shaping.</param>
+    /// <param name="textColor">Optional singer color replacing the theme fill.</param>
+    /// <param name="symbol">Optional mark preceding a singer's name.</param>
+    /// <returns>Cached bitmap and unscaled text metrics.</returns>
     public Ink Label(string face, string text, System.Drawing.Color? textColor = null, string? symbol = null)
     {
         var key = new LabelKey(face, text, textColor, symbol);
@@ -171,6 +199,7 @@ internal sealed class MenuTheme(string name) : IDisposable
             new Vector(96, 96), image.RowBytes);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         noticeShadow?.Dispose();

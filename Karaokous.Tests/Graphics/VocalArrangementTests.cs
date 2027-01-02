@@ -1,5 +1,6 @@
 namespace Karaokous.Tests;
 
+/// <summary>Checks which singers share a panel and how each displayed line identifies its singers.</summary>
 public sealed class VocalArrangementTests
 {
     static readonly Part[] Singers = [

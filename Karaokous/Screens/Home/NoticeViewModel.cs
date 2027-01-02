@@ -8,6 +8,12 @@ using static Karaokous.Canvas;
 namespace Karaokous;
 
 /// <summary>Formats the guest server notice and creates the code guests can scan.</summary>
+/// <param name="Offset">Placement of the notice in the menu.</param>
+/// <param name="TextWidth">Width allocated to the text.</param>
+/// <param name="LineHeight">Height of each notice line.</param>
+/// <param name="Link">Displayed address, shortened when necessary.</param>
+/// <param name="Code">Scannable code, or null when unavailable.</param>
+/// <param name="Backdrop">Contrast mask behind the text.</param>
 internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, double LineHeight, string Link,
     DrawingImage? Code, Bitmap Backdrop)
 {
@@ -19,6 +25,10 @@ internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, doubl
     /// <summary>
     /// Builds a notice for the active endpoint, omitting a QR code when a phone cannot use it.
     /// </summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="height">Available screen height in theme units.</param>
+    /// <param name="address">Guest endpoint and scanning availability.</param>
+    /// <returns>Measured notice with a display address and optional code.</returns>
     public static NoticeViewModel Create(MenuTheme theme, double height, GuestAddress address)
     {
         var code = address.CanScan ? Encode(address.Url) : null;

@@ -9,6 +9,12 @@ namespace Karaokous;
 /// <summary>
 /// Coordinates browser selection, search, preview playback and requests to change screen.
 /// </summary>
+/// <param name="browser">Browser selection and filters.</param>
+/// <param name="playback">Song preview controller.</param>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
+/// <param name="jobs">Background scans, media preparation and exports.</param>
+/// <param name="notifications">Desktop status and error messages.</param>
 internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback playback, Settings settings,
     Playlist queue, BackgroundJobs jobs, Notifications notifications) : ScreenViewModel
 {
@@ -42,6 +48,8 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     public Bitmap? Mask { get; private set => SetProperty(ref field, value); }
     public DrawingImage? Icon { get; private set => SetProperty(ref field, value); }
     public string Title { get; private set => SetProperty(ref field, value); } = "";
+
+    /// <summary>Lines measured for the current selection, theme and carousel width.</summary>
     public string[] WrappedTitle { get; private set => SetProperty(ref field, value); } = [];
     public string Caption { get; private set => SetProperty(ref field, value); } = "";
     public Size CarouselSize { get; private set => SetProperty(ref field, value); }
@@ -52,6 +60,11 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     /// <summary>
     /// Builds bindable artwork, titles, covers and queue controls for the current selection.
     /// </summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="actions">Commands scoped to this presentation of the screen.</param>
+    /// <param name="height">Available screen height in theme units.</param>
+    /// <param name="chooseSong">Opens the currently selected song.</param>
+    /// <returns>The updated screen model for the view.</returns>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action chooseSong)
     {
         var song = Selected;
@@ -92,6 +105,11 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         return this;
     }
 
+    /// <summary>Fits the browser heading to the space beside the singer icon.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="title">Full artist and title or browser status.</param>
+    /// <param name="width">Available width in theme units.</param>
+    /// <returns>Title lines in reading order.</returns>
     static string[] WrapTitle(MenuTheme theme, string title, double width)
     {
         var lines = theme.WrapLabel("songs_song", title, width);
@@ -161,6 +179,10 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     }
 
     /// <summary>Handles the current popup, jukebox or focused browser row in priority order.</summary>
+    /// <param name="key">Key pressed on the active screen.</param>
+    /// <param name="ctrl">Whether Control is held.</param>
+    /// <param name="shift">Whether Shift is held.</param>
+    /// <returns>Requested navigation or playback action.</returns>
     public Result HandleKey(Key key, bool ctrl, bool shift)
     {
         if (popup != null)
@@ -427,6 +449,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
     }
 
     /// <summary>Changes the sort, filter or selected song according to the focused row.</summary>
+    /// <param name="direction">Signed movement, negative for the previous item and positive for the next.</param>
     void MoveAcross(int direction)
     {
         switch (browser.Focus)

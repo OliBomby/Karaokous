@@ -1,5 +1,6 @@
 namespace Karaokous.Tests;
 
+/// <summary>Checks spacing, outlines and font measurements for stage lyrics and previews.</summary>
 public sealed class LyricStyleTests
 {
     [Fact]

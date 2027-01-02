@@ -8,6 +8,8 @@ internal static class CoverArt
     const int MaxPictureBytes = 16_000_000;
 
     /// <summary>Read attached pictures without starting a video decoder for every visible audio file.</summary>
+    /// <param name="path">Audio file to inspect.</param>
+    /// <returns>Front cover or first attached picture, or null if unavailable.</returns>
     public static SKBitmap? FromAudio(string path)
     {
         try
@@ -31,6 +33,8 @@ internal static class CoverArt
     }
 
     /// <summary>Prefer embedded artwork, otherwise take one frame near the video preview point.</summary>
+    /// <param name="path">Local audio or video path.</param>
+    /// <returns>Decoded artwork or a preview frame, or null when neither is available.</returns>
     public static SKBitmap? FromRecording(string path)
     {
         if (!Charts.IsVideo(path))
@@ -67,12 +71,17 @@ internal static class CoverArt
     }
 
     /// <summary>Decodes the available cover for display, handling missing or malformed artwork.</summary>
+    /// <param name="path">Artwork file to read.</param>
+    /// <returns>Owned bitmap, or null if the file cannot be decoded.</returns>
     public static SKBitmap? Load(string path)
     {
         using var codec = SKCodec.Create(path);
         return Decode(codec);
     }
 
+    /// <summary>Subsamples artwork to fit the display size limit.</summary>
+    /// <param name="codec">Image decoder, or null for an unsupported source.</param>
+    /// <returns>Owned bitmap within 1920 by 1200 pixels, or null on decode failure.</returns>
     static SKBitmap? Decode(SKCodec? codec)
     {
         if (codec == null)

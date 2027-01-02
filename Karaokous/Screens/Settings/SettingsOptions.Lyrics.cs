@@ -6,6 +6,8 @@ internal sealed partial class SettingsOptions
 {
     LyricPreferences Preferences => settings.Lyrics;
 
+    /// <summary>Groups lyric controls by what they change on stage.</summary>
+    /// <returns>Submenus shown under Lyrics.</returns>
     Section[] LyricSections() =>
     [
         new("Layout", "Choose lyric placement, line transitions and how many lines to preview.", Layout()),
@@ -15,14 +17,30 @@ internal sealed partial class SettingsOptions
         new("Pronunciation", "Choose readings, romanization and translations for Karaokous lyrics.", Pronunciation())
     ];
 
+    /// <summary>Offers chart-only and generated singer identifiers in a stable order.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <returns>Option for choosing how to identify singers.</returns>
     static Option SingerStyle(string title, string hint, Func<SingerStyleMode> read, Action<SingerStyleMode> write,
         SingerStyleMode initial) => Choice(title, hint, read, write, initial,
             [SingerStyleMode.Off, SingerStyleMode.Chart, SingerStyleMode.ChartAndGenerated],
             value => value == SingerStyleMode.ChartAndGenerated ? "Chart + generated" : value.ToString());
 
+    /// <summary>Connects a color preference to the named palette.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <returns>Color picker including the theme choice.</returns>
     static Option Color(string title, string hint, Func<string> read, Action<string> write, string initial = "") =>
         Choice(title, hint, read, write, initial, LyricColors.Choices, LyricColors.Label);
 
+    /// <summary>Binds panel placement, preview timing and wrapping preferences.</summary>
+    /// <returns>Controls shown on the Layout page.</returns>
     Option[] Layout()
     {
         var p = Preferences;
@@ -47,6 +65,8 @@ internal sealed partial class SettingsOptions
         ];
     }
 
+    /// <summary>Binds the stage font, outline and shadow preferences.</summary>
+    /// <returns>Controls shown on the Appearance page.</returns>
     Option[] Appearance()
     {
         var p = Preferences;
@@ -68,26 +88,33 @@ internal sealed partial class SettingsOptions
             Count("Shadow opacity", "0% turns the shadow off. At 100% the center is fully opaque.",
                 () => settings.Shadow ? p.ShadowOpacity : 0, SetShadow, 0, 100, LyricPreferences.DefaultShadowOpacity, 1)
         ];
-
-        static string OutlineLabel((int Width, bool Outside) choice)
-        {
-            if (choice.Width < 0)
-                return "Theme";
-            if (choice.Width == 0)
-                return "Off";
-
-            string weight = choice.Width switch { 1 => "Thin", 3 => "Medium", 4 => "Thick", _ => "Extra thick" };
-            return weight + (choice.Outside ? " (outside)" : " (centered)");
-        }
-
-        void SetShadow(int percent)
-        {
-            settings.Shadow = percent > 0;
-            if (settings.Shadow)
-                p.ShadowOpacity = percent;
-        }
     }
 
+    /// <summary>Formats the special theme and disabled options as well as explicit outlines.</summary>
+    /// <param name="choice">Outline width and whether the stroke sits outside the letters.</param>
+    /// <returns>Menu label describing the weight and placement.</returns>
+    static string OutlineLabel((int Width, bool Outside) choice)
+    {
+        if (choice.Width < 0)
+            return "Theme";
+        if (choice.Width == 0)
+            return "Off";
+
+        string weight = choice.Width switch { 1 => "Thin", 3 => "Medium", 4 => "Thick", _ => "Extra thick" };
+        return weight + (choice.Outside ? " (outside)" : " (centered)");
+    }
+
+    /// <summary>Keeps the last nonzero opacity when turning the shadow off.</summary>
+    /// <param name="percent">Requested opacity from zero to 100.</param>
+    void SetShadow(int percent)
+    {
+        settings.Shadow = percent > 0;
+        if (settings.Shadow)
+            Preferences.ShadowOpacity = percent;
+    }
+
+    /// <summary>Binds base colors, highlight colors and singer identifiers.</summary>
+    /// <returns>Controls shown on the Colors page.</returns>
     Option[] Colors()
     {
         var p = Preferences;
@@ -107,6 +134,8 @@ internal sealed partial class SettingsOptions
         ];
     }
 
+    /// <summary>Binds syllable animation, highlighting and text emphasis.</summary>
+    /// <returns>Controls shown on the Effects page.</returns>
     Option[] Effects()
     {
         var p = Preferences;
@@ -133,6 +162,8 @@ internal sealed partial class SettingsOptions
             .Select(c => c.TwoLetterISOLanguageName).Where(code => code != "iv").Order())
         .Distinct().ToArray();
 
+    /// <summary>Binds alternate scripts, pronunciation guides and translation preferences.</summary>
+    /// <returns>Controls shown on the Pronunciation page.</returns>
     Option[] Pronunciation()
     {
         var p = Preferences;

@@ -69,40 +69,66 @@ internal static class Charts
         return (song, chart);
     }
 
+    /// <summary>Recognizes Mugen chart identities including derived mixes.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for a manifest, bundle or manifest-backed mix.</returns>
     public static bool IsManifest(string file) => Mugen.ManifestPath(file).EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase)
         || IsBundle(file);
 
+    /// <summary>Checks for a standalone Mugen bundle.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for the .karabundle.json suffix.</returns>
     public static bool IsBundle(string file) => file.EndsWith(".karabundle.json", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Recognizes generated companion charts.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for an off-vocal text, ASS or SSA chart.</returns>
     public static bool IsOffVocal(string file) =>
         file.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase) ||
         file.EndsWith(".off-vocal.ass", StringComparison.OrdinalIgnoreCase) ||
         file.EndsWith(".off-vocal.ssa", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Classifies video files by their extension.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for a supported video extension.</returns>
     public static bool IsVideo(string file) => Path.GetExtension(file).ToLowerInvariant() is
         ".mp4" or ".mkv" or ".webm" or ".avi" or ".mov" or ".wmv" or ".ogv" or ".mpg" or ".mpeg";
 
+    /// <summary>Classifies candidate media files by extension.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for a supported audio or video extension.</returns>
     public static bool IsRecording(string file) => IsVideo(file) || Path.GetExtension(file).ToLowerInvariant() is
         ".ogg" or ".oga" or ".mp3" or ".opus" or ".m4a" or ".wav" or ".aac" or ".flac" or ".mka";
 
+    /// <summary>Restricts media references to the chart's own folder.</summary>
+    /// <param name="files">Files beside the chart.</param>
+    /// <param name="name">Referenced filename.</param>
+    /// <returns>Matching path, or null if the name is absent.</returns>
+    static string? Sibling(string[] files, string name) => files.FirstOrDefault(path =>
+        Path.GetFileName(path).Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Checks the alternate recording and records its audio and optional video filenames.</summary>
+    /// <param name="chart">Off-vocal subtitle path.</param>
+    /// <param name="files">Files beside the chart.</param>
+    /// <param name="tags">Editor references updated with resolved media names.</param>
     static void ResolveSubtitleMix(string chart, string[] files, Dictionary<string, string> tags)
     {
-        // Aegisub paths can point outside the song folder. Companions only reference siblings.
-        string? Sibling(string name) => files.FirstOrDefault(path =>
-            Path.GetFileName(path).Equals(name, StringComparison.OrdinalIgnoreCase));
-
         // Hand-authored editions may rely on a matching filename. Never fall
         // back to the original vocal recording if the requested mix disappears.
-        string? mix = tags.TryGetValue("Audio File", out string? audio) ? Sibling(audio) : Recording(chart, files);
+        string? mix = tags.TryGetValue("Audio File", out string? audio) ? Sibling(files, audio) : Recording(chart, files);
         if (mix == null || !IsRecording(mix) || !AudioTracks.IsAlternate(mix))
             throw new InvalidDataException("Missing off-vocal recording");
 
         tags["AUDIO"] = Path.GetFileName(mix);
-        string? video = tags.TryGetValue("Video File", out string? movie) ? Sibling(movie) : mix;
+        string? video = tags.TryGetValue("Video File", out string? movie) ? Sibling(files, movie) : mix;
         if (video != null && IsVideo(video))
             tags["VIDEO"] = Path.GetFileName(video);
     }
 
+    /// <summary>Prefers media with the same stem as the subtitle.</summary>
+    /// <param name="chart">Subtitle path.</param>
+    /// <param name="files">Files beside the chart.</param>
+    /// <returns>Matching recording or the only original in the folder.</returns>
     static string Recording(string chart, string[] files)
     {
         string stem = Path.GetFileNameWithoutExtension(chart);
@@ -117,6 +143,9 @@ internal static class Charts
             throw new InvalidDataException("Name the subtitle after its recording");
     }
 
+    /// <summary>Probes a recording for the end of the last lyric.</summary>
+    /// <param name="recording">Local recording path.</param>
+    /// <returns>Duration in seconds, or zero for invalid media.</returns>
     static double Duration(string recording)
     {
         try
@@ -130,6 +159,12 @@ internal static class Charts
     }
 
     /// <summary>Combines the chart header with files discovered beside the chart.</summary>
+    /// <param name="file">Path to the chart.</param>
+    /// <param name="folder">Directory containing the chart.</param>
+    /// <param name="files">Files beside the chart.</param>
+    /// <param name="tags">Parsed header fields.</param>
+    /// <param name="voices">Number of vocal parts.</param>
+    /// <returns>Catalog metadata with resolved media and companion paths.</returns>
     static Song ReadSong(string file, string folder, string[] files, Dictionary<string, string> tags, int voices)
     {
         string Tag(string name) => tags.GetValueOrDefault(name, "");
@@ -211,6 +246,8 @@ internal static class Charts
     /// <summary>
     /// Builds a stable identifier small enough for a JavaScript client to represent exactly.
     /// </summary>
+    /// <param name="file">Chart path or generated mix key.</param>
+    /// <returns>Numeric identity used for the same file key across scans.</returns>
     internal static long ChartId(string file)
     {
         // Translations and alternate mixes can share metadata. Use the complete
@@ -238,6 +275,8 @@ internal static class Charts
     }
 
     /// <summary>Parses numeric chart fields, accepting decimal commas as well as decimal points.</summary>
+    /// <param name="text">Numeric chart field.</param>
+    /// <returns>Finite numeric value, or zero for an empty or whitespace-only field.</returns>
     internal static double Number(ReadOnlySpan<char> text)
     {
         if (text.IsWhiteSpace())

@@ -9,6 +9,9 @@ namespace Karaokous;
 internal static class DesktopHost
 {
     /// <summary>Constructs the service registrations and lifetime for one desktop run.</summary>
+    /// <param name="settings">Active profile and playback preferences.</param>
+    /// <param name="repositoryClient">Optional HTTP client for repository transfers.</param>
+    /// <returns>Configured host ready to start on the Avalonia dispatcher.</returns>
     public static IHost Create(Settings settings, HttpClient? repositoryClient = null)
     {
         // The player has already read its command line and profile. Ignore

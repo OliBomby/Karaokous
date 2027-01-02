@@ -16,12 +16,18 @@ internal sealed class Stage : IDisposable
     readonly Part[] parts;
     readonly LyricDisplay? lyrics;
 
+    /// <summary>Switches the active performance between lyrics and original subtitles.</summary>
+    /// <returns>Message describing the resulting mode or why switching is unavailable.</returns>
     public string ToggleLyrics() => lyrics!.Toggle();
 
     public Song Song { get; }
     public AudioPlayer Audio { get; }
+
+    /// <summary>Whether the first selected part contains notes for a guide tone.</summary>
     public bool HasPitch => parts.FirstOrDefault()?.Lines.Any(p => p.Notes.Any(n => n.Pitch.HasValue)) == true;
     public bool HasVideo => view.HasVideo;
+
+    /// <summary>Height of the seek area in stage units, or zero without a known duration.</summary>
     public double ProgressHeight => Audio.Duration > 0 ? view.ProgressHeight : 0;
 
     /// <summary>

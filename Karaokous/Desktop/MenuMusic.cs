@@ -1,6 +1,7 @@
 namespace Karaokous;
 
 /// <summary>Keeps a single looping player alive while moving between Home and Configure.</summary>
+/// <param name="settings">Active profile and playback preferences.</param>
 internal sealed class MenuMusic(Settings settings) : IDisposable
 {
     AudioPlayer? player;

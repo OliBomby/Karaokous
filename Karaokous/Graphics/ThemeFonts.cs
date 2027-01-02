@@ -6,12 +6,15 @@ namespace Karaokous;
 /// <summary>
 /// Owns the current theme's typefaces and resolves fallback fonts for missing characters.
 /// </summary>
+/// <param name="theme">Theme name used to resolve fonts and other assets.</param>
 internal sealed class ThemeFonts(string theme) : FontMapper, ICharacterMatcher, IDisposable
 {
     readonly SKTypeface[] faces = Load(Assets.Files(theme, "fonts"));
     readonly SKTypeface[] fallback = Load(Assets.Files(theme, "fallback"));
 
     int requestedWeight;
+
+    /// <summary>Distinct theme, fallback and installed font families available in settings.</summary>
     public IEnumerable<string> Families => faces.Concat(fallback).Select(f => f.FamilyName)
         .Concat(SKFontManager.Default.FontFamilies).Distinct(StringComparer.OrdinalIgnoreCase).Order();
 
@@ -35,6 +38,10 @@ internal sealed class ThemeFonts(string theme) : FontMapper, ICharacterMatcher, 
         return null;
     }
 
+    /// <summary>Prefers a bundled face before looking up installed fonts and fallbacks.</summary>
+    /// <param name="style">Requested family, weight, width and slant.</param>
+    /// <param name="ignoreFontVariants">Variant handling passed to the default mapper as a last resort.</param>
+    /// <returns>Typeface to use for shaping.</returns>
     public override SKTypeface TypefaceFromStyle(IStyle style, bool ignoreFontVariants)
     {
         var slant = style.FontItalic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright;

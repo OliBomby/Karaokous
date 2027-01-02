@@ -1,172 +1,112 @@
 using SkiaSharp;
+using static Karaokous.LyricFrame;
 using static Karaokous.LyricLayout;
 
 namespace Karaokous;
 
-/// <summary>Draws the active lines and previews for each singer using the current stage clock.</summary>
-internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement arrangement) : IDisposable
+/// <summary>Draws the active words, readings, singer marks and translations for a performance.</summary>
+internal sealed class Lyrics : IDisposable
 {
     const double JumpLeadSeconds = 1.5;
-    readonly LyricTimeline timeline = new(settings.Lyrics);
 
-    readonly LyricLayout[] layouts = arrangement.Passages.Select(p =>
-        new LyricLayout(canvas.Text, p.Panels, settings, arrangement)).ToArray();
-    readonly LyricPreferences options = settings.Lyrics;
-    readonly List<Shadow> shadows = [];
-    readonly Row?[] prepared = new Row?[arrangement.Passages.Max(p => p.Panels.Length)];
-
+    readonly Canvas canvas;
+    readonly Settings settings;
+    readonly LyricPreferences options;
+    readonly VocalArrangement arrangement;
+    readonly LyricLayout[] layouts;
+    readonly LyricFrame frame;
     readonly TranslationDisplay? translation;
 
+    /// <summary>Sets up the passage layouts and optional translation track for a song.</summary>
+    /// <param name="canvas">Stage and glyph cache used throughout playback.</param>
+    /// <param name="parts">Selected singers and backing parts in picker order.</param>
+    /// <param name="settings">Display and animation preferences.</param>
+    /// <param name="translations">Available timed captions, or null when the chart has none.</param>
     public Lyrics(Canvas canvas, Part[] parts, Settings settings, Translation[]? translations = null)
-        : this(canvas, settings, new VocalArrangement(parts, settings.Lyrics,
-            new LyricStyles(canvas.Text, settings.Lyrics)))
+        : this(canvas, settings, new VocalArrangement(parts, settings.Lyrics, new LyricStyles(canvas.Text, settings.Lyrics)))
     {
-        if (settings.Lyrics.TranslationAbove && translations is { Length: > 0 })
+        if (options.TranslationAbove && translations is { Length: > 0 })
             translation = new(canvas, settings, translations);
     }
 
-    Shadow ShadowFor(int index)
+    /// <summary>Creates one reusable panel layout per passage in a prepared arrangement.</summary>
+    /// <param name="canvas">Stage and glyph cache used throughout playback.</param>
+    /// <param name="settings">Display and animation preferences.</param>
+    /// <param name="arrangement">Panel assignments and singer styles for the selected parts.</param>
+    public Lyrics(Canvas canvas, Settings settings, VocalArrangement arrangement)
     {
-        while (shadows.Count <= index)
-            shadows.Add(new Shadow(canvas, options));
-        return shadows[index];
+        this.canvas = canvas;
+        this.settings = settings;
+        this.arrangement = arrangement;
+        options = settings.Lyrics;
+
+        layouts = arrangement.Passages.Select(passage =>
+            new LyricLayout(canvas.Text, passage.Panels, settings, arrangement)).ToArray();
+        frame = new LyricFrame(canvas, settings, arrangement.Passages.Max(passage => passage.Panels.Length));
     }
 
-    /// <summary>Paints all panels at the supplied lyric time in seconds.</summary>
+    /// <summary>Paints shadows first, followed by the sung lines and any translations.</summary>
     /// <param name="time">Playback position in seconds with the lyric offset applied.</param>
     public void Draw(double time)
     {
-        int passage = 0;
-        // A combined passage changes only in a rest. Let its final line finish fading.
-        double tail = options.Transition == LineTransition.Fade ? LyricTimeline.FadeSeconds : 0;
-        while (passage + 1 < layouts.Length && time >= arrangement.Passages[passage + 1].From + tail)
-            passage++;
-
+        var layout = LayoutAt(time);
         double inset = translation?.Inset ?? 0;
-        double height = canvas.Height - inset;
         double shift = options.TranslationPosition == TranslationPosition.Top ? inset : 0;
-        var layout = layouts[passage];
-        DrawPanels(layout, time, height, shift);
 
-        foreach (var line in textLines)
+        foreach (var line in frame.Prepare(layout, time, canvas.Height - inset, shift))
         {
-            DrawLine(line.Row, line.Shape, line.X, line.Y, line.Scale, time, line.Opacity, layout.MaxLift);
-            if (line.Row.RomanShape is not { } roman)
-                continue;
-            double scale = line.Scale * RomanizationScale * roman.Scale;
-            double y = line.Y + line.Row.RomanOffset * line.Scale;
-            for (int i = 0; i < line.Row.Romanization.Length; i++)
-            {
-                var note = line.Row.Romanization[i];
-                if (!string.IsNullOrWhiteSpace(note.Text))
-                    DrawNote(note, note.Text, roman.Inks[i], line.X + roman.Centers[i] * scale,
-                        y, scale, time, line.Opacity);
-            }
+            DrawLine(line, time, layout.MaxLift);
+
+            if (line.Row.RomanShape is { } roman)
+                DrawRomanization(line, roman, time);
         }
-        textLines.Clear();
+
         translation?.Draw(time);
     }
 
-    void DrawPanels(LyricLayout layout, double time, double height, double shift)
+    /// <summary>Lets the last line finish fading before switching panels during a rest.</summary>
+    /// <param name="time">Playback position in lyric seconds.</param>
+    /// <returns>The layout of the passage still visible at this time.</returns>
+    LyricLayout LayoutAt(double time)
     {
-        var panels = layout.Panels(height, canvas.Scale);
-        bool canPrepare = true;
-        bool slide = options.Transition == LineTransition.Slide;
-        bool shadowsEnabled = settings.Shadow && options.ShadowOpacity > 0;
-        int shadow = 0;
-        for (int i = 0; i < panels.Length; i++)
+        double tail = options.Transition == LineTransition.Fade ? LyricTimeline.FadeSeconds : 0;
+        int passage = 0;
+
+        while (passage + 1 < layouts.Length && time >= arrangement.Passages[passage + 1].From + tail)
+            passage++;
+
+        return layouts[passage];
+    }
+
+    /// <summary>Highlights the second script on its own syllable timings below the main text.</summary>
+    /// <param name="line">Main line that supplies the anchor and opacity.</param>
+    /// <param name="roman">Measured positions of the romanized syllables.</param>
+    /// <param name="time">Playback position in lyric seconds.</param>
+    void DrawRomanization(PlacedLine line, Shape roman, double time)
+    {
+        double scale = line.Scale * RomanizationScale * roman.Scale;
+        double y = line.Y + line.Row.RomanOffset * line.Scale;
+
+        for (int i = 0; i < line.Row.Romanization.Length; i++)
         {
-            var panel = panels[i];
-            var rows = panel.Rows;
-            var geometry = new LyricTimeline.Geometry(layout.Bottom, panel.Pitch, panel.Scale, layout.Spacing, layout.PreviewLimit);
-            int begin = textLines.Count;
-            int lastCurrent = begin;
-            foreach (var position in timeline.At(rows, geometry, time))
-            {
-                var row = rows[position.Index];
-                if (position.Current)
-                    lastCurrent = textLines.Count;
-                var shape = position.Current ? row.Current : row.Preview;
-                var line = new PlacedLine(row, shape, panel.X, panel.Y + shift + position.Offset, panel.Scale, position.Opacity);
-                if (shadowsEnabled && !slide)
-                    ShadowFor(shadow++).Draw(line.X, line.Y, line.Scale, line.Opacity, line.Band());
-                textLines.Add(line);
-            }
-
-            if (shadowsEnabled && slide)
-                DrawSlideShadows(begin, lastCurrent, ref shadow);
-
-            if (!canPrepare)
+            var note = line.Row.Romanization[i];
+            if (string.IsNullOrWhiteSpace(note.Text))
                 continue;
-            int index = timeline.PreparationIndex(rows, time);
-            if (index < 0 || prepared[i] == rows[index])
-                continue;
-            if (PrepareTransition(layout, rows, index))
-                canPrepare = false;
-            else
-                prepared[i] = rows[index];
+
+            double x = line.X + roman.Centers[i] * scale;
+            DrawNote(note, note.Text, roman.Inks[i], x, y, scale, time, line.Opacity);
         }
     }
 
-    // Paint all shadows before the text so an adjacent shadow can't dim another singer.
-    readonly record struct PlacedLine(Row Row, Shape Shape, double X, double Y, double Scale, double Opacity)
+    /// <summary>Draws the main syllables and collects their resting ink bounds for label alignment.</summary>
+    /// <param name="line">Positioned line with the active or preview style already selected.</param>
+    /// <param name="time">Playback position in lyric seconds.</param>
+    /// <param name="maxLift">Maximum jump height allowed by the panel in stage units.</param>
+    void DrawLine(PlacedLine line, double time, double maxLift)
     {
-        public Shadow.Band Band(double top = 0, double fade = 1) => new(
-            Math.Max(Shape.HalfWidth, (Row.RomanShape?.HalfWidth ?? 0) * RomanizationScale),
-            top - Row.ReadingHeight, top + Row.RomanOffset, fade);
-    }
-    readonly List<PlacedLine> textLines = [];
-
-    /// <summary>Spreads rasterization across the frames leading up to a line change.</summary>
-    /// <param name="layout">Visible grid and styles.</param>
-    /// <param name="rows">Timed rows for one singer.</param>
-    /// <param name="index">Current row, followed by up to two rows needed during the slide.</param>
-    /// <returns>True if a syllable was prepared, false if all required styles are cached.</returns>
-    bool PrepareTransition(LyricLayout layout, Row[] rows, int index)
-    {
-        // The preview changes style as it slides up, and the following
-        // row may become visible on that same frame.
-        var text = canvas.Text;
-
-        bool Prepare(Row row, Style style, Shape shape) =>
-            text.PrepareLyric(row.Notes, style, shape.Inks) ||
-            row.RomanShape is { } roman && text.PrepareLyric(row.Romanization, layout.Preview, roman.Inks);
-
-        bool Current(Row row) => Prepare(row, layout.Current, row.Current);
-        bool Preview(Row row) => Prepare(row, layout.Preview, row.Preview);
-
-        if (Current(rows[index]))
-            return true;
-        if (index + 1 < rows.Length && (Preview(rows[index + 1]) || Current(rows[index + 1])))
-            return true;
-
-        return index + 2 < rows.Length && Preview(rows[index + 2]);
-    }
-
-    // A mask holds three bands. Group the last active row with its
-    // previews, then cover any additional previews opened by overlaps.
-    void DrawSlideShadows(int begin, int lastCurrent, ref int shadow)
-    {
-        for (int i = begin; i < textLines.Count;)
-        {
-            var line = textLines[i];
-            int count = i < lastCurrent ? 1 : Math.Min(3, textLines.Count - i);
-            Shadow.Band Upcoming(int distance)
-            {
-                if (distance >= count)
-                    return default;
-                var next = textLines[i + distance];
-                double top = (next.Y - line.Y) / line.Scale;
-                return next.Band(top, next.Opacity);
-            }
-            ShadowFor(shadow++).Draw(line.X, line.Y, line.Scale, line.Opacity, line.Band(), Upcoming(1), Upcoming(2));
-            i += count;
-        }
-    }
-
-    void DrawLine(Row row, Shape shape, double x, double y, double scale, double time, double opacity, double maxLift)
-    {
-        scale *= shape.Scale;
+        var row = line.Row;
+        var shape = line.Shape;
+        double scale = line.Scale * shape.Scale;
         var words = SKRect.Empty;
 
         for (int i = 0; i < row.Notes.Length; i++)
@@ -175,77 +115,144 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             if (string.IsNullOrWhiteSpace(note.Text))
                 continue;
 
-            bool jump = settings.LyricJump == LyricJumpMode.EverySyllable ||
-                settings.LyricJump == LyricJumpMode.GapsOnly && i == 0 && row.Start - Math.Max(0, row.PreviousEnd) >= JumpLeadSeconds;
-            double lift = jump ? Math.Min(maxLift, Lift(note.Start - time, settings.LyricJumpHeight) / canvas.Scale) : 0;
-            double center = x + shape.Centers[i] * scale;
+            double x = line.X + shape.Centers[i] * scale;
+            double y = line.Y - JumpHeight(row, i, time, maxLift);
             double zoom = options.Zoom == 100 ? 1 :
                 1 + (Zoom(note, time, settings.Progressive) - 1) * ((options.Zoom - 100) / 10d);
 
-            var ink = shape.Inks[i];
-            var glyph = DrawNote(note, note.Text, ink, center, y - lift, scale * zoom, time, opacity);
+            var glyph = DrawNote(note, note.Text, shape.Inks[i], x, y, scale * zoom, time, line.Opacity);
+
             if (shape.Label != null)
                 words.Union(glyph.InkBounds);
 
-            if (shape.Readings[i] is not { } positions)
-                continue;
-            double size = scale * options.ReadingSize / 100d;
-            if (LyricStyles.Parse(options.ReadingColor) is { } color)
-                ink = ink with { Normal = ink.Normal with { Fill = color } };
-            for (int j = 0; j < note.Reading.Length; j++)
-            {
-                var kana = note.Reading[j];
-                var timing = options.ReadingHighlight == ReadingMode.FollowParent ? note : kana;
-                double clock = options.ReadingHighlight == ReadingMode.Static ? double.NegativeInfinity : time;
-                DrawNote(timing, kana.Text, ink, center + positions[j] * size,
-                    y - lift - (ink.Normal.Size * zoom + row.ReadingHeight) * scale / 2, size, clock, opacity);
-            }
+            if (shape.Readings[i] != null)
+                DrawReading(line, i, x, y, zoom, time);
         }
 
-        // Align visible shapes at rest, independent of fallback font metrics, jumps and furigana.
         if (shape.Label is { } label)
+            DrawLabel(line, label, words.MidY, scale);
+    }
+
+    /// <summary>Applies the configured jump to every syllable or only to entrances after a long gap.</summary>
+    /// <param name="row">Line with the preceding end time from the timeline.</param>
+    /// <param name="index">Syllable within the line.</param>
+    /// <param name="time">Playback position in lyric seconds.</param>
+    /// <param name="limit">Maximum lift in stage units.</param>
+    /// <returns>Upward displacement in stage units, or zero when no jump applies.</returns>
+    double JumpHeight(Row row, int index, double time, double limit)
+    {
+        bool afterGap = index == 0 && row.Start - Math.Max(0, row.PreviousEnd) >= JumpLeadSeconds;
+        bool jump = settings.LyricJump == LyricJumpMode.EverySyllable ||
+            settings.LyricJump == LyricJumpMode.GapsOnly && afterGap;
+
+        return jump ? Math.Min(limit, Lift(row.Notes[index].Start - time, settings.LyricJumpHeight) / canvas.Scale) : 0;
+    }
+
+    /// <summary>Keeps the reading above its moving base syllable while applying the chosen highlight clock.</summary>
+    /// <param name="line">Line containing the reading and its measured offsets.</param>
+    /// <param name="index">Index of the base syllable.</param>
+    /// <param name="x">Horizontal center of the base syllable in stage units.</param>
+    /// <param name="y">Vertical center after applying the jump.</param>
+    /// <param name="zoom">Current magnification of the base syllable.</param>
+    /// <param name="time">Playback position in lyric seconds.</param>
+    void DrawReading(PlacedLine line, int index, double x, double y, double zoom, double time)
+    {
+        var note = line.Row.Notes[index];
+        var positions = line.Shape.Readings[index];
+        var ink = line.Shape.Inks[index];
+
+        if (LyricStyles.Parse(options.ReadingColor) is { } color)
+            ink = ink with { Normal = ink.Normal with { Fill = color } };
+
+        double scale = line.Scale * line.Shape.Scale;
+        double size = scale * options.ReadingSize / 100d;
+        double top = y - (ink.Normal.Size * zoom + line.Row.ReadingHeight) * scale / 2;
+        double clock = options.ReadingHighlight == ReadingMode.Static ? double.NegativeInfinity : time;
+
+        for (int i = 0; i < note.Reading.Length; i++)
         {
-            foreach (var mark in label.Marks)
-            {
-                var glyph = canvas.Text.Raster(mark.Text, label.Style, true);
-                double center = x + (label.Left + mark.Center) * scale;
-                canvas.Text.Draw(glyph, center, y + (words.MidY - glyph.InkBounds.MidY) * scale, scale, opacity);
-            }
+            var kana = note.Reading[i];
+            var timing = options.ReadingHighlight == ReadingMode.FollowParent ? note : kana;
+            DrawNote(timing, kana.Text, ink, x + positions[i] * size, top, size, clock, line.Opacity);
         }
     }
 
-    // Highlight state is independent of motion, including when zoom is 100%.
+    /// <summary>Aligns the visible marks with the letters at rest, independent of fallback font metrics.</summary>
+    /// <param name="line">Position and opacity of the lyric row.</param>
+    /// <param name="label">Singer marks and their horizontal offsets.</param>
+    /// <param name="middle">Vertical center of the unscaled word ink.</param>
+    /// <param name="scale">Combined scale of the panel and row.</param>
+    void DrawLabel(PlacedLine line, SingerLabel label, double middle, double scale)
+    {
+        foreach (var mark in label.Marks)
+        {
+            var glyph = canvas.Text.Raster(mark.Text, label.Style, true);
+            double x = line.X + (label.Left + mark.Center) * scale;
+            double y = line.Y + (middle - glyph.InkBounds.MidY) * scale;
+            canvas.Text.Draw(glyph, x, y, scale, line.Opacity);
+        }
+    }
+
+    /// <summary>Blends or wipes the active glyph over its normal style independently of motion.</summary>
+    /// <param name="note">Syllable that controls the highlight timing.</param>
+    /// <param name="value">Text to draw, which can be a reading of the timed syllable.</param>
+    /// <param name="ink">Normal and active colors, font and emphasis.</param>
+    /// <param name="x">Horizontal center in stage units.</param>
+    /// <param name="y">Vertical center in stage units.</param>
+    /// <param name="scale">Combined panel, row and animation scale.</param>
+    /// <param name="time">Highlight clock in seconds, or negative infinity for static readings.</param>
+    /// <param name="opacity">Line opacity from zero to one.</param>
+    /// <returns>The last drawn glyph, used to align singer marks.</returns>
     Glyph DrawNote(Syllable note, string value, LyricStyles.Ink ink, double x, double y,
         double scale, double time, double opacity)
     {
-        bool active = time >= note.Start && note.End > note.Start && (settings.Progressive || time < note.End);
-        var transition = options.Highlighting;
-        double progress = active ? Math.Clamp((time - note.Start) / (note.End - note.Start), 0, 1) : 0;
-        if (transition == HighlightTransition.Instant)
-            progress = active ? 1 : 0;
-        else if (transition == HighlightTransition.Fade && active)
-            progress = Math.Min(1, (time - note.Start) / Math.Min(.18, note.End - note.Start));
-
+        double progress = HighlightProgress(note, time);
         var text = canvas.Text;
+
         if (progress < 1)
         {
             var normal = text.Raster(value, ink.Normal, true, ink.Italic);
             text.Draw(normal, x, y, scale, opacity);
+
             if (progress <= 0)
                 return normal;
         }
 
         var glyph = text.Raster(value, ink.Active, true, ink.Italic);
-        if (progress < 1 && transition == HighlightTransition.Wipe)
+
+        if (progress < 1 && options.Highlighting == HighlightTransition.Wipe)
             canvas.Wipe(glyph, x, y, scale, opacity, progress);
         else
             text.Draw(glyph, x, y, scale, opacity * progress);
+
         return glyph;
+    }
+
+    /// <summary>Progressive highlighting stays on after a syllable ends.</summary>
+    /// <param name="note">Syllable whose interval determines the transition.</param>
+    /// <param name="time">Highlight clock in seconds.</param>
+    /// <returns>Fraction of the active style to show, from zero to one.</returns>
+    double HighlightProgress(Syllable note, double time)
+    {
+        if (time < note.Start || note.End <= note.Start || !settings.Progressive && time >= note.End)
+            return 0;
+
+        if (options.Highlighting == HighlightTransition.Instant)
+            return 1;
+
+        double duration = note.End - note.Start;
+        if (options.Highlighting == HighlightTransition.Fade)
+            duration = Math.Min(.18, duration);
+
+        return Math.Clamp((time - note.Start) / duration, 0, 1);
     }
 
     /// <summary>
     /// Returns the lift in pixels as each syllable approaches its cue.
     /// </summary>
+    /// <param name="secondsUntilStart">Seconds remaining until the syllable begins.</param>
+    /// <param name="liftPixels">Requested peak height in screen pixels.</param>
+    /// <returns>Height above the resting position, or zero outside the lead-in.</returns>
     static double Lift(double secondsUntilStart, double liftPixels)
     {
         const double riseSeconds = 1.13;
@@ -274,6 +281,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
     /// <param name="note">Syllable whose start and end define the animation interval.</param>
     /// <param name="time">Current lyric time in seconds, after applying the song offset.</param>
     /// <param name="progressive">True to grow and hold the syllable, false to shrink it toward normal size.</param>
+    /// <returns>Scale from 1 to 1.1 before applying the user's zoom preference.</returns>
     internal static double Zoom(Syllable note, double time, bool progressive)
     {
         if (time < note.Start || note.End <= note.Start)
@@ -291,9 +299,6 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
         return Math.Max(1, MaxZoom - shrinkPerNote * fraction);
     }
 
-    public void Dispose()
-    {
-        foreach (var shadow in shadows)
-            shadow.Dispose();
-    }
+    /// <inheritdoc/>
+    public void Dispose() => frame.Dispose();
 }

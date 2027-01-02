@@ -6,6 +6,17 @@ namespace Karaokous;
 /// <summary>
 /// Coordinates global input, playback and screen changes for a single application window.
 /// </summary>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="display">Owner of the stage canvas and display settings.</param>
+/// <param name="screens">Navigation state and screen transitions.</param>
+/// <param name="browser">Song selection and browser commands.</param>
+/// <param name="jobs">Background scans, media preparation and exports.</param>
+/// <param name="guests">Guest server and its current endpoint.</param>
+/// <param name="notifications">Desktop status and error messages.</param>
+/// <param name="previews">Browser preview controller.</param>
+/// <param name="playback">Current performance and its playback resources.</param>
+/// <param name="music">Menu music controller.</param>
+/// <param name="lifetime">Host shutdown coordinator.</param>
 internal sealed class Desktop(Settings settings, Display display, Navigation screens,
     BrowserViewModel browser, BackgroundJobs jobs, GuestServer guests, Notifications notifications,
     BrowserPlayback previews, PlaybackSession playback, MenuMusic music, IHostApplicationLifetime lifetime) : IDisposable
@@ -13,6 +24,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     public event Action? ScreenshotRequested;
     public event Action? SceneChanged;
 
+    /// <summary>Whether startup discovery and queue restoration have finished.</summary>
     public bool LibraryLoaded { get; private set; }
     public Screen Current => screens.Current;
 
@@ -21,6 +33,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     /// <summary>Enable navigation and guests immediately, then refresh the active screen after discovery.</summary>
     /// <param name="openBrowser">Whether startup should go directly to the song list.</param>
     /// <param name="play">Optional chart to open immediately.</param>
+    /// <returns>Task completing after startup discovery and any requested direct launch.</returns>
     public async Task OpenAsync(bool openBrowser, string? play)
     {
         jobs.LibraryChanged += browser.RefreshSongs;
@@ -82,6 +95,7 @@ internal sealed class Desktop(Settings settings, Display display, Navigation scr
     /// <summary>
     /// Applies a user action, resets idle behavior and publishes the resulting screen state.
     /// </summary>
+    /// <param name="action">Current screen action to run after recording user activity.</param>
     public void Interact(Action action)
     {
         try

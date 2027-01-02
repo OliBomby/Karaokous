@@ -6,6 +6,10 @@ namespace Karaokous;
 /// <summary>
 /// Owns the delayed song preview and full-track jukebox while the browser is visible.
 /// </summary>
+/// <param name="browser">Song selection used for previews.</param>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="display">Owner of the stage canvas and display settings.</param>
+/// <param name="notifications">Desktop status and error messages.</param>
 internal sealed class BrowserPlayback(SongBrowser browser, Settings settings, Display display, Notifications notifications) : IDisposable
 {
     const double SelectionDelay = .30;

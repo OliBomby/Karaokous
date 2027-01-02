@@ -9,6 +9,7 @@ using SkiaSharp;
 
 namespace Karaokous.Tests;
 
+/// <summary>Checks seeking, video updates and on-screen feedback during playback.</summary>
 public sealed class StageInteractionTests
 {
     [AvaloniaFact]

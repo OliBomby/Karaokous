@@ -8,8 +8,11 @@ namespace Karaokous;
 /// </summary>
 internal sealed class StageView : IDisposable
 {
+    /// <summary>Horizontal extent of the progress track in stage units.</summary>
     public const double ProgressWidth = Canvas.Width * .4;
     const double EndCap = .01;
+
+    /// <summary>Theme-scaled track height, zero for browser previews.</summary>
     public double ProgressHeight { get; }
 
     readonly Canvas canvas;
@@ -24,6 +27,10 @@ internal sealed class StageView : IDisposable
     VideoBlur? stillBlur;
 
     /// <summary>Resolves the theme assets and background used by this song.</summary>
+    /// <param name="canvas">Stage canvas used to draw the performance.</param>
+    /// <param name="settings">Active playback and display preferences.</param>
+    /// <param name="song">Song providing media paths and offsets.</param>
+    /// <param name="preview">True to use browser artwork and omit the progress bar.</param>
     public StageView(Canvas canvas, Settings settings, Song song, bool preview = false)
     {
         this.canvas = canvas;
@@ -59,6 +66,7 @@ internal sealed class StageView : IDisposable
     public bool HasVideo => video != null;
 
     /// <summary>Reopens the decoder after a seek, applying the chart's video offset.</summary>
+    /// <param name="time">Playback position in seconds before the video offset.</param>
     public void OpenVideo(double time)
     {
         if (settings.Video && song.Video != null)
@@ -121,6 +129,7 @@ internal sealed class StageView : IDisposable
     }
 
     /// <summary>Draws the song artwork both outside the clip and beneath its fades.</summary>
+    /// <param name="mode">Treatment of empty space around wide artwork.</param>
     void DrawStill(VideoBars mode)
     {
         var still = embedded ?? canvas.Image(background);
@@ -187,10 +196,14 @@ internal sealed class StageView : IDisposable
     }
 
     /// <summary>Inverts the fill position, including the rounded caps at each end of the bar.</summary>
+    /// <param name="x">Horizontal pointer position in stage units.</param>
+    /// <returns>Seek fraction clamped to the range from zero to one.</returns>
     public static double ProgressFraction(double x) =>
         Math.Clamp((x / ProgressWidth - EndCap) / (1 - 2 * EndCap), 0, 1);
 
     /// <summary>Slides the fill across the track at subpixel precision.</summary>
+    /// <param name="fill">Foreground image for the progress bar.</param>
+    /// <param name="fraction">Elapsed portion of the song from zero to one.</param>
     void DrawProgress(SKImage fill, double fraction)
     {
         // Let the viewport clip the sliding fill at the left edge.
@@ -206,6 +219,7 @@ internal sealed class StageView : IDisposable
         canvas.Draw(fill, bounds, alpha, blend);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         if (!preview)

@@ -137,6 +137,8 @@ internal static class Separator
     /// <summary>
     /// Publishes an independently selectable local chart without replacing a user's edits.
     /// </summary>
+    /// <param name="song">Original chart and metadata.</param>
+    /// <param name="audio">Exported off-vocal recording path.</param>
     static void PublishChart(Song song, string audio)
     {
         string extension = Path.GetExtension(song.File);
@@ -156,6 +158,10 @@ internal static class Separator
         output.Write(copy);
     }
 
+    /// <summary>Updates the title and recording reference while preserving the original notes.</summary>
+    /// <param name="song">Original UltraStar song.</param>
+    /// <param name="audio">Exported off-vocal recording path.</param>
+    /// <returns>New chart text, or null if another chart already uses this mix.</returns>
     static string? UltraStarCompanion(Song song, string audio)
     {
         foreach (var path in Directory.EnumerateFiles(Path.GetDirectoryName(song.File)!, "*.txt"))

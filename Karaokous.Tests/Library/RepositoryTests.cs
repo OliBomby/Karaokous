@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Karaokous.Tests;
 
+/// <summary>Checks how catalog updates and cache cleanup affect local songs and queued requests.</summary>
 public sealed class RepositoryTests
 {
     [Fact]

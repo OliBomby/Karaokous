@@ -20,6 +20,8 @@ internal sealed class Settings : IJsonOnDeserialized
     public string Theme { get; set; } = "default";
     public string[] Folders { get; set; } = [Path.Combine(Storage.UserProfile, "Songs")];
     public bool ShowHiddenFolders { get; set; }
+
+    /// <summary>Saved browser filter, falling back to local songs for an unknown value.</summary>
     public SongSource BrowserSource
     {
         get;
@@ -28,6 +30,8 @@ internal sealed class Settings : IJsonOnDeserialized
 
     /// <summary>Extra roots for a one-off --play launch. Only the user's configured paths are saved.</summary>
     [JsonIgnore] public string[] PlaybackFolders { get; set; } = [];
+
+    /// <summary>Configured song directories plus any temporary playback roots.</summary>
     [JsonIgnore]
     public string[] ScanFolders => PlaybackFolders.Length == 0
         ? Folders : Folders.Union(PlaybackFolders).ToArray();
@@ -54,7 +58,10 @@ internal sealed class Settings : IJsonOnDeserialized
     /// <summary>Applies center cancellation to the backing audio during playback.</summary>
     public bool Suppress { get; set; }
 
+    /// <summary>Presentation settings shared by the picker, sample and performance.</summary>
     public LyricPreferences Lyrics { get; set; } = new();
+
+    /// <summary>Catalog connections and media cache preferences.</summary>
     public RepositorySettings Repositories { get; set; } = new();
 
     public bool Centered { get; set; }
@@ -65,6 +72,8 @@ internal sealed class Settings : IJsonOnDeserialized
     /// <summary>Size of both lyric lines as a percentage of the theme's default.</summary>
     public int LyricSize { get; set => field = Math.Clamp(value, 50, 200); } = 100;
 
+    /// <summary>Adjusts lyric size relative to the theme default.</summary>
+    /// <param name="steps">Signed number of ten-percentage-point changes.</param>
     public void ChangeLyricSize(int steps) => LyricSize += 10 * steps;
 
     public LyricJumpMode LyricJump
@@ -136,7 +145,8 @@ internal sealed class Settings : IJsonOnDeserialized
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public HashSet<string> Favorites { get => songs.Favorites; init => songs.Favorites = value; }
 
-    /// <summary>Older profiles stored both sets of fields in settings.json.</summary>
+    /// <summary>Loads the profile and uses songs.json when it supersedes data in older profiles.</summary>
+    /// <returns>Playback preferences and song history, with defaults for missing files.</returns>
     public static Settings Load()
     {
         var settings = Storage.Load<Settings>("settings.json");
@@ -151,13 +161,14 @@ internal sealed class Settings : IJsonOnDeserialized
         return settings;
     }
 
-    // Before separate volume controls, previews played at 40% of music volume.
+    /// <summary>Restores the old preview level of 40% of music volume for profiles without a menu volume.</summary>
     void IJsonOnDeserialized.OnDeserialized() =>
         menuVolume ??= (int)Math.Round(Volume * .4);
 
-    /// <summary>Adjusts one volume control and returns the resulting level for the notification.</summary>
+    /// <summary>Adjusts one volume control in five-point increments.</summary>
     /// <param name="music">True for singing volume, false for the menu, previews and jukebox.</param>
     /// <param name="steps">Signed number of volume increments.</param>
+    /// <returns>The resulting volume percentage to show in the notification.</returns>
     public int ChangeVolume(bool music, int steps)
     {
         if (music)
@@ -169,6 +180,8 @@ internal sealed class Settings : IJsonOnDeserialized
     }
 
     /// <summary>Updates autoplay eligibility without removing the song from manual searches.</summary>
+    /// <param name="song">Song identified by its chart path.</param>
+    /// <param name="broken">True to exclude the song from autoplay, false to allow it again.</param>
     public void MarkBroken(Song song, bool broken)
     {
         if (broken)
@@ -179,19 +192,22 @@ internal sealed class Settings : IJsonOnDeserialized
         SaveSongs();
     }
 
-    /// <summary>Defer the write until the next save so playback can start immediately.</summary>
+    /// <summary>Increments the play count and defers the disk write until the next save.</summary>
+    /// <param name="song">Song whose playback just started.</param>
     public void RecordPlay(Song song)
     {
         Plays[song.File] = Plays.GetValueOrDefault(song.File) + 1;
         songsDirty = true;
     }
 
+    /// <summary>Writes the song history and per-song preferences to songs.json.</summary>
     public void SaveSongs()
     {
         Storage.Save("songs.json", songs);
         songsDirty = false;
     }
 
+    /// <summary>Saves pending song changes before replacing the profile settings.</summary>
     public void Save()
     {
         // Commit the migrated data before replacing the only copy in legacy settings.

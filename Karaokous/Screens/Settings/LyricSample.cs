@@ -8,6 +8,7 @@ namespace Karaokous;
 /// <summary>Draw a sample through the stage renderer so every setting uses its real metrics.</summary>
 internal sealed class LyricSample : IDisposable
 {
+    /// <summary>Length of the repeating preview in seconds.</summary>
     public const double Duration = 10;
 
     static readonly Phrase Example = new([
@@ -39,30 +40,45 @@ internal sealed class LyricSample : IDisposable
 
     readonly Canvas canvas;
     Lyrics lyrics;
+
+    /// <summary>Theme used to create the sample's stage.</summary>
     public string Theme => canvas.Theme;
 
+    /// <summary>Writable image shared with the settings preview control.</summary>
     public WriteableBitmap Bitmap { get; } = new(new PixelSize(960, 540), new Vector(96, 96),
         PixelFormat.Bgra8888, AlphaFormat.Premul);
 
+    /// <summary>Checks whether any enabled effect needs a running preview clock.</summary>
+    /// <param name="settings">Active profile and playback preferences.</param>
+    /// <returns>True when successive preview frames can differ.</returns>
     public static bool HasMotion(Settings settings) =>
         settings.LyricJump != LyricJumpMode.Off || settings.Lyrics.Zoom > 100 ||
         settings.Lyrics.Transition != LineTransition.Instant ||
         settings.Lyrics.Highlighting != HighlightTransition.Instant;
 
+    /// <summary>Creates the stage and sample performance using the selected theme.</summary>
+    /// <param name="settings">Active profile and playback preferences.</param>
     public LyricSample(Settings settings)
     {
         canvas = new Canvas(settings);
         lyrics = CreateLyrics(settings);
     }
 
+    /// <summary>Builds a short duet with readings, translation and shared lines.</summary>
+    /// <param name="settings">Active profile and playback preferences.</param>
+    /// <returns>Renderer for the sample performance.</returns>
     Lyrics CreateLyrics(Settings settings) => new(canvas, Voices, settings, [new(0, 3, "en", "Tomorrow's sky")]);
 
+    /// <summary>Rebuilds the sample after the user edits a lyric preference.</summary>
+    /// <param name="settings">Updated preferences for the current theme.</param>
     public void Refresh(Settings settings)
     {
         lyrics.Dispose();
         lyrics = CreateLyrics(settings);
     }
 
+    /// <summary>Renders a preview frame into the shared bitmap.</summary>
+    /// <param name="time">Position in seconds within the sample loop.</param>
     public void Draw(double time)
     {
         using var buffer = Bitmap.Lock();
@@ -74,6 +90,7 @@ internal sealed class LyricSample : IDisposable
         canvas.End();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lyrics.Dispose();

@@ -11,6 +11,7 @@ namespace Karaokous;
 /// <summary>
 /// Loads the profile and dispatches to desktop, guest server or command-line operation.
 /// </summary>
+/// <param name="args">Command-line arguments without the executable name.</param>
 internal sealed class Program(string[] args)
 {
     const uint AttachParentProcess = 0xffffffff;
@@ -60,6 +61,7 @@ internal sealed class Program(string[] args)
     bool serverOnly;
 
     /// <summary>Applies command-line overrides before starting the selected mode.</summary>
+    /// <returns>Process exit code for the selected mode.</returns>
     int Run()
     {
         if (!ReadArguments())
@@ -88,6 +90,7 @@ internal sealed class Program(string[] args)
     /// <summary>
     /// Runs the guest API against the configured library without creating a desktop window.
     /// </summary>
+    /// <returns>Task completing when the standalone guest server shuts down.</returns>
     async Task RunServerAsync()
     {
         var catalog = new Catalog(settings);
@@ -167,6 +170,7 @@ internal sealed class Program(string[] args)
     }
 
     /// <summary>Parses startup options and collects positional song paths.</summary>
+    /// <returns>True to launch the requested mode, false when the command has already been handled.</returns>
     internal bool ReadArguments()
     {
         bool accessSpecified = false;

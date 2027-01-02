@@ -9,9 +9,15 @@ using FontStyle = Topten.RichTextKit.Style;
 namespace Karaokous;
 
 /// <summary>Shapes and outlines text for both the Avalonia menus and Skia stage.</summary>
+/// <param name="theme">Theme name used to resolve fonts and other assets.</param>
 internal sealed class Typography(string theme) : IDisposable
 {
     /// <summary>Rendered text pixels and their layout metrics before positioning on a screen.</summary>
+    /// <param name="Bitmap">Padded pixels owned by the caller.</param>
+    /// <param name="Advance">Text advance including the stroke.</param>
+    /// <param name="Height">Line height including the stroke.</param>
+    /// <param name="Padding">Transparent margin on either side.</param>
+    /// <param name="InkBounds">Visible ink relative to the center in theme units.</param>
     internal readonly record struct Raster(SKBitmap Bitmap, double Advance, double Height, double Padding, SKRect InkBounds);
 
     const int Quality = 3;
@@ -23,6 +29,8 @@ internal sealed class Typography(string theme) : IDisposable
     readonly Dictionary<string, Style> styles = [];
 
     /// <summary>Caches the text style parsed from a named theme asset.</summary>
+    /// <param name="name">SVG asset name without the extension.</param>
+    /// <returns>Resolved style including menu opacity adjustments.</returns>
     public Style StyleFor(string name)
     {
         if (styles.TryGetValue(name, out var style))
@@ -50,6 +58,11 @@ internal sealed class Typography(string theme) : IDisposable
     }
 
     /// <summary>Builds a shaped text layout using the active theme and fallback fonts.</summary>
+    /// <param name="text">Text to shape.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <param name="lyric">Whether to apply lyric-specific spacing.</param>
+    /// <param name="maxWidth">Optional wrap width in raster units.</param>
+    /// <returns>Shaped text and its font runs.</returns>
     TextBlock Layout(string text, Style style, bool lyric, float? maxWidth = null)
     {
         var font = new FontStyle
@@ -95,8 +108,10 @@ internal sealed class Typography(string theme) : IDisposable
         return layout;
     }
 
-    // Let the shaper space whole clusters, preserving ligatures and accents.
-    // Keep cursive scripts joined even when a line also contains Latin text.
+    /// <summary>Preserves joined scripts when adding letter spacing to mixed text.</summary>
+    /// <param name="layout">Block receiving the text runs.</param>
+    /// <param name="text">Text to split at changes in script direction.</param>
+    /// <param name="font">Font and requested letter spacing.</param>
     static void AddSpacedText(TextBlock layout, string text, FontStyle font)
     {
         if (font.LetterSpacing == 0 || Ascii.IsValid(text))
@@ -128,8 +143,10 @@ internal sealed class Typography(string theme) : IDisposable
         layout.AddText(text[start..], current);
     }
 
-    // RichTextKit also advances after the final cluster. That space belongs
-    // between syllables, outside the bitmap we center and zoom for each one.
+    /// <summary>Removes trailing cluster spacing while retaining a real word gap.</summary>
+    /// <param name="layout">Shaped text block.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <returns>Horizontal advance in raster units.</returns>
     static float Advance(TextBlock layout, Style style)
     {
         if (layout.FontRuns.Count == 0 || IsThemeSpace(layout.FontRuns[^1], style))
@@ -137,19 +154,32 @@ internal sealed class Typography(string theme) : IDisposable
         return Math.Max(0, layout.MeasuredWidth - layout.FontRuns[^1].Style.LetterSpacing);
     }
 
-    // A widened space is part of the word gap, even at the end of a syllable.
-    // Its font metrics shouldn't shift the visible letters up or down.
+    /// <summary>Identifies widened spaces inserted for the theme font.</summary>
+    /// <param name="run">Shaped font run.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <returns>True for a run consisting entirely of widened theme spaces.</returns>
     static bool IsThemeSpace(FontRun run, Style style) => !style.CustomFont &&
         run.Style.LetterSpacing > 0 && !run.CodePoints.AsSpan().ContainsAnyExcept((int)' ');
 
+    /// <summary>Excludes synthetic space metrics from the vertical ink bounds.</summary>
+    /// <param name="layout">Shaped text block.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <returns>Runs that determine ascent and descent.</returns>
     static IEnumerable<FontRun> InkRuns(TextBlock layout, Style style) =>
         style.CustomFont ? layout.FontRuns : layout.FontRuns.Where(run => !IsThemeSpace(run, style));
 
     /// <summary>Measure a menu label without rasterizing it or applying the texture size limit.</summary>
+    /// <param name="text">Menu label to shape.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <returns>Width including the stroke in theme units.</returns>
     public double LabelWidth(string text, Style style) =>
         Math.Round(Advance(Layout(text, style, lyric: false), style)) / Quality + style.StrokeWidth;
 
     /// <summary>Break at shaped word boundaries before allocating any label bitmaps.</summary>
+    /// <param name="text">Menu label to wrap.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <param name="width">Available width in theme units.</param>
+    /// <returns>Lines in reading order, retaining the original text if it fits.</returns>
     public string[] WrapLabel(string text, Style style, double width)
     {
         float available = (float)Math.Min(width * Quality, MaxTextureWidth * .9);
@@ -208,6 +238,10 @@ internal sealed class Typography(string theme) : IDisposable
         return result;
     }
 
+    /// <summary>Applies synthetic bold and italic when the selected face needs them.</summary>
+    /// <param name="run">Run supplying the typeface and size.</param>
+    /// <param name="italic">Whether to slant otherwise upright glyphs.</param>
+    /// <returns>Font owned by the caller.</returns>
     static SKFont RunFont(FontRun run, bool italic) => new(run.Typeface, run.Style.FontSize)
     {
         // A selective bold cue must still stand out in an already bold theme.
@@ -215,8 +249,15 @@ internal sealed class Typography(string theme) : IDisposable
         SkewX = italic && !run.Typeface.IsItalic ? -.22f : 0
     };
 
-    // Browser titles change with every arrow press. Let Skia cache individual
-    // glyphs instead of merging hundreds of bold outlines into one complex path.
+    /// <summary>Builds a reusable positioned glyph sequence for browser titles.</summary>
+    /// <remarks>
+    /// Browser titles change with every arrow press. Let Skia cache individual
+    /// glyphs instead of merging hundreds of bold outlines into one complex path.
+    /// </remarks>
+    /// <param name="runs">Shaped runs with visible ink.</param>
+    /// <param name="above">Distance from the top to the baseline in raster units.</param>
+    /// <param name="ink">Receives the union of visible glyph bounds.</param>
+    /// <returns>Text blob owned by the caller, or null if empty.</returns>
     static SKTextBlob? TitleGlyphs(FontRun[] runs, int above, out SKRect ink)
     {
         ink = SKRect.Empty;
@@ -249,6 +290,11 @@ internal sealed class Typography(string theme) : IDisposable
         return builder.Build();
     }
 
+    /// <summary>Adds the outlines of shaped glyphs while preserving their advances.</summary>
+    /// <param name="builder">Path receiving the outlines.</param>
+    /// <param name="runs">Shaped runs with visible ink.</param>
+    /// <param name="above">Distance from the top to the baseline in raster units.</param>
+    /// <param name="italic">Whether to slant otherwise upright glyphs.</param>
     static void AddRuns(SKPathBuilder builder, IEnumerable<FontRun> runs, int above, bool italic)
     {
         foreach (var run in runs)
@@ -269,6 +315,14 @@ internal sealed class Typography(string theme) : IDisposable
         }
     }
 
+    /// <summary>Combines the text, optional singer mark and underline into one path.</summary>
+    /// <param name="runs">Shaped runs with visible ink.</param>
+    /// <param name="above">Distance from the top to the baseline in raster units.</param>
+    /// <param name="italic">Whether to slant otherwise upright glyphs.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <param name="width">Advance to span with an underline.</param>
+    /// <param name="symbol">Optional shaped mark before a singer name.</param>
+    /// <returns>Path owned by the caller.</returns>
     static SKPath Outline(FontRun[] runs, int above, bool italic, Style style, float width, TextBlock? symbol)
     {
         using var builder = new SKPathBuilder();
@@ -299,6 +353,7 @@ internal sealed class Typography(string theme) : IDisposable
     /// <param name="lyric">Whether to use the lyric rendering rules for this run.</param>
     /// <param name="italic">Whether to italicize upright glyphs without changing the layout.</param>
     /// <param name="symbol">Optional symbol to align with a name in the part picker.</param>
+    /// <returns>Padded raster and unscaled layout metrics owned by the caller.</returns>
     public Raster Render(string text, Style style, bool lyric, bool italic = false, string? symbol = null)
     {
         var layout = Layout(text, style, lyric);
@@ -365,6 +420,13 @@ internal sealed class Typography(string theme) : IDisposable
     }
 
     /// <summary>Paints stroke and fill while preserving the transparent counters inside letters.</summary>
+    /// <param name="surface">Destination for the rendered text.</param>
+    /// <param name="path">Letter outlines when drawing a path.</param>
+    /// <param name="glyphs">Cached glyph positions when drawing a text blob.</param>
+    /// <param name="layout">Shaped text block.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <param name="stroke">Requested stroke width in raster units.</param>
+    /// <param name="padding">Transparent margin in raster pixels.</param>
     static void Paint(SKCanvas surface, SKPath? path, SKTextBlob? glyphs, TextBlock layout,
         Style style, float stroke, int padding)
     {
@@ -373,37 +435,48 @@ internal sealed class Typography(string theme) : IDisposable
         surface.Clear(SKColors.Transparent);
         surface.Translate(padding + stroke / 2, padding + stroke / 2);
 
-        void Draw(Color color, float line = 0)
-        {
-            paint.Color = new SKColor(color.R, color.G, color.B, color.A);
-            paint.Style = line == 0 ? SKPaintStyle.Fill : SKPaintStyle.Stroke;
-            paint.StrokeWidth = line;
-            if (glyphs != null)
-                surface.DrawText(glyphs, 0, 0, paint);
-            else
-                surface.DrawPath(path!, paint);
-        }
-
         bool outline = stroke > 0 && style.Stroke.A != 0;
 
         if (outline)
         {
             if (style.OutsideOutline)
                 paint.StrokeJoin = SKStrokeJoin.Round;
-            Draw(style.Stroke, stroke);
+            DrawLayer(surface, path, glyphs, paint, style.Stroke, stroke);
         }
 
-        Draw(style.Fill);
+        DrawLayer(surface, path, glyphs, paint, style.Fill);
 
         // Only the original centered outline paints back over the letter.
         if (outline && !style.OutsideOutline)
         {
             paint.StrokeJoin = SKStrokeJoin.Round;
-            Draw(style.Stroke, InnerStrokeWidth(layout, style, stroke));
+            DrawLayer(surface, path, glyphs, paint, style.Stroke, InnerStrokeWidth(layout, style, stroke));
         }
     }
 
+    /// <summary>Paints one fill or stroke using the available glyph representation.</summary>
+    /// <param name="surface">Destination for the rendered text.</param>
+    /// <param name="path">Letter outlines when drawing a path.</param>
+    /// <param name="glyphs">Cached glyph positions when drawing a text blob.</param>
+    /// <param name="paint">Reusable paint for this raster.</param>
+    /// <param name="color">Layer color including opacity.</param>
+    /// <param name="line">Stroke width, or zero for a fill.</param>
+    static void DrawLayer(SKCanvas surface, SKPath? path, SKTextBlob? glyphs, SKPaint paint, Color color, float line = 0)
+    {
+        paint.Color = new SKColor(color.R, color.G, color.B, color.A);
+        paint.Style = line == 0 ? SKPaintStyle.Fill : SKPaintStyle.Stroke;
+        paint.StrokeWidth = line;
+        if (glyphs != null)
+            surface.DrawText(glyphs, 0, 0, paint);
+        else
+            surface.DrawPath(path!, paint);
+    }
+
     /// <summary>Limits the inner stroke to keep small counters and thin glyphs readable.</summary>
+    /// <param name="layout">Shaped text block.</param>
+    /// <param name="style">Font, outline and colors for this run.</param>
+    /// <param name="stroke">Requested stroke width in raster units.</param>
+    /// <returns>Adjusted stroke width in raster units.</returns>
     static float InnerStrokeWidth(TextBlock layout, Style style, float stroke)
     {
         // Cap the inner stroke to leave the fill visible in dense CJK glyphs.

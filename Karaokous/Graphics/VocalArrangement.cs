@@ -3,108 +3,231 @@ using static Karaokous.CombinedGrid;
 
 namespace Karaokous;
 
-/// <summary>Assigns stage rows without changing the singer timelines used by the part picker.</summary>
+/// <summary>
+/// Turns the selected vocal parts into the panels shown on stage. Separate mode keeps one
+/// panel per part. Combined mode lets singers take turns in the center and opens more
+/// panels when their lines overlap.
+/// </summary>
+/// <remarks>
+/// A panel can change singers. Colors and symbols therefore follow the displayed phrase,
+/// even when its final hold was shortened to make room for the next singer. The original
+/// parts remain available for the part picker and audio playback.
+/// </remarks>
 internal sealed class VocalArrangement
 {
     readonly Dictionary<Phrase, Color> colors = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<Phrase, string> symbols = new(ReferenceEqualityComparer.Instance);
     readonly bool useGroupColors;
 
+    /// <summary>Consecutive stretches of the song that each keep the same panel positions.</summary>
     public Passage[] Passages { get; }
+
+    /// <summary>Whether the selected lead singers share panels. Backing parts do not count as leads.</summary>
     public bool Combined { get; }
+
+    /// <summary>Plans the entire performance before any lines are measured or wrapped.</summary>
+    /// <param name="parts">Selected singers and backing parts in picker order.</param>
+    /// <param name="options">Layout, color and symbol preferences for this performance.</param>
+    /// <param name="styles">Resolves the singer palette against the active theme.</param>
+    public VocalArrangement(Part[] parts, LyricPreferences options, LyricStyles styles)
+    {
+        var leads = parts.Where(part => !part.Backing).Select(CreateLead).ToArray();
+        var backing = parts.Where(part => part.Backing).ToArray();
+        int voices = leads.Select(lead => lead.Singer).Distinct().Count();
+
+        Combined = options.UsesCombinedLayout(voices);
+        useGroupColors = voices > 1 && options.SingerColors != SingerStyleMode.Off;
+
+        var palette = styles.Palette(parts);
+        var marks = Combined && options.SingerSymbols == SingerStyleMode.ChartAndGenerated
+            ? SingerSymbols.Assign(parts, options) : [];
+        var shared = FindSharedLines(leads, voices, marks);
+
+        Passages = Combined
+            ? Combine(leads, backing, shared, palette, marks, options.SingerSymbols)
+            : Separate(leads, backing, shared, palette);
+    }
+
+    /// <summary>Gives a nonwhite chart group color priority over the individual singer's accent.</summary>
+    /// <param name="phrase">A displayed phrase from <see cref="Passages"/>.</param>
+    /// <returns>The effective accent, or null to leave the highlight unchanged.</returns>
     public Color? Accent(Phrase phrase)
     {
         if (useGroupColors && LyricStyles.Parse(phrase.GroupColor) is { } group && group.ToArgb() != Color.White.ToArgb())
             return group;
+
         return colors.TryGetValue(phrase, out var color) ? color : null;
     }
+
+    /// <summary>Looks up the marks assigned to this phrase after overlapping holds were trimmed.</summary>
+    /// <param name="phrase">Displayed phrase from the current passage.</param>
+    /// <returns>Chart or generated symbols, or null when no marks apply.</returns>
     public string? Symbols(Phrase phrase) => symbols.GetValueOrDefault(phrase);
 
-    static (double Start, string Text) SharedKey(Phrase phrase) =>
-        (phrase.Start, string.Concat(phrase.Notes.Select(n => n.Text)));
+    /// <summary>Pairs the original singer used for palette lookup with their on-stage copy.</summary>
+    /// <param name="Singer">Original part used as the palette key.</param>
+    /// <param name="Panel">Part with separate copies of any shared lines.</param>
+    readonly record struct Lead(Part Singer, Part Panel);
 
-    public VocalArrangement(Part[] parts, LyricPreferences options, LyricStyles styles)
+    /// <summary>Gives each singer their own copy of shared phrases so their colors can differ.</summary>
+    /// <param name="singer">Selected lead in the source chart.</param>
+    /// <returns>The original singer paired with their display part.</returns>
+    static Lead CreateLead(Part singer)
     {
-        // Keep the part picker's order. Give each singer a display copy of
-        // group cues so two members of a trio can sing in their own colors.
-        var leads = parts.Where(p => !p.Backing).Select(p => (Singer: p, Part: CopyShared(p))).ToArray();
-        int voices = leads.Select(l => l.Singer).Distinct().Count();
-        useGroupColors = voices > 1 && options.SingerColors != SingerStyleMode.Off;
-        var backing = parts.Where(p => p.Backing).ToArray();
-        Combined = options.UsesCombinedLayout(voices);
+        if (!singer.Lines.Any(line => line.Shared))
+            return new(singer, singer);
 
-        bool generate = Combined && options.SingerSymbols == SingerStyleMode.ChartAndGenerated;
-        var assigned = generate ? SingerSymbols.Assign(parts, options) : [];
-        var groupSymbols = new Dictionary<(double Start, string Text), string>();
-        var chorus = new HashSet<Phrase>(ReferenceEqualityComparer.Instance);
-        var together = new List<Phrase>();
-        if (voices > 1)
+        var lines = singer.Lines.Select(line => line.Shared ? line with { } : line).ToArray();
+        return new(singer, singer with { Lines = lines });
+    }
+
+    /// <summary>Copies of a shared line can have different end times when singers release a hold separately.</summary>
+    /// <param name="phrase">One singer's copy of the shared line.</param>
+    /// <returns>Onset in seconds and exact sung text, excluding the release time.</returns>
+    static (double Start, string Text) SharedKey(Phrase phrase) =>
+        (phrase.Start, string.Concat(phrase.Notes.Select(note => note.Text)));
+
+    /// <summary>Tracks the individual copies of a chorus and the one version used in combined mode.</summary>
+    sealed class SharedLines
+    {
+        /// <summary>All individual copies to skip when drawing a single chorus.</summary>
+        public readonly HashSet<Phrase> ChorusCopies = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>One copy per chorus, ending at the earliest release.</summary>
+        public readonly List<Phrase> Choruses = [];
+
+        /// <summary>Marks for every participating singer keyed by onset and words.</summary>
+        public readonly Dictionary<(double Start, string Text), string> GroupMarks = [];
+    }
+
+    /// <summary>
+    /// A chorus includes every lead. A duet in a trio keeps its two singers' identities,
+    /// even if the chart gives them identical words. Both kinds of group can have marks.
+    /// </summary>
+    /// <param name="leads">Selected leads and their display copies.</param>
+    /// <param name="voices">Number of distinct lead singers.</param>
+    /// <param name="marks">Generated and chart marks by singer, empty when generation is disabled.</param>
+    /// <returns>Chorus membership, representative lines and any generated group marks.</returns>
+    static SharedLines FindSharedLines(Lead[] leads, int voices, Dictionary<Part, string> marks)
+    {
+        var shared = new SharedLines();
+        if (voices < 2)
+            return shared;
+
+        var groups = from lead in leads
+                     from line in lead.Panel.Lines
+                     where line.Shared
+                     group (lead.Singer, Line: line) by SharedKey(line);
+
+        foreach (var group in groups)
         {
-            // Holds can be trimmed differently in two singers' copies of a group line.
-            // A duet in a trio still belongs to just the two named singers.
-            var groups = leads.SelectMany(p => p.Part.Lines.Where(l => l.Shared).Select(l => (p.Singer, Line: l)))
-                .GroupBy(c => SharedKey(c.Line));
-            foreach (var group in groups)
+            var members = group.Select(copy => copy.Singer).Distinct().ToArray();
+
+            if (marks.Count > 0)
             {
-                var members = group.Select(c => c.Singer).Distinct().ToArray();
-                if (generate)
-                {
-                    // Keep the words readable when a large cast sings together.
-                    string separator = members.Length <= 3 ? " " : "";
-                    groupSymbols[group.Key] = string.Join(separator, members.Select(s => assigned[s]));
-                }
-                if (members.Length != voices)
-                    continue;
-                chorus.UnionWith(group.Select(c => c.Line));
-                if (Combined)
-                    together.Add(group.MinBy(c => c.Line.End).Line);
+                string separator = members.Length <= 3 ? " " : "";
+                shared.GroupMarks[group.Key] = string.Join(separator, members.Select(singer => marks[singer]));
             }
+
+            if (members.Length != voices)
+                continue;
+
+            shared.ChorusCopies.UnionWith(group.Select(copy => copy.Line));
+            shared.Choruses.Add(group.MinBy(copy => copy.Line.End).Line);
         }
 
-        var palette = styles.Palette(parts);
-        if (Combined)
-        {
-            var individual = leads.SelectMany(p => p.Part.Lines.Where(l => !chorus.Contains(l)).Select(l => new Cue(p.Singer, l)));
-            // A chart-supplied group label and color already identify the subgroup.
-            // Show one copy on the combined stage while retaining all selectable parts.
-            if (options.SingerSymbols != SingerStyleMode.Off && useGroupColors)
-            {
-                var shown = new HashSet<((double, string) Key, double End, string Label, string Color)>();
-                individual = individual.Where(c => !c.Line.Shared || c.Line.SingerSymbols.Length == 0 ||
-                    c.Line.GroupColor is not { } color ||
-                    shown.Add((SharedKey(c.Line), c.Line.End, c.Line.SingerSymbols, color)));
-            }
-            var support = backing.SelectMany(p => p.Lines.Select(l => new Cue(p, l)));
-            var timeline = Timeline(individual.Concat(together.Select(l => new Cue(null, l))).Concat(support));
-            foreach (var cue in timeline)
-            {
-                if (cue.Singer != null && palette.TryGetValue(cue.Singer, out var accent))
-                    colors[cue.Line] = accent;
+        return shared;
+    }
 
-                // Attach marks after trimming holds, while we still know the
-                // singer. A grid cell may contain several different singers.
-                if (options.SingerSymbols == SingerStyleMode.Off || cue.Singer?.Backing == true)
-                    continue;
-                if (cue.Line.SingerSymbols.Length > 0)
-                    symbols[cue.Line] = cue.Line.SingerSymbols;
-                else if (generate)
-                    symbols[cue.Line] = cue.Line.Shared ? groupSymbols[SharedKey(cue.Line)] : assigned[cue.Singer!];
-            }
-            Passages = Plan(timeline);
-        }
-        else
+    /// <summary>Keeps all copies of a chorus in their own panels with the common highlight.</summary>
+    /// <param name="leads">Selected leads and their display copies.</param>
+    /// <param name="backing">Backing parts in chart order.</param>
+    /// <param name="shared">Chorus membership and marks for shared lines.</param>
+    /// <param name="palette">Accent colors indexed by original singer.</param>
+    /// <returns>One passage covering the whole performance, with backing parts last.</returns>
+    Passage[] Separate(Lead[] leads, Part[] backing, SharedLines shared, Dictionary<Part, Color> palette)
+    {
+        foreach (var (singer, panel) in leads)
         {
-            Part[] panels = [.. leads.Select(p => p.Part), .. backing];
-            Passages = [new(double.NegativeInfinity, panels)];
-            foreach (var (singer, part) in leads)
-                if (palette.TryGetValue(singer, out var accent))
-                    foreach (var line in part.Lines)
-                        if (!chorus.Contains(line))
-                            colors[line] = accent;
+            if (!palette.TryGetValue(singer, out var accent))
+                continue;
+
+            foreach (var line in panel.Lines)
+                if (!shared.ChorusCopies.Contains(line))
+                    colors[line] = accent;
+        }
+
+        Part[] panels = [.. leads.Select(lead => lead.Panel), .. backing];
+        return [new(double.NegativeInfinity, panels)];
+    }
+
+    /// <summary>Places each chorus once in the center and assigns the remaining lines in singing order.</summary>
+    /// <param name="leads">Selected leads and their display copies.</param>
+    /// <param name="backing">Backing parts in chart order.</param>
+    /// <param name="shared">Chorus membership and marks for shared lines.</param>
+    /// <param name="palette">Accent colors indexed by original singer.</param>
+    /// <param name="marks">Generated and chart marks by singer, empty when generation is disabled.</param>
+    /// <param name="symbolMode">Whether to use chart marks, fill gaps or hide all marks.</param>
+    /// <returns>Passages with a stable panel arrangement between shared rests.</returns>
+    Passage[] Combine(Lead[] leads, Part[] backing, SharedLines shared, Dictionary<Part, Color> palette,
+        Dictionary<Part, string> marks, SingerStyleMode symbolMode)
+    {
+        var individual = from lead in leads
+                         from line in lead.Panel.Lines
+                         where !shared.ChorusCopies.Contains(line)
+                         select new Cue(lead.Singer, line);
+
+        if (symbolMode != SingerStyleMode.Off && useGroupColors)
+            individual = DistinctSubgroups(individual);
+
+        var choruses = shared.Choruses.Select(line => new Cue(null, line));
+        var support = from part in backing
+                      from line in part.Lines
+                      select new Cue(part, line);
+        var timeline = Timeline(individual.Concat(choruses).Concat(support));
+
+        // Timeline can replace a phrase when trimming a hold. Attach styles to the final copies.
+        foreach (var cue in timeline)
+        {
+            if (cue.Singer != null && palette.TryGetValue(cue.Singer, out var accent))
+                colors[cue.Line] = accent;
+
+            if (symbolMode != SingerStyleMode.Off && cue.Singer?.Backing != true)
+                AssignSymbols(cue, shared, marks);
+        }
+
+        return Plan(timeline);
+    }
+
+    /// <summary>One copy identifies the whole subgroup only when the chart supplies both a label and a color.</summary>
+    /// <param name="cues">Lead cues excluding full choruses.</param>
+    /// <returns>All solos and unmarked copies, plus one cue per matching marked subgroup.</returns>
+    static IEnumerable<Cue> DistinctSubgroups(IEnumerable<Cue> cues)
+    {
+        var shown = new HashSet<((double, string) Key, double End, string Label, string Color)>();
+
+        foreach (var cue in cues)
+        {
+            var line = cue.Line;
+            if (!line.Shared || line.SingerSymbols.Length == 0 || line.GroupColor is not { } color ||
+                shown.Add((SharedKey(line), line.End, line.SingerSymbols, color)))
+                yield return cue;
         }
     }
 
-    static Part CopyShared(Part part) => part.Lines.Any(l => l.Shared)
-        ? part with { Lines = part.Lines.Select(line => line.Shared ? line with { } : line).ToArray() }
-        : part;
+    /// <summary>Prefers the chart's label over generated marks for the group or solo singer.</summary>
+    /// <param name="cue">Final cue after any hold trimming.</param>
+    /// <param name="shared">Chorus membership and marks for shared lines.</param>
+    /// <param name="marks">Generated and chart marks by singer, empty when generation is disabled.</param>
+    void AssignSymbols(Cue cue, SharedLines shared, Dictionary<Part, string> marks)
+    {
+        var line = cue.Line;
+
+        if (line.SingerSymbols.Length > 0)
+            symbols[line] = line.SingerSymbols;
+        else if (marks.Count > 0 && line.Shared)
+            symbols[line] = shared.GroupMarks[SharedKey(line)];
+        else if (cue.Singer != null && marks.TryGetValue(cue.Singer, out var mark))
+            symbols[line] = mark;
+    }
 }

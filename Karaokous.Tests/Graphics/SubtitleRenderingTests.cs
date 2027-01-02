@@ -2,6 +2,7 @@ using SkiaSharp;
 
 namespace Karaokous.Tests;
 
+/// <summary>Checks layout and timing for alternate scripts and translations.</summary>
 public sealed class SubtitleRenderingTests
 {
     [Theory]

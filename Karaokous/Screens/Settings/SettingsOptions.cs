@@ -3,6 +3,12 @@ using static Karaokous.ConfigurationMenu;
 namespace Karaokous;
 
 /// <summary>Defines the categories, labels, defaults and effects of each configurable value.</summary>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="display">Owner of the stage canvas and display settings.</param>
+/// <param name="guests">Guest server and its current endpoint.</param>
+/// <param name="editAddress">Opens the guest address editor.</param>
+/// <param name="edit">Opens a text prompt with title, hint, initial text and save callback.</param>
+/// <param name="jobs">Background scans, media preparation and exports.</param>
 internal sealed partial class SettingsOptions(Settings settings, Display display, GuestServer guests, Action editAddress,
     Action<string, string, string, Action<string>> edit, BackgroundJobs jobs)
 {
@@ -12,6 +18,9 @@ internal sealed partial class SettingsOptions(Settings settings, Display display
     static readonly string[] PhoneModes = ["Off", "This computer", "Local network"];
 
     /// <summary>Connects the settings categories to the current profile and dedicated submenus.</summary>
+    /// <param name="openDevices">Opens the audio device picker.</param>
+    /// <param name="openFolders">Opens the song folder picker.</param>
+    /// <returns>Root menu for this settings session.</returns>
     public ConfigurationMenu CreateMenu(Action openDevices, Action openFolders) => new(
     [
         new("Game", "Gameplay related options.", GameOptions()),
@@ -24,27 +33,74 @@ internal sealed partial class SettingsOptions(Settings settings, Display display
     ]);
 
     /// <summary>Builds an on/off option with the corresponding display text and reset action.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads a flag from a supplied profile.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="on">Label for the enabled state.</param>
+    /// <param name="off">Label for the disabled state.</param>
+    /// <returns>Boolean option reset from the default profile.</returns>
     Option Toggle(string title, string hint, Func<Settings, bool> read, Action<bool> write,
         string on = "On", string off = "Off") =>
         Switch(title, hint, () => read(settings), write, read(Defaults), on, off);
 
+    /// <summary>Steps a numeric preference within inclusive bounds.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="min">Lowest allowed value.</param>
+    /// <param name="max">Highest allowed value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <param name="step">Change per key press.</param>
+    /// <param name="suffix">Unit appended to the displayed value.</param>
+    /// <returns>Option displaying the current number and its unit.</returns>
     static Option Count(string title, string hint, Func<int> read, Action<int> write, int min, int max, int initial,
         int step = 5, string suffix = "%") => new(title, hint,
             () => read() + suffix, d => write(Math.Clamp(read() + step * d, min, max)), () => write(initial));
 
+    /// <summary>Toggles a preference and supplies its reset behavior.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <param name="on">Label for the enabled state.</param>
+    /// <param name="off">Label for the disabled state.</param>
+    /// <returns>Option with distinct labels for each state.</returns>
     static Option Switch(string title, string hint, Func<bool> read, Action<bool> write, bool initial = false,
         string on = "On", string off = "Off") =>
         new(title, hint, () => read() ? on : off, _ => write(!read()), () => write(initial));
 
+    /// <summary>Cycles through a list of values in menu order.</summary>
+    /// <typeparam name="T">Type of the stored setting and its available choices.</typeparam>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <param name="values">Choices in display order.</param>
+    /// <param name="label">Formats a stored value for the menu.</param>
+    /// <returns>Option that wraps at both ends of the list.</returns>
     static Option Choice<T>(string title, string hint, Func<T> read, Action<T> write, T initial, T[] values,
         Func<T, string> label) =>
         new(title, hint, () => label(read()),
             d => write(values[(Array.IndexOf(values, read()) + d + values.Length) % values.Length]), () => write(initial));
 
+    /// <summary>Builds a choice from an enumeration and separates words in the display names.</summary>
+    /// <typeparam name="T">Enumeration containing the available modes.</typeparam>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <returns>Option cycling through the enumeration values.</returns>
     static Option Mode<T>(string title, string hint, Func<T> read, Action<T> write, T initial = default) where T : struct, Enum =>
         Choice(title, hint, read, write, initial, Enum.GetValues<T>(),
             value => System.Text.RegularExpressions.Regex.Replace(value.ToString(), "(?<=[a-z])([A-Z])", " $1"));
 
+    /// <summary>Binds gameplay preferences to their menu actions.</summary>
+    /// <returns>Rows displayed in Game.</returns>
     Option[] GameOptions() =>
     [
         Toggle("Autoplay", "Keep playing random songs after the playlist is empty.",

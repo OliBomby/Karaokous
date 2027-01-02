@@ -8,10 +8,21 @@ internal static partial class Remote
     const int PageSize = 50;
     const int SuggestionLimit = 10;
 
+    /// <summary>Validates the guest's source selection.</summary>
+    /// <param name="value">Source name, defaulting to Both.</param>
+    /// <param name="source">Receives the parsed filter.</param>
+    /// <returns>True when the supplied source is recognized or omitted.</returns>
     static bool TrySource(string? value, out SongSource source) =>
         Enum.TryParse(value ?? nameof(SongSource.Both), ignoreCase: true, out source) && Enum.IsDefined(source);
 
     /// <summary>Use the catalog's stable artist order unless a guest requests another column.</summary>
+    /// <param name="catalog">Published song library and scan readiness signals.</param>
+    /// <param name="sort">Optional column to order by.</param>
+    /// <param name="order">Requested ordering direction.</param>
+    /// <param name="source">Optional source filter.</param>
+    /// <param name="page">One-based page number, or null for the legacy full listing.</param>
+    /// <param name="token">Cancels the wait when the guest disconnects.</param>
+    /// <returns>Requested song listing or a bad request for an invalid source or page.</returns>
     static async Task<IResult> Library(Catalog catalog, string? sort, string? order, string? source,
         int? page, CancellationToken token)
     {
@@ -31,6 +42,12 @@ internal static partial class Remote
         return ListSongs(catalog, ordered, page, search: false, descending: order == "descending");
     }
 
+    /// <summary>Waits for the selected catalog and applies the guest's search terms.</summary>
+    /// <param name="catalog">Published song library and scan readiness signals.</param>
+    /// <param name="body">JSON request containing query, source and optional page.</param>
+    /// <param name="suggest">True to return only ranked suggestions.</param>
+    /// <param name="token">Cancels the wait when the guest disconnects.</param>
+    /// <returns>Matching songs, ranked suggestions or a bad request for invalid input.</returns>
     static async Task<IResult> Search(Catalog catalog, JsonElement body, bool suggest, CancellationToken token)
     {
         if (Text(body, "query") is not string query || !TrySource(Text(body, "source"), out var source))
@@ -54,11 +71,21 @@ internal static partial class Remote
         return ListSongs(catalog, matches, page, search: true);
     }
 
-    // A guest may have saved Remote on a previous visit. Fall back to the local
-    // library if the host has since disconnected the last repository.
+    /// <summary>Resolves the requested source after catalog startup.</summary>
+    /// <param name="catalog">Published song library and scan readiness signals.</param>
+    /// <param name="source">Guest's saved source.</param>
+    /// <param name="fallbackToLocal">Whether to fall back to local songs when no remote view remains.</param>
+    /// <returns>Songs in the effective view.</returns>
     static Song[] Browse(Catalog catalog, SongSource source, bool fallbackToLocal) =>
         catalog.ForSource(fallbackToLocal && !catalog.HasRemoteSongs ? SongSource.Local : source);
 
+    /// <summary>Slices the requested page before checking recording availability.</summary>
+    /// <param name="catalog">Published song library and scan readiness signals.</param>
+    /// <param name="songs">Filtered songs in ascending order.</param>
+    /// <param name="page">One-based page number, or null for the legacy full listing.</param>
+    /// <param name="search">Whether to omit the display name for search results.</param>
+    /// <param name="descending">Whether to present the list in reverse.</param>
+    /// <returns>JSON array or paginated result with catalog status.</returns>
     static IResult ListSongs(Catalog catalog, Song[] songs, int? page, bool search, bool descending = false)
     {
         // Older themes expect the full array when they omit the page parameter.
@@ -87,7 +114,10 @@ internal static partial class Remote
         }, Json);
     }
 
-    // Keep the typeahead ranking stable without sorting or sending the entire catalog.
+    /// <summary>Ranks display-name prefixes before substrings and scattered keywords.</summary>
+    /// <param name="songs">Candidates in catalog order.</param>
+    /// <param name="query">Guest search text.</param>
+    /// <returns>Up to ten matching songs, or none for an empty query.</returns>
     internal static IEnumerable<Song> Suggestions(Song[] songs, string query)
     {
         query = query.Trim();
@@ -128,6 +158,9 @@ internal static partial class Remote
     }
 
     /// <summary>Formats a song for the phone API without exposing its local file paths.</summary>
+    /// <param name="song">Selected song and its media paths.</param>
+    /// <param name="search">Whether to omit the display name for search results.</param>
+    /// <returns>Serializable metadata and availability for one guest-visible song.</returns>
     static object Listing(Song song, bool search) => new
     {
         song.Artist,

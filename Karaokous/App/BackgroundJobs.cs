@@ -7,6 +7,11 @@ namespace Karaokous;
 /// Runs scans, loudness analysis and off-vocal exports outside the UI thread for the lifetime
 /// of the host.
 /// </summary>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="catalog">Library receiving scan results.</param>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
+/// <param name="notifications">Desktop status and error messages.</param>
+/// <param name="store">Repository catalog and media storage.</param>
 internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog, Playlist queue, Notifications notifications,
     RepositoryStore store)
     : IHostedService
@@ -23,6 +28,8 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     public Task InitialLoad { get; private set; } = Task.CompletedTask;
 
     /// <summary>Starts the initial scan without blocking display of the home menu.</summary>
+    /// <param name="cancellationToken">Host startup token, independent of the lifetime of scheduled jobs.</param>
+    /// <returns>Completed task once startup work is scheduled.</returns>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         downloads.Started += song => Post(() => notifications.Flash($"Downloading {song.Title}..."));
@@ -44,6 +51,8 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     }
 
     /// <summary>Cancels outstanding jobs and waits for their resources to be released.</summary>
+    /// <param name="cancellationToken">Host shutdown token. Cleanup waits for the jobs even if this expires.</param>
+    /// <returns>Task that completes after all active jobs have stopped.</returns>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         closing.Cancel();
@@ -86,6 +95,7 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     /// <summary>
     /// Refreshes the catalog in the background and publishes the new selection on the dispatcher.
     /// </summary>
+    /// <param name="announce">Whether to announce the scan and force a metadata refresh.</param>
     public void Scan(bool announce = true)
     {
         // Saving Paths during an earlier scan must still apply the latest folders.
@@ -108,6 +118,10 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
         scanTask = ScanLibraryAsync(startup: false, announce);
     }
 
+    /// <summary>Restores the queue at startup or refreshes the published library on a later scan.</summary>
+    /// <param name="startup">True for the initial library and queue load.</param>
+    /// <param name="announce">Whether to announce the scan and force a metadata refresh.</param>
+    /// <returns>Task completing after the scan or error notification is scheduled.</returns>
     async Task ScanLibraryAsync(bool startup, bool announce)
     {
         try
@@ -141,6 +155,7 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     /// Exports an instrumental for one song and reports completion through the desktop
     /// notifications.
     /// </summary>
+    /// <param name="song">Original song from which to export an off-vocal mix.</param>
     public void Separate(Song song)
     {
         if (!song.Available)

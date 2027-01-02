@@ -5,6 +5,9 @@ namespace Karaokous;
 /// <summary>
 /// Combines backing, optional vocals and guide tone in place on the audio reader thread.
 /// </summary>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="part">Optional singer supplying guide pitches.</param>
+/// <param name="mode">Playback context used to select the volume control.</param>
 internal sealed class AudioMixer(Settings settings, Part? part, AudioMode mode = AudioMode.Performance)
 {
     readonly Syllable[] notes = part?.Lines.SelectMany(line => line.Notes).ToArray() ?? [];
@@ -72,6 +75,9 @@ internal sealed class AudioMixer(Settings settings, Part? part, AudioMode mode =
     }
 
     /// <summary>Computes the guide tone for one note at the supplied song time.</summary>
+    /// <param name="note">Pitched syllable being played.</param>
+    /// <param name="time">Lyric time in seconds.</param>
+    /// <returns>Guide tone sample at the requested time.</returns>
     static double GuideSample(Syllable note, double time)
     {
         // Pitch 33 is A440 in the chart. Fade for 10 ms at both ends.

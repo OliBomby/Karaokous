@@ -13,6 +13,9 @@ internal sealed class TranslationDisplay
     readonly int peak;
     readonly List<string> active = [];
 
+    /// <summary>Reduces a regional or three-letter language tag to its base language.</summary>
+    /// <param name="code">Language tag from the chart or profile.</param>
+    /// <returns>Lowercase language code, retaining unknown codes.</returns>
     static string Language(string code)
     {
         string language = code.Split('-', '_')[0].ToLowerInvariant();
@@ -23,6 +26,10 @@ internal sealed class TranslationDisplay
         catch (CultureNotFoundException) { return language; }
     }
 
+    /// <summary>Selects matching captions and measures the maximum simultaneous line count.</summary>
+    /// <param name="canvas">Stage canvas used to draw the performance.</param>
+    /// <param name="settings">Active playback and display preferences.</param>
+    /// <param name="translations">Available timed translations in all languages.</param>
     public TranslationDisplay(Canvas canvas, Settings settings, Translation[] translations)
     {
         this.canvas = canvas;
@@ -49,8 +56,12 @@ internal sealed class TranslationDisplay
 
     double Margin => Math.Min(canvas.Height * .10, top ? 52 : 34);
     double Pitch => Math.Min(style.Size * scale * 1.32, canvas.Height * .24 / Math.Max(1, peak));
+
+    /// <summary>Reserved stage height including the margin, zero when no captions match.</summary>
     public double Inset => peak == 0 ? 0 : Margin + Pitch * peak;
 
+    /// <summary>Centers each active translation inside the reserved area.</summary>
+    /// <param name="time">Playback position in lyric seconds.</param>
     public void Draw(double time)
     {
         active.Clear();

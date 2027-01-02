@@ -71,7 +71,9 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Singer colors and chart hints | [LyricPreferences](Karaokous/App/LyricPreferences.cs) and [LyricStyles](Karaokous/Graphics/LyricStyles.cs) | `LyricStyleTests` |
 | UltraStar tempo changes | [TempoMap](Karaokous/Library/TempoMap.cs) and [UltraStar](Karaokous/Library/UltraStar.cs) | `TempoTests` |
 | Overlapping lines, preview slots, slides and fades | [LyricTimeline](Karaokous/Graphics/LyricTimeline.cs) | `LyricTimelineTests` and `VocalArrangementTests` |
-| How a line breaks | [LyricLayout](Karaokous/Graphics/LyricLayout.cs) and [Wrap](Karaokous/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
+| Shared lines, choruses and singer handoffs | [VocalArrangement](Karaokous/Graphics/VocalArrangement.cs) and [CombinedGrid](Karaokous/Graphics/CombinedGrid.cs) | `VocalArrangementTests` |
+| Panel scale, spacing and placement | [LyricLayout](Karaokous/Graphics/LyricLayout.cs) and [VoiceGrid](Karaokous/Graphics/VoiceGrid.cs) | `RenderingTests` and `VocalArrangementTests` |
+| How a line breaks | [LyricRows](Karaokous/Graphics/LyricRows.cs) and [Wrap](Karaokous/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
 | How a syllable lights up | [Lyrics](Karaokous/Graphics/Lyrics.cs) | `asian`, `western` and `onset` captures |
 | Glyph outlines and spacing | [TextPainter](Karaokous/Graphics/TextPainter.cs) and [Style](Karaokous/Graphics/Style.cs) | `RenderingTests`, CJK and RTL captures |
 
@@ -125,7 +127,7 @@ SDL copies samples during `AudioDevice.Queue`. Skia can hold a video frame after
 
 [LyricDisplay](Karaokous/Graphics/LyricDisplay.cs) chooses the renderer for each performance. Both renderers receive the same lyric time, so F8 does not restart audio or video. [AssRenderer](Karaokous/Graphics/AssRenderer.cs) uses the libass API exported by the bundled avfilter library. It composites the native masks into a transparent image only when the subtitle changes. The normalized renderer uses [VocalArrangement](Karaokous/Graphics/VocalArrangement.cs) to lay out singer timelines while keeping individual parts available for selection.
 
-Between slides, [Lyrics](Karaokous/Graphics/Lyrics.cs) prepares up to one missing syllable per frame for the next line change. [TextPainter](Karaokous/Graphics/TextPainter.cs) keeps the raster for screenshots and only uses a prepared texture on the GPU context that created it. The GPU also scales and fades the 400 × 68 lyric shadow as the rows move.
+Between slides, [LyricFrame](Karaokous/Graphics/LyricFrame.cs) prepares up to one missing syllable per frame for the next line change. [TextPainter](Karaokous/Graphics/TextPainter.cs) keeps the raster for screenshots and only uses a prepared texture on the GPU context that created it. The GPU also scales and fades the 400 × 68 lyric shadow as the rows move.
 
 A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The renderer asks Avalonia for another frame only if a layer requested one. A paused song stops scheduling updates. A resize, a seek or the arrival of the first decoded video frame can still change its picture.
 
@@ -135,7 +137,7 @@ A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The rendere
 2. [Desktop](Karaokous/Desktop/Desktop.cs) routes input and raises `SceneChanged` when the screen, selection or preview changes. [Navigation](Karaokous/Desktop/Navigation.cs) decides which screen to show.
 3. Enter plays the request selected in [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs). A timeout plays the first request. [Catalog](Karaokous/Library/Catalog.cs) resolves the request against the current manifest before the recording is prepared. [SongSelection](Karaokous/Screens/Singing/SongSelection.cs) parses the chart before the browser closes its preview. [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) displays the duet or group choices over the prepared [StageView](Karaokous/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
 4. [PlaybackSession.TryStart](Karaokous/Screens/Singing/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
-5. [Stage](Karaokous/Graphics/Stage.cs) samples the audio clock. [LyricLayout](Karaokous/Graphics/LyricLayout.cs) measures and wraps each line. [LyricTimeline](Karaokous/Graphics/LyricTimeline.cs) computes the visible rows at that time and [Lyrics](Karaokous/Graphics/Lyrics.cs) draws them. [SingingViewModel](Karaokous/Screens/Singing/SingingViewModel.cs) handles the pause menu and shortcuts.
+5. [Stage](Karaokous/Graphics/Stage.cs) samples the audio clock. [LyricLayout](Karaokous/Graphics/LyricLayout.cs) places the panels and [LyricRows](Karaokous/Graphics/LyricRows.cs) wraps the text to fit. [LyricFrame](Karaokous/Graphics/LyricFrame.cs) asks [LyricTimeline](Karaokous/Graphics/LyricTimeline.cs) which rows are visible and draws their shadows. [Lyrics](Karaokous/Graphics/Lyrics.cs) then paints the words and translations. [SingingViewModel](Karaokous/Screens/Singing/SingingViewModel.cs) handles the pause menu and shortcuts.
 6. After SDL plays the last buffered sample, [AudioPlayer](Karaokous/Playback/Audio/AudioPlayer.cs) posts an end event to the UI thread. Navigation finishes the turn and opens the queue or browser. [BrowserPlayback](Karaokous/Screens/Browser/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
 
 ## Three details worth knowing before editing

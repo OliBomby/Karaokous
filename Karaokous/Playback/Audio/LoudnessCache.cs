@@ -55,6 +55,10 @@ internal sealed class LoudnessCache
 
     public Level? Get(string path) => levels.GetValueOrDefault(path);
 
+    /// <summary>Records the level for one file revision in the profile cache.</summary>
+    /// <param name="path">Path to the local recording.</param>
+    /// <param name="level">Measured gain, peak and file stamp.</param>
+    /// <param name="checkpoint">Whether to persist the measurement immediately.</param>
     public void Update(string path, Level level, bool checkpoint = false)
     {
         if (Get(path) == level)

@@ -12,6 +12,9 @@ internal static partial class Ass
     /// </summary>
     sealed class SingerSymbols
     {
+        /// <summary>Identity associated with a mark in a chart legend.</summary>
+        /// <param name="Name">Display name for the part.</param>
+        /// <param name="Color">Optional accent from the singer's style.</param>
         sealed record Singer(string Name, string? Color);
 
         static readonly Regex LegendEntry = new(@"(?<marks>[^{}\\]+)\{\\r(?<style>[^}\\]+)\}(?<name>[^{}\\]+)",
@@ -23,6 +26,9 @@ internal static partial class Ass
         readonly Dictionary<string, string> byStyle = new(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> byActor = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Collects symbol assignments before distributing events to singers.</summary>
+        /// <param name="events">Dialogue and source events in script order.</param>
+        /// <param name="styles">Named styles indexed by their ASS names.</param>
         public SingerSymbols(List<Event> events, Dictionary<string, AssStyle> styles)
         {
             ReadLegends(events, styles);
@@ -50,6 +56,9 @@ internal static partial class Ass
                 InferSingers(styles);
         }
 
+        /// <summary>Registers named marks and remembers which events to omit from the lyrics.</summary>
+        /// <param name="events">Dialogue and source events in script order.</param>
+        /// <param name="styles">Named styles indexed by their ASS names.</param>
         void ReadLegends(List<Event> events, Dictionary<string, AssStyle> styles)
         {
             foreach (var cue in events)
@@ -75,8 +84,12 @@ internal static partial class Ass
             }
         }
 
-        // Without a legend, prefer consistently marked styles, then unambiguous
-        // actor names if all singers use the same style.
+        /// <summary>Resolves unambiguous marks from recurring actor and style names.</summary>
+        /// <remarks>
+        /// Without a legend, prefer consistently marked styles, then unambiguous
+        /// actor names if all singers use the same style.
+        /// </remarks>
+        /// <param name="styles">Named styles indexed by their ASS names.</param>
         void InferSingers(Dictionary<string, AssStyle> styles)
         {
             foreach (var (style, marks) in byStyle)
@@ -100,14 +113,24 @@ internal static partial class Ass
                     singers.TryAdd(group.Key, new(group.Single().Key, null));
         }
 
+        /// <summary>Distinguishes explanatory labels from sung phrases.</summary>
+        /// <param name="cue">Source event with timing, style and actor.</param>
+        /// <returns>True for an explicit legend or a recognized legend event.</returns>
         public bool IsLegend(Event cue) => cue.Effect == "legend" || legends.Contains(cue);
 
+        /// <summary>Retains an association only while all observed uses agree.</summary>
+        /// <param name="map">Actor or style lookup to update.</param>
+        /// <param name="key">Actor or style name.</param>
+        /// <param name="marks">Marks observed on this line.</param>
         static void Learn(Dictionary<string, string> map, string key, string marks)
         {
             if (key.Length > 0 && !map.TryAdd(key, marks) && map[key] != marks)
                 map[key] = "";
         }
 
+        /// <summary>Skips leading style overrides before reading singer marks.</summary>
+        /// <param name="text">Raw event text.</param>
+        /// <returns>Leading marks, or an empty string when no prefix is recognized.</returns>
         static string Prefix(string text)
         {
             var span = text.AsSpan().TrimStart();
@@ -121,13 +144,18 @@ internal static partial class Ass
             return Symbols(span);
         }
 
-        // Treat each grapheme as one symbol, including emoji variation selectors.
+        /// <summary>Checks the first Unicode scalar for a pictographic singer mark.</summary>
+        /// <param name="value">Remaining text at the start of a line.</param>
+        /// <returns>True for a valid symbol in the OtherSymbol category.</returns>
+        static bool IsMark(ReadOnlySpan<char> value) =>
+            Rune.DecodeFromUtf16(value, out var rune, out _) == System.Buffers.OperationStatus.Done &&
+            Rune.GetUnicodeCategory(rune) == UnicodeCategory.OtherSymbol;
+
+        /// <summary>Reads complete leading symbols including variation selectors.</summary>
+        /// <param name="text">Text following any initial formatting.</param>
+        /// <returns>Space-separated marks, or an empty string for invalid or excessive input.</returns>
         static string Symbols(ReadOnlySpan<char> text)
         {
-            static bool IsMark(ReadOnlySpan<char> value) =>
-                Rune.DecodeFromUtf16(value, out var rune, out _) == System.Buffers.OperationStatus.Done &&
-                Rune.GetUnicodeCategory(rune) == UnicodeCategory.OtherSymbol;
-
             if (!IsMark(text))
                 return "";
             var marks = new List<string>();
@@ -142,6 +170,12 @@ internal static partial class Ass
             return string.Join(" ", marks);
         }
 
+        /// <summary>Removes a known symbol prefix and distributes the remaining words to the named singers.</summary>
+        /// <param name="lyrics">Destination for the parsed vocal lines.</param>
+        /// <param name="cue">Source event with timing, style and actor.</param>
+        /// <param name="line">Phrase parsed from the event.</param>
+        /// <param name="accent">Optional chart color for the line.</param>
+        /// <returns>True when every mark resolved and the line was handled.</returns>
         public bool TryAdd(TimedLyrics lyrics, Event cue, Phrase line, string? accent)
         {
             var notes = line.Notes;

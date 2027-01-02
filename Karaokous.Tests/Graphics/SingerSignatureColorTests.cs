@@ -1,5 +1,6 @@
 namespace Karaokous.Tests;
 
+/// <summary>Checks name matching and the priority of chart, signature and generated colors.</summary>
 public sealed class SingerSignatureColorTests
 {
     [Theory]
@@ -28,6 +29,7 @@ public sealed class SingerSignatureColorTests
     [InlineData("Miku / Teto")]
     [InlineData("P1")]
     [InlineData("Miku Smith")]
+    [InlineData("Stumdamon")]
     public void DoesNotGuessFromPartOfANameOrAGroup(string name) =>
         Assert.Null(SingerSignatureColors.Find(name));
 

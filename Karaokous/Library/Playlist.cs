@@ -21,11 +21,20 @@ internal sealed record Upcoming(Request Entry, double StartsIn, bool Confirmed);
 /// Serializes desktop and phone edits, persists the order and exposes stable snapshots for
 /// display.
 /// </summary>
+/// <param name="settings">Profile supplying queue scheduling preferences.</param>
 internal sealed class Playlist(Settings settings)
 {
     /// <summary>On-disk request that can be resolved against the next library scan.</summary>
+    /// <param name="Id">Persistent request identity.</param>
+    /// <param name="File">Original chart path or mix key.</param>
+    /// <param name="Name">Guest name, or null for a host request.</param>
+    /// <param name="Duration">Estimated turn length in seconds.</param>
+    /// <param name="Confirmed">Whether the turn's position is fixed.</param>
+    /// <param name="MugenId">Optional chart identifier used to find moved copies.</param>
     internal record Saved(long Id, string File, string? Name, double Duration, bool Confirmed, Guid? MugenId = null);
 
+    /// <summary>Reads the previous queue before resolving any song paths.</summary>
+    /// <returns>Saved requests in queue order, or an empty array for a new profile.</returns>
     public static Saved[] LoadSaved() => Storage.Load<List<Saved>>("queue.json").ToArray();
 
     // The host and phone clients edit the same list. Each public operation
@@ -49,6 +58,7 @@ internal sealed class Playlist(Settings settings)
     /// <summary>
     /// Restores entries still present in the scanned library and resumes the request ID sequence.
     /// </summary>
+    /// <param name="library">Current songs indexed by their chart paths.</param>
     public void Restore(Song[] library)
     {
         var index = library.ToDictionary(s => s.File);
@@ -56,6 +66,8 @@ internal sealed class Playlist(Settings settings)
     }
 
     /// <summary>Resolve charts and probe recordings without holding up menu or guest snapshots.</summary>
+    /// <param name="rows">Requests in saved order.</param>
+    /// <param name="resolve">Looks up a request or returns null to skip an unavailable chart.</param>
     public void Restore(Saved[] rows, Func<Saved, Song?> resolve)
     {
         var saved = new List<Request>();

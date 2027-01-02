@@ -116,6 +116,8 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     }
 
     /// <summary>Binds the active screen and any playlist popup to the window's data templates.</summary>
+    /// <param name="screen">Screen to bind to the window.</param>
+    /// <param name="buttons">Commands scoped to this presentation of the screen.</param>
     void Show(Screen screen, MenuActions buttons)
     {
         if (Theme.Name != display.Theme)

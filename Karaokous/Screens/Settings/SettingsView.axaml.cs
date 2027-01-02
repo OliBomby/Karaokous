@@ -15,6 +15,8 @@ internal sealed partial class SettingsView : UserControl
 
     public SettingsView() => InitializeComponent();
 
+    /// <summary>Attaches the settings model and restores the active editor or preview.</summary>
+    /// <param name="e">Avalonia load event.</param>
     protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
@@ -24,6 +26,8 @@ internal sealed partial class SettingsView : UserControl
         UpdatePreview();
     }
 
+    /// <summary>Stops the preview and detaches the settings model.</summary>
+    /// <param name="e">Avalonia unload event.</param>
     protected override void OnUnloaded(RoutedEventArgs e)
     {
         if (settings != null)
@@ -34,6 +38,7 @@ internal sealed partial class SettingsView : UserControl
         base.OnUnloaded(e);
     }
 
+    /// <summary>Refreshes the sample and runs its timer only while visible effects need it.</summary>
     void UpdatePreview()
     {
         var options = settings?.Sample;
@@ -69,6 +74,8 @@ internal sealed partial class SettingsView : UserControl
         animation = DispatcherTimer.Run(DrawSample, TimeSpan.FromMilliseconds(50));
     }
 
+    /// <summary>Advances the sample clock and refreshes its image.</summary>
+    /// <returns>True to keep the timer running, false after the sample has closed.</returns>
     bool DrawSample()
     {
         if (sample == null)
@@ -78,6 +85,7 @@ internal sealed partial class SettingsView : UserControl
         return true;
     }
 
+    /// <summary>Selects the current editor contents once the control has loaded.</summary>
     void FocusField()
     {
         if (settings?.EditingField == true)
@@ -88,6 +96,9 @@ internal sealed partial class SettingsView : UserControl
             }, DispatcherPriority.Loaded);
     }
 
+    /// <summary>Updates the active editor or lyric preview when its binding changes.</summary>
+    /// <param name="sender">Settings model raising the notification.</param>
+    /// <param name="e">Name of the changed property.</param>
     void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SettingsViewModel.EditingField))

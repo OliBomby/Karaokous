@@ -12,6 +12,16 @@ internal union Screen(
     PlaylistViewModel, VocalSelectionViewModel, SingingViewModel);
 
 /// <summary>Owns screen transitions, including automatic starts after an idle timeout.</summary>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
+/// <param name="browser">Song browser and its current selection.</param>
+/// <param name="singing">Live performance screen.</param>
+/// <param name="configuration">Settings menu and its child pages.</param>
+/// <param name="music">Menu music controller.</param>
+/// <param name="notifications">Desktop status and error messages.</param>
+/// <param name="lifetime">Host shutdown coordinator.</param>
+/// <param name="jobs">Background scans, media preparation and exports.</param>
+/// <param name="catalog">Published song library and scan readiness signals.</param>
 internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewModel browser,
     SingingViewModel singing, SettingsViewModel configuration,
     MenuMusic music, Notifications notifications, IHostApplicationLifetime lifetime, BackgroundJobs jobs, Catalog catalog) : IDisposable

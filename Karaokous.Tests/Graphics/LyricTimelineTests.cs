@@ -2,6 +2,7 @@ using static Karaokous.LyricTimeline;
 
 namespace Karaokous.Tests;
 
+/// <summary>Checks how preview rows move and how fixed slots fade between lines.</summary>
 public sealed class LyricTimelineTests
 {
     static readonly Geometry Panel = new(false, 50, 1, 50, double.PositiveInfinity);

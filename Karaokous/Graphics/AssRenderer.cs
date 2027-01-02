@@ -12,6 +12,10 @@ internal sealed class AssRenderer : IDisposable
     SKRect bounds;
     int width, height;
 
+    /// <summary>Loads an ASS or SSA track and configures its fonts.</summary>
+    /// <param name="script">Original subtitle source.</param>
+    /// <param name="theme">Theme name used to resolve fonts and other assets.</param>
+    /// <param name="folder">Chart directory to check for fonts, or null.</param>
     public AssRenderer(string script, string theme, string? folder)
     {
         try
@@ -31,11 +35,17 @@ internal sealed class AssRenderer : IDisposable
             Dispose();
             throw;
         }
-
-        static nint Check(nint handle) => handle != 0 ? handle :
-            throw new InvalidDataException("Unable to initialize the subtitle track.");
     }
 
+    /// <summary>Rejects failed native allocations before passing the handle back to libass.</summary>
+    /// <param name="handle">Library, track or renderer returned by libass.</param>
+    /// <returns>The nonzero handle.</returns>
+    static nint Check(nint handle) => handle != 0 ? handle :
+        throw new InvalidDataException("Unable to initialize the subtitle track.");
+
+    /// <summary>Reuses the last composite until the masks or output dimensions change.</summary>
+    /// <param name="canvas">Stage canvas used to draw the performance.</param>
+    /// <param name="time">Playback position in lyric seconds.</param>
     public unsafe void Draw(Canvas canvas, double time)
     {
         bool resized = width != canvas.PixelWidth || height != canvas.PixelHeight;
@@ -56,6 +66,9 @@ internal sealed class AssRenderer : IDisposable
             canvas.Draw(frame, bounds, 1);
     }
 
+    /// <summary>Copies native masks into a tightly cropped image in painter's order.</summary>
+    /// <param name="images">First mask returned for this frame.</param>
+    /// <returns>Owned image, or null when no mask covers any pixels.</returns>
     unsafe SKImage? Composite(Image* images)
     {
         // Only upload the occupied rectangle. A static caption can reuse it for many frames.
@@ -94,6 +107,7 @@ internal sealed class AssRenderer : IDisposable
         return surface.Snapshot();
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         frame?.Dispose();

@@ -71,6 +71,8 @@ internal static class Loudness
     public static double Gain(string path) => Known(path)?.Factor ?? 1;
 
     /// <summary>Fast readiness check without loading the journal or opening audio tags on the UI thread.</summary>
+    /// <param name="path">Path to the local recording.</param>
+    /// <returns>True when the current profile already has a measurement for this file revision.</returns>
     public static bool IsMeasured(string path)
     {
         var current = cache;
@@ -78,10 +80,19 @@ internal static class Loudness
     }
 
     /// <summary>Measure a single requested recording and persist it without pruning the rest of the library.</summary>
+    /// <param name="path">Path to the local recording.</param>
+    /// <param name="token">Cancels the operation during shutdown.</param>
+    /// <returns>Task completing when a current measurement is available.</returns>
     public static Task PrepareAsync(string path, CancellationToken token) => IsMeasured(path)
         ? Task.CompletedTask
         : AnalyzeTrackAsync(path, writeTags: false, checkpoint: true, token);
 
+    /// <summary>Serializes measurement, optional tag writing and cache updates.</summary>
+    /// <param name="path">Path to the local recording.</param>
+    /// <param name="writeTags">Whether to write missing normalization tags.</param>
+    /// <param name="checkpoint">Whether to persist the measurement immediately.</param>
+    /// <param name="token">Cancels the operation during shutdown.</param>
+    /// <returns>Task completing after the level has been cached.</returns>
     static async Task AnalyzeTrackAsync(string path, bool writeTags, bool checkpoint, CancellationToken token)
     {
         await worker.WaitAsync(token).ConfigureAwait(false);
@@ -168,6 +179,7 @@ internal static class Loudness
     /// <param name="catalog">Library to measure. A rescan during analysis invalidates cleanup.</param>
     /// <param name="settings">Live normalization and tag-writing preferences.</param>
     /// <param name="token">Stops measurement when the host closes.</param>
+    /// <returns>Task completing when the current scan of recording levels finishes.</returns>
     public static async Task AnalyzeAsync(Catalog catalog, Settings settings, CancellationToken token)
     {
         var levels = Cache;

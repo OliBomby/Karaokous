@@ -7,6 +7,8 @@ internal sealed partial class SettingsOptions
     int sourceIndex;
     Repository? Source => settings.Repositories.Sources.ElementAtOrDefault(sourceIndex);
 
+    /// <summary>Groups catalog connections, updates and local media preferences.</summary>
+    /// <returns>Submenus and actions displayed under Repositories.</returns>
     Section[] RepositorySections()
     {
         var config = settings.Repositories;
@@ -27,16 +29,21 @@ internal sealed partial class SettingsOptions
                     Filter, () => { config.Collection = ""; Rescan(); })
             ])
         ];
-
-        void Filter(int step)
-        {
-            string[] collections = ["", .. jobs.Collections];
-            int i = Array.IndexOf(collections, config.Collection);
-            config.Collection = collections[(i + step + collections.Length) % collections.Length];
-            Rescan();
-        }
     }
 
+    /// <summary>Cycles through known Mugen collections and rescans the library.</summary>
+    /// <param name="step">Signed number of positions to move through the choices.</param>
+    void Filter(int step)
+    {
+        var config = settings.Repositories;
+        string[] collections = ["", .. jobs.Collections];
+        int i = Array.IndexOf(collections, config.Collection);
+        config.Collection = collections[(i + step + collections.Length) % collections.Length];
+        Rescan();
+    }
+
+    /// <summary>Connects a server and schedules its initial catalog update.</summary>
+    /// <param name="address">Server name or URL entered by the host.</param>
     void AddRepository(string address)
     {
         var config = settings.Repositories;
@@ -47,55 +54,81 @@ internal sealed partial class SettingsOptions
         jobs.UpdateRepositories(Source);
     }
 
+    /// <summary>Saves repository changes before refreshing the library in the background.</summary>
     void Rescan()
     {
         settings.Save();
         jobs.Scan(false);
     }
 
-    Option[] ManageRepositories()
+    /// <summary>Cycles through configured connections without modifying them.</summary>
+    /// <param name="step">Signed number of positions to move through the choices.</param>
+    void SelectRepository(int step)
+    {
+        int length = settings.Repositories.Sources.Length;
+        sourceIndex = length == 0 ? 0 : (sourceIndex + step + length) % length;
+    }
+
+    /// <summary>Changes whether the selected connection contributes to the catalog.</summary>
+    /// <param name="enabled">True to include the connection on the next scan.</param>
+    void SetEnabled(bool enabled)
+    {
+        if (Source is not { } source)
+            return;
+
+        source.Enabled = enabled;
+        Rescan();
+    }
+
+    /// <summary>Disconnects a repository while retaining its downloaded files.</summary>
+    /// <param name="source">Connection to remove from the profile.</param>
+    void RemoveRepository(Repository source)
     {
         var config = settings.Repositories;
-
-        void Select(int step)
-        {
-            int length = config.Sources.Length;
-            sourceIndex = length == 0 ? 0 : (sourceIndex + step + length) % length;
-        }
-
-        Option Confirm(string title, string hint, Action<Repository> action, string keyword) =>
-            new(title, hint, () => Source?.Name ?? "None", _ =>
-            {
-                if (Source is not { } source)
-                    return;
-                edit(title, $"{source.Name} - {hint}", "", value =>
-                {
-                    if (value != keyword)
-                        throw new ArgumentException($"Type {keyword} to confirm or Esc to cancel");
-                    action(source);
-                });
-            }, () => { });
-
-        return [
-            new("Repository", "Choose which repository the settings and actions below apply to.",
-                () => Source?.Name ?? "None", Select, () => sourceIndex = 0),
-            Switch("Enabled", "Include this repository's songs in the library and its charts in catalog updates.",
-                () => Source?.Enabled == true, v =>
-                {
-                    if (Source != null)
-                    {
-                        Source.Enabled = v;
-                        Rescan();
-                    }
-                }, true),
-            Confirm("Clear cached media", "Type CLEAR to remove recordings and off-vocal mixes. Queued songs keep both.",
-                jobs.ClearRecordings, "CLEAR"),
-            Confirm("Remove repository", "Type REMOVE to disconnect. Cached files are kept.", source =>
-            {
-                config.Sources = config.Sources.Where(s => s != source).ToArray();
-                sourceIndex = 0;
-                Rescan();
-            }, "REMOVE")
-        ];
+        config.Sources = config.Sources.Where(item => item != source).ToArray();
+        sourceIndex = 0;
+        Rescan();
     }
+
+    /// <summary>Builds a repository action that prompts before making a change.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="action">Operation to apply to the selected repository after confirmation.</param>
+    /// <param name="keyword">Exact word required to confirm the operation.</param>
+    /// <returns>Menu row showing the currently selected connection.</returns>
+    Option Confirm(string title, string hint, Action<Repository> action, string keyword) =>
+        new(title, hint, () => Source?.Name ?? "None",
+            _ => RequestConfirmation(title, hint, action, keyword), () => { });
+
+    /// <summary>Captures the current connection and asks the host to confirm the action.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="action">Operation to apply to the selected repository after confirmation.</param>
+    /// <param name="keyword">Exact word required to confirm the operation.</param>
+    void RequestConfirmation(string title, string hint, Action<Repository> action, string keyword)
+    {
+        if (Source is not { } source)
+            return;
+
+        edit(title, $"{source.Name} - {hint}", "", value =>
+        {
+            if (value != keyword)
+                throw new ArgumentException($"Type {keyword} to confirm or Esc to cancel");
+
+            action(source);
+        });
+    }
+
+    /// <summary>Binds management commands to the currently selected connection.</summary>
+    /// <returns>Repository selector, enable switch and confirmed actions.</returns>
+    Option[] ManageRepositories() =>
+    [
+        new("Repository", "Choose which repository the settings and actions below apply to.",
+            () => Source?.Name ?? "None", SelectRepository, () => sourceIndex = 0),
+        Switch("Enabled", "Include this repository's songs in the library and its charts in catalog updates.",
+            () => Source?.Enabled == true, SetEnabled, true),
+        Confirm("Clear cached media", "Type CLEAR to remove recordings and off-vocal mixes. Queued songs keep both.",
+            jobs.ClearRecordings, "CLEAR"),
+        Confirm("Remove repository", "Type REMOVE to disconnect. Cached files are kept.", RemoveRepository, "REMOVE")
+    ];
 }

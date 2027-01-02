@@ -74,6 +74,9 @@ internal static class UltraStar
     }
 
     /// <summary>Assigns shared lines to every active singer without creating empty parts.</summary>
+    /// <param name="voices">Destination phrase lists by singer number.</param>
+    /// <param name="active">Singers named by the current player marker.</param>
+    /// <param name="phrases">Lines since the previous player marker.</param>
     static void AddToVoices(SortedDictionary<int, List<Phrase>> voices, int[] active, List<Phrase> phrases)
     {
         if (phrases.Count == 0)
@@ -110,6 +113,7 @@ internal static class UltraStar
     /// <param name="rows">Chart rows for this section, excluding the player markers.</param>
     /// <param name="tempo">Absolute tick-to-second mapping for this section.</param>
     /// <param name="relative">Whether note ticks are relative to the preceding line break.</param>
+    /// <returns>Timed phrases from the current singer section.</returns>
     static List<Phrase> ReadPhrases(ReadOnlySpan<string> rows, TempoMap tempo, bool relative)
     {
         var phrases = new List<Phrase>();

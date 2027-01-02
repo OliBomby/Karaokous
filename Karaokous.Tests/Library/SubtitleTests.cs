@@ -2,6 +2,7 @@ using System.IO.Compression;
 
 namespace Karaokous.Tests;
 
+/// <summary>Checks how subtitle readers preserve sung text, timing and singer identities.</summary>
 public sealed class SubtitleTests
 {
     [Fact]

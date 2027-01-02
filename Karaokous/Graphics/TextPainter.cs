@@ -6,6 +6,12 @@ namespace Karaokous;
 internal union GlyphImage(StageImage, SKImage);
 
 /// <summary>A drawable text run with layout metrics separate from its padded bitmap.</summary>
+/// <param name="Image">Raster or stage image owned by this glyph.</param>
+/// <param name="Advance">Horizontal layout advance.</param>
+/// <param name="Height">Height before transparent padding.</param>
+/// <param name="Padding">Transparent margin on each side.</param>
+/// <param name="InkBounds">Bounds of visible letters relative to the center.</param>
+/// <param name="Pixels">Number of raster pixels charged to the cache.</param>
 internal sealed record Glyph(GlyphImage Image, double Advance, double Height, double Padding, SKRect InkBounds,
     int Pixels) : IDisposable
 {
@@ -40,6 +46,7 @@ internal sealed record Glyph(GlyphImage Image, double Advance, double Height, do
 }
 
 /// <summary>Caches shaped runs and places them at fractional stage coordinates.</summary>
+/// <param name="canvas">Stage canvas used to draw the performance.</param>
 internal sealed class TextPainter(Canvas canvas) : IDisposable
 {
     const int CachePixelBudget = 12_000_000;
@@ -54,6 +61,10 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     public (double X, double Width)[] Measure(Syllable[] notes, Style style) => type.Measure(notes, style);
 
     /// <summary>Prepares at most one missing syllable. Returns true if it used this frame's budget.</summary>
+    /// <param name="notes">Syllables to prepare in display order.</param>
+    /// <param name="style">Default text style.</param>
+    /// <param name="inks">Optional per-syllable styles in the same order as the notes.</param>
+    /// <returns>True if a new glyph was prepared, false when all were cached.</returns>
     public bool PrepareLyric(Syllable[] notes, Style style, LyricStyles.Ink[]? inks = null)
     {
         for (int i = 0; i < notes.Length; i++)
@@ -82,6 +93,7 @@ internal sealed class TextPainter(Canvas canvas) : IDisposable
     /// <param name="style">Theme font, fill and outline.</param>
     /// <param name="lyric">Whether the run uses lyric rendering and fractional positioning.</param>
     /// <param name="italic">Whether to slant upright glyphs while preserving their advances.</param>
+    /// <returns>Cached glyph owned by the painter.</returns>
     public Glyph Raster(string text, Style style, bool lyric, bool italic = false)
     {
         var key = (text, style, lyric, italic);

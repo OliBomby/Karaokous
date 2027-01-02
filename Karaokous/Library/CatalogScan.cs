@@ -16,6 +16,14 @@ internal sealed class CatalogScan
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault
     };
 
+    /// <summary>Metadata and file stamps used to decide whether to reuse a chart entry.</summary>
+    /// <param name="Modified">Chart modification time in UTC ticks.</param>
+    /// <param name="FolderStamp">Parent directory modification time in UTC ticks.</param>
+    /// <param name="Song">Resolved catalog entry.</param>
+    /// <param name="Version">Cache schema version.</param>
+    /// <param name="Subtitle">Associated subtitle path when using a manifest.</param>
+    /// <param name="LyricsStamp">Subtitle modification time in UTC ticks.</param>
+    /// <param name="LyricsHash">Content fingerprint used to reuse the voice count.</param>
     sealed record Cached(long Modified, long FolderStamp, Song Song, int Version,
         string? Subtitle = null, long LyricsStamp = 0, string? LyricsHash = null);
 
@@ -27,13 +35,29 @@ internal sealed class CatalogScan
     readonly ParallelOptions parallel;
     readonly bool force;
 
-    // Both startup snapshots must use the same sources, filters and downloads.
+    /// <summary>Collection filter captured at the start of this scan.</summary>
+    /// <remarks>
+    /// Both startup snapshots must use the same sources, filters and downloads.
+    /// </remarks>
     public string Collection { get; }
+
+    /// <summary>Repository identifiers eligible for on-demand transfers.</summary>
     public HashSet<string> OnlineRepositories { get; }
+
+    /// <summary>Recording paths present when the scan began.</summary>
     public HashSet<string> CachedMedia { get; }
+
+    /// <summary>Whether any remote manifests were deferred after reading queued charts.</summary>
     public bool HasRemaining => remote.Count > 0;
+
+    /// <summary>Snapshot of entries successfully read or reused so far.</summary>
     public Song[] Songs => fresh.Values.Select(c => c.Song).ToArray();
 
+    /// <summary>Discovers charts and reads local files before processing queued remote requests.</summary>
+    /// <param name="folders">Local song directories to scan.</param>
+    /// <param name="config">Repository settings, or null for a local-only scan.</param>
+    /// <param name="force">True to bypass cached chart metadata.</param>
+    /// <param name="token">Cancels the operation during shutdown.</param>
     public CatalogScan(string[] folders, RepositorySettings? config, bool force, CancellationToken token)
     {
         var repositories = config?.Sources.Where(r => r.Enabled).ToArray() ?? [];
@@ -63,6 +87,7 @@ internal sealed class CatalogScan
     }
 
     /// <summary>Read only the remote manifests needed to restore requests before local browsing starts.</summary>
+    /// <param name="rows">Saved requests updated with known Mugen identifiers from earlier scans.</param>
     public void ReadQueued(Playlist.Saved[] rows)
     {
         var missing = new HashSet<Guid>();
@@ -91,6 +116,7 @@ internal sealed class CatalogScan
         Parallel.ForEach(candidates, parallel, Read);
     }
 
+    /// <summary>Reads the remaining remote manifests and saves changed cache entries.</summary>
     public void Complete()
     {
         Parallel.ForEach(remote, parallel, Read);
@@ -99,6 +125,8 @@ internal sealed class CatalogScan
             Storage.Save("catalog.json", fresh, CacheOptions);
     }
 
+    /// <summary>Reuses an unchanged cache entry or reads one chart, logging unreadable files.</summary>
+    /// <param name="path">Path to the chart.</param>
     void Read(string path)
     {
         try
@@ -128,8 +156,12 @@ internal sealed class CatalogScan
         }
     }
 
-    // Replacing an archive changes directory stamps and may change tags.
-    // Only the lyrics determine how many parts the chart contains.
+    /// <summary>Refreshes manifest metadata and reuses the voice count for unchanged subtitle content.</summary>
+    /// <param name="path">Path to the manifest or standalone bundle.</param>
+    /// <param name="stamp">Manifest modification time in UTC ticks.</param>
+    /// <param name="dir">Parent directory timestamp in UTC ticks.</param>
+    /// <param name="previous">Reusable entry from an earlier scan, if any.</param>
+    /// <returns>Cache entry with current metadata and subtitle stamps.</returns>
     Cached ReadManifest(string path, long stamp, long dir, Cached? previous)
     {
         var (song, subtitle) = index.Lookup(path);
@@ -140,8 +172,9 @@ internal sealed class CatalogScan
             subtitle, File.GetLastWriteTimeUtc(subtitle).Ticks, hash);
     }
 
-    // A repository can have tens of thousands of songs but just a handful of downloads.
-    // List the cache once per folder instead of testing every possible recording on disk.
+    /// <summary>Enumerates existing downloads once per folder.</summary>
+    /// <param name="folders">Repository media directories.</param>
+    /// <returns>Set of media paths using platform filename comparison.</returns>
     public static HashSet<string> CachedFiles(IEnumerable<string> folders)
     {
         var files = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -151,8 +184,10 @@ internal sealed class CatalogScan
         return files;
     }
 
-    // Connected repositories have a known layout. Their lyrics and tags are only
-    // read through manifests, so don't walk those directories looking for charts.
+    /// <summary>Looks only in the known manifest directories of connected repositories.</summary>
+    /// <param name="repositories">Enabled repository connections.</param>
+    /// <param name="token">Cancels the operation during shutdown.</param>
+    /// <returns>Distinct paths of available manifests.</returns>
     static HashSet<string> RepositoryCharts(Repository[] repositories, CancellationToken token)
     {
         var paths = new HashSet<string>();
@@ -175,6 +210,10 @@ internal sealed class CatalogScan
         return paths;
     }
 
+    /// <summary>Discovers supported charts recursively under local song directories.</summary>
+    /// <param name="roots">Root directories to search.</param>
+    /// <param name="paths">Destination for absolute chart paths.</param>
+    /// <param name="token">Cancels the operation during shutdown.</param>
     static void Collect(IEnumerable<string> roots, HashSet<string> paths, CancellationToken token)
     {
         var options = new EnumerationOptions

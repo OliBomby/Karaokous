@@ -18,6 +18,9 @@ internal static partial class Ass
     static readonly Regex Position = new(@"^(?:Sample KM\s*)?\[(?:Up|Down)\](?:\s*-\s*(.+))?$", RegexOptions.IgnoreCase);
     static readonly Regex Hex = new(@"&?H([A-Fa-f0-9]{6,8})", RegexOptions.IgnoreCase);
 
+    /// <summary>Reorders the color components in an ASS hexadecimal value.</summary>
+    /// <param name="value">Style color in BGR or alpha-BGR order.</param>
+    /// <returns>RGB color in #RRGGBB form, or null if unrecognized.</returns>
     static string? Color(string value)
     {
         if (Hex.Match(value) is not { Success: true } match)
@@ -26,49 +29,98 @@ internal static partial class Ass
         return "#" + bgr[^2..] + bgr[^4..^2] + bgr[^6..^4];
     }
 
+    /// <summary>A dialogue or source comment before singer assignment.</summary>
+    /// <param name="Start">Start time in seconds.</param>
+    /// <param name="End">End time in seconds.</param>
+    /// <param name="Style">Referenced style name.</param>
+    /// <param name="Actor">Actor or speaker label.</param>
+    /// <param name="Effect">Effect identifying karaoke, translation or other content.</param>
+    /// <param name="Text">Text with override tags intact.</param>
+    /// <param name="Source">Whether the script stored this as a comment.</param>
     sealed record Event(double Start, double End, string Style, string Actor, string Effect, string Text, bool Source);
 
+    /// <summary>Style hints retained by the lyric renderer.</summary>
+    /// <param name="Accent">Optional singer color.</param>
+    /// <param name="Bold">Whether to use bold weight.</param>
+    /// <param name="Italic">Whether to slant letters.</param>
+    /// <param name="Underline">Whether to underline letters.</param>
     sealed record AssStyle(string? Accent = null, bool Bold = false, bool Italic = false, bool Underline = false);
 
+    /// <summary>Locates a script section or inserts its header when missing.</summary>
+    /// <param name="lines">Script lines updated in place.</param>
+    /// <param name="header">Bracketed section name.</param>
+    /// <param name="fallback">Insertion index for a missing section.</param>
+    /// <returns>Index of the section header.</returns>
+    static int Section(List<string> lines, string header, int fallback)
+    {
+        int index = lines.FindIndex(line => line.Trim().Equals(header, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+            return index;
+        lines.Insert(fallback, header);
+        return fallback;
+    }
+
+    /// <summary>Replaces all occurrences of a field in one script section.</summary>
+    /// <param name="lines">Script lines updated in place.</param>
+    /// <param name="section">Index of the section header.</param>
+    /// <param name="field">Field name without the colon.</param>
+    /// <param name="value">Replacement value, or null to remove the field.</param>
+    static void SetField(List<string> lines, int section, string field, string? value)
+    {
+        int i = section + 1;
+        while (i < lines.Count && !lines[i].TrimStart().StartsWith('['))
+        {
+            if (lines[i].TrimStart().StartsWith(field + ":", StringComparison.OrdinalIgnoreCase))
+                lines.RemoveAt(i);
+            else
+                i++;
+        }
+        if (value != null)
+            lines.Insert(section + 1, $"{field}: {value}");
+    }
+
     /// <summary>Keep the original styles, cues and editor settings, changing only the title and media.</summary>
+    /// <param name="song">Original subtitle song.</param>
+    /// <param name="audio">New off-vocal recording path.</param>
+    /// <returns>Edited script using the source line endings.</returns>
     public static string OffVocal(Song song, string audio)
     {
         string text = Charts.ReadText(song.File);
         string newline = text.Contains("\r\n") ? "\r\n" : "\n";
         var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
 
-        int Section(string header, int fallback)
-        {
-            int index = lines.FindIndex(line => line.Trim().Equals(header, StringComparison.OrdinalIgnoreCase));
-            if (index >= 0)
-                return index;
-            lines.Insert(fallback, header);
-            return fallback;
-        }
-
-        void Set(int section, string field, string? value)
-        {
-            int i = section + 1;
-            while (i < lines.Count && !lines[i].TrimStart().StartsWith('['))
-            {
-                if (lines[i].TrimStart().StartsWith(field + ":", StringComparison.OrdinalIgnoreCase))
-                    lines.RemoveAt(i);
-                else
-                    i++;
-            }
-            if (value != null)
-                lines.Insert(section + 1, $"{field}: {value}");
-        }
-
-        int script = Section("[Script Info]", 0);
-        Set(script, "Title", song.Title + " (Off-vocal)");
+        int script = Section(lines, "[Script Info]", 0);
+        SetField(lines, script, "Title", song.Title + " (Off-vocal)");
         int next = lines.FindIndex(script + 1, line => line.TrimStart().StartsWith('['));
-        int project = Section("[Aegisub Project Garbage]", next < 0 ? lines.Count : next);
-        Set(project, "Video File", Path.GetFileName(song.Video));
-        Set(project, "Audio File", Path.GetFileName(audio));
+        int project = Section(lines, "[Aegisub Project Garbage]", next < 0 ? lines.Count : next);
+        SetField(lines, project, "Video File", Path.GetFileName(song.Video));
+        SetField(lines, project, "Audio File", Path.GetFileName(audio));
         return string.Join(newline, lines);
     }
 
+    /// <summary>One comma-delimited record interpreted using the active Format declaration.</summary>
+    /// <param name="Fields">Column names in script order.</param>
+    /// <param name="Values">Values with embedded commas preserved in the final column.</param>
+    readonly record struct Record(string[] Fields, string[] Values)
+    {
+        /// <summary>Looks up an ASS column by name regardless of case.</summary>
+        /// <param name="name">Column name from the format declaration.</param>
+        /// <returns>Trimmed column text, or an empty string for a missing column.</returns>
+        public string Field(string name)
+        {
+            for (int i = 0; i < Values.Length; i++)
+                if (Fields[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+                    return Values[i].Trim();
+
+            return "";
+        }
+    }
+
+    /// <summary>Separates sung events from legends, translations and alternate scripts.</summary>
+    /// <param name="text">ASS or SSA source.</param>
+    /// <param name="tags">Metadata dictionary updated with fields present in the chart.</param>
+    /// <param name="folder">Optional chart folder for subtitle fonts.</param>
+    /// <returns>Timed parts and captions, with the original script when it has visible dialogue.</returns>
     public static Chart Read(string text, Dictionary<string, string> tags, string? folder = null)
     {
         string section = "";
@@ -113,35 +165,28 @@ internal static partial class Ass
             if (type is not ("style" or "dialogue" or "comment"))
                 continue;
 
-            var values = body.Split(',', fields.Length);
-            string Field(string name)
-            {
-                for (int i = 0; i < values.Length; i++)
-                    if (fields[i].Equals(name, StringComparison.OrdinalIgnoreCase))
-                        return values[i].Trim();
-                return "";
-            }
+            var record = new Record(fields, body.Split(',', fields.Length));
 
             if (type == "style")
             {
-                string? primary = Color(Field("PrimaryColour")), secondary = Color(Field("SecondaryColour"));
+                string? primary = Color(record.Field("PrimaryColour")), secondary = Color(record.Field("SecondaryColour"));
                 string? accent = string.Equals(primary, "#FFFFFF", StringComparison.OrdinalIgnoreCase)
                     ? secondary : primary ?? secondary;
-                styles[Field("Name")] = new(accent, TimedLyrics.Bold(Field("Bold")),
-                    Field("Italic") is "-1" or "1", Field("Underline") is "-1" or "1");
+                styles[record.Field("Name")] = new(accent, TimedLyrics.Bold(record.Field("Bold")),
+                    record.Field("Italic") is "-1" or "1", record.Field("Underline") is "-1" or "1");
             }
             else if (section == "[events]")
             {
-                string effect = Field("Effect").ToLowerInvariant();
+                string effect = record.Field("Effect").ToLowerInvariant();
                 bool source = type == "comment";
                 bool roman = effect == "romanization";
                 bool translated = effect.StartsWith("translation:", StringComparison.Ordinal);
                 if (source && !roman && !translated && effect is not ("karaoke" or "legend") || effect == "credits" || effect.StartsWith("template"))
                     continue;
 
-                string actor = Field("Name");
-                var cue = new Event(TimedLyrics.Time(Field("Start")), TimedLyrics.Time(Field("End")),
-                    Field("Style"), actor.Length > 0 ? actor : Field("Actor"), effect, Field("Text"), source);
+                string actor = record.Field("Name");
+                var cue = new Event(TimedLyrics.Time(record.Field("Start")), TimedLyrics.Time(record.Field("End")),
+                    record.Field("Style"), actor.Length > 0 ? actor : record.Field("Actor"), effect, record.Field("Text"), source);
                 // Keep auxiliary events away from singer inference and the Mugen template detector.
                 if (roman)
                     romanizations[(cue.Start, cue.End, cue.Style, cue.Actor)] = cue;
@@ -199,6 +244,12 @@ internal static partial class Ass
         };
     }
 
+    /// <summary>Resolves choir, numbered voices, actor names and shared positions in priority order.</summary>
+    /// <param name="lyrics">Destination for the parsed vocal lines.</param>
+    /// <param name="cue">Source event with timing, style and actor.</param>
+    /// <param name="line">Parsed phrase to distribute.</param>
+    /// <param name="color">Optional singer accent.</param>
+    /// <param name="singerStyle">Whether the style name can identify a singer.</param>
     static void AddLine(TimedLyrics lyrics, Event cue, Phrase line, string? color, bool singerStyle)
     {
         if (cue.Style.Contains("choir", StringComparison.OrdinalIgnoreCase))
@@ -241,37 +292,71 @@ internal static partial class Ass
         lyrics.Add(named ? cue.Style : "P1", line, color: color);
     }
 
-    static Syllable[] ParseText(Event cue, AssStyle basis, Dictionary<string, AssStyle> styles)
+    /// <summary>Interprets karaoke timing and emphasis without executing effects.</summary>
+    /// <param name="cue">Source event with timing, style and actor.</param>
+    /// <param name="basis">Default style at the start of the event.</param>
+    /// <param name="styles">Named styles indexed by their ASS names.</param>
+    /// <returns>Sung syllables with any attached readings.</returns>
+    static Syllable[] ParseText(Event cue, AssStyle basis, Dictionary<string, AssStyle> styles) =>
+        new CueReader(cue, basis, styles).Read();
+
+    /// <summary>Keeps drawing mode, timing and pending text local to one event.</summary>
+    /// <param name="cue">Source event with timing, style and actor.</param>
+    /// <param name="basis">Default style at the start of the event.</param>
+    /// <param name="styles">Named styles indexed by their ASS names.</param>
+    sealed class CueReader(Event cue, AssStyle basis, Dictionary<string, AssStyle> styles)
     {
-        var notes = new List<Syllable>();
-        var buffer = new StringBuilder();
-        var style = basis;
-        var bufferedStyle = style;
-        double start = cue.Start, end = cue.Start;
-        bool timed = false, drawing = false;
+        readonly List<Syllable> notes = [];
+        readonly StringBuilder buffer = new();
+        readonly AssStyle defaultStyle = basis;
+        AssStyle style = basis;
+        AssStyle bufferedStyle = basis;
+        double start = cue.Start;
+        double end = cue.Start;
+        bool timed;
+        bool drawing;
 
-        // Keep tokens and timing tags as slices of the cue until we need the displayed word.
-        foreach (var match in Token.EnumerateMatches(cue.Text))
+        /// <summary>Processes literal text and override blocks in script order.</summary>
+        /// <returns>Syllables with the final hold limited to the event's visible end.</returns>
+        public Syllable[] Read()
         {
-            var token = cue.Text.AsSpan(match.Index, match.Length);
-            if (token[0] != '{')
+            // Keep tokens and timing tags as slices of the cue until we need the displayed word.
+            foreach (var match in Token.EnumerateMatches(cue.Text))
             {
-                if (drawing)
-                    continue;
-                // A style override can come before the next timing tag, while
-                // the previous syllable is still waiting to be flushed.
-                if (buffer.Length > 0 && bufferedStyle != style)
-                    Flush();
-                if (buffer.Length == 0)
-                    bufferedStyle = style;
-                if (token.Contains('\\'))
-                    buffer.Append(token.ToString().Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
-                else
-                    buffer.Append(token);
-                continue;
+                var token = cue.Text.AsSpan(match.Index, match.Length);
+                if (token[0] == '{')
+                    ApplyOverrides(token[1..^1]);
+                else if (!drawing)
+                    Append(token);
             }
+            Flush();
+            // A final held syllable can run well beyond the event's visible end.
+            // Preserve the onset and all earlier syllables when shortening that tail.
+            if (notes.Count > 0 && notes[^1].Start < cue.End && notes[^1].End > cue.End)
+                notes[^1] = notes[^1] with { End = cue.End };
+            return notes.ToArray();
+        }
 
-            var overrides = token[1..^1];
+        /// <summary>Preserves the style of buffered words across changes before the next timing tag.</summary>
+        /// <param name="token">Literal event text outside a drawing or override.</param>
+        void Append(ReadOnlySpan<char> token)
+        {
+            // A style override can come before the next timing tag, while
+            // the previous syllable is still waiting to be flushed.
+            if (buffer.Length > 0 && bufferedStyle != style)
+                Flush();
+            if (buffer.Length == 0)
+                bufferedStyle = style;
+            if (token.Contains('\\'))
+                buffer.Append(token.ToString().Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
+            else
+                buffer.Append(token);
+        }
+
+        /// <summary>Advances the lyric clock and applies supported drawing and style changes.</summary>
+        /// <param name="overrides">Contents of one override block without braces.</param>
+        void ApplyOverrides(ReadOnlySpan<char> overrides)
+        {
             foreach (var command in Override.EnumerateMatches(overrides))
             {
                 var tag = overrides.Slice(command.Index, command.Length);
@@ -296,28 +381,23 @@ internal static partial class Ass
                         drawing = int.TryParse(argument, out int mode) && mode > 0;
                         continue;
                     case 'r':
-                        style = styles.GetValueOrDefault(argument) ?? basis;
+                        style = styles.GetValueOrDefault(argument) ?? defaultStyle;
                         drawing = false;
                         break;
                     case 'b':
-                        style = style with { Bold = argument == "" ? basis.Bold : TimedLyrics.Bold(argument) };
+                        style = style with { Bold = argument == "" ? defaultStyle.Bold : TimedLyrics.Bold(argument) };
                         break;
                     case 'i':
-                        style = style with { Italic = argument == "" ? basis.Italic : argument != "0" };
+                        style = style with { Italic = argument == "" ? defaultStyle.Italic : argument != "0" };
                         break;
                     case 'u':
-                        style = style with { Underline = argument == "" ? basis.Underline : argument != "0" };
+                        style = style with { Underline = argument == "" ? defaultStyle.Underline : argument != "0" };
                         break;
                 }
             }
         }
-        Flush();
-        // A final held syllable can run well beyond the event's visible end.
-        // Preserve the onset and all earlier syllables when shortening that tail.
-        if (notes.Count > 0 && notes[^1].Start < cue.End && notes[^1].End > cue.End)
-            notes[^1] = notes[^1] with { End = cue.End };
-        return notes.ToArray();
 
+        /// <summary>Commits the pending word or extends its previous syllable with another reading.</summary>
         void Flush()
         {
             string word = buffer.ToString();

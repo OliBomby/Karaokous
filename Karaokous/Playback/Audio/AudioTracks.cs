@@ -97,12 +97,17 @@ internal sealed class AudioTracks
     /// <summary>Checks the recording name for a recognized instrumental or off-vocal suffix.</summary>
     public static bool IsAlternate(string audio) => Alternate.IsMatch(Path.GetFileNameWithoutExtension(audio));
 
+    /// <summary>Derives the standard generated mix filename without touching the file.</summary>
+    /// <param name="audio">Original recording path.</param>
+    /// <returns>Sibling path ending in .off-vocal.ogg.</returns>
     public static string OffVocalPath(string audio) => Path.ChangeExtension(audio, "off-vocal.ogg");
 
     /// <summary>
     /// Resolves a generated chart's sibling to recover the original recording even if its name
     /// differs.
     /// </summary>
+    /// <param name="chart">Generated companion chart path.</param>
+    /// <returns>Source audio path, or null when the original cannot be resolved.</returns>
     static string? OriginalRecording(string chart)
     {
         if (!Charts.IsOffVocal(chart))
@@ -131,6 +136,8 @@ internal sealed class AudioTracks
     /// Enumerates the original, explicit instrumental and neighboring candidate mixes in
     /// selection order.
     /// </summary>
+    /// <param name="song">Selected song and its media paths.</param>
+    /// <returns>Candidate recording paths in selection order.</returns>
     public static IEnumerable<string> Mixes(Song song)
     {
         yield return song.Audio;

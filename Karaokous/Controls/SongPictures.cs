@@ -7,12 +7,16 @@ namespace Karaokous;
 /// Keeps a small working set of song pictures for the browser and queue. Requests
 /// live on the dispatcher. Only file access, decoding and scaling run on workers.
 /// </summary>
+/// <param name="theme">Theme name used to resolve artwork.</param>
 internal sealed class SongPictures(string theme) : IDisposable
 {
     /// <summary>A carousel cover with either a wide photo or a repeating tile for the browser.</summary>
     internal sealed record Picture(Bitmap Cover, double Aspect, Bitmap? Background = null, SKImage? Tile = null);
 
     /// <summary>Identifies a file at the rounded screen width used to size its cached images.</summary>
+    /// <param name="File">Source artwork or recording path.</param>
+    /// <param name="ScreenWidth">Target width in physical pixels.</param>
+    /// <param name="RecordingStamp">Recording modification time in ticks, or null for a separate image.</param>
     readonly record struct Key(string File, int ScreenWidth, long? RecordingStamp = null);
 
     const int Capacity = 24;
@@ -37,6 +41,8 @@ internal sealed class SongPictures(string theme) : IDisposable
     public Picture? Get(string? file) => TryGet(file, out var picture) ? picture : null;
 
     /// <summary>Prefer chart artwork, then embedded pictures or a cached repository video frame.</summary>
+    /// <param name="song">Selected song and its media paths.</param>
+    /// <returns>Cached cover, or null if unavailable or still loading.</returns>
     public Picture? GetCover(Song song)
     {
         if (song.Cover != null || song.Background != null)
@@ -46,6 +52,10 @@ internal sealed class SongPictures(string theme) : IDisposable
         return picture;
     }
 
+    /// <summary>Requests the best available still image for the browser.</summary>
+    /// <param name="song">Current selection, or null for an empty browser.</param>
+    /// <param name="picture">Receives the cached artwork, or null if none is available yet.</param>
+    /// <returns>False only while a requested image is still loading.</returns>
     public bool TryBackground(Song? song, out Picture? picture)
     {
         if (song == null || song.Background != null || song.Cover != null || song.Video != null)
@@ -54,6 +64,10 @@ internal sealed class SongPictures(string theme) : IDisposable
         return TryRecording(song, out picture);
     }
 
+    /// <summary>Looks for embedded art or a preview frame from a cached repository recording.</summary>
+    /// <param name="song">Selected song and its media paths.</param>
+    /// <param name="picture">Receives the cached artwork, or null if none is available yet.</param>
+    /// <returns>False only while a requested image is still loading.</returns>
     bool TryRecording(Song song, out Picture? picture)
     {
         picture = null;
@@ -163,6 +177,8 @@ internal sealed class SongPictures(string theme) : IDisposable
     /// Creates a carousel cover and selects a zooming photo or a repeating tile from the original
     /// dimensions.
     /// </summary>
+    /// <param name="key">Requested file revision and target size.</param>
+    /// <returns>Decoded cover and background, or null for an unreadable source.</returns>
     Picture? Decode(Key key)
     {
         using var bitmap = key.RecordingStamp == null ? Load(key.File) : CoverArt.FromRecording(key.File);

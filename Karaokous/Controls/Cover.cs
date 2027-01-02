@@ -10,6 +10,13 @@ namespace Karaokous;
 /// <summary>
 /// Positions a selectable cover and its optional reflection in the carousel or playlist.
 /// </summary>
+/// <param name="image">Artwork displayed on the cover.</param>
+/// <param name="name">Accessible label for the song.</param>
+/// <param name="command">Command invoked when selected.</param>
+/// <param name="width">Unprojected image width.</param>
+/// <param name="height">Unprojected image height.</param>
+/// <param name="index">Position in the song or request list.</param>
+/// <param name="carouselLength">Song count for carousel projection, zero for a flat playlist cover.</param>
 internal sealed class Cover(Bitmap image, string name, ICommand command, double width, double height,
     int index, int carouselLength = 0) : ObservableObject
 {
@@ -44,6 +51,9 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
     public double ReflectionShade => 1 - (1 - Shade) * Math.Sqrt(.4);
 
     /// <summary>Resolves cover art with a themed placeholder when a song has no usable image.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="song">Selected song and its media paths.</param>
+    /// <returns>Image and aspect ratio, or null if even the placeholder is unavailable.</returns>
     public static (Bitmap Image, double Aspect)? Artwork(MenuTheme theme, Song song)
     {
         if (theme.Songs.GetCover(song) is { } picture)

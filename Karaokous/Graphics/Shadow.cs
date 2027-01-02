@@ -3,12 +3,16 @@ using SkiaSharp;
 namespace Karaokous;
 
 /// <summary>Builds the soft contrast mask behind lyrics and notices.</summary>
+/// <param name="canvas">Stage canvas used to draw the performance.</param>
+/// <param name="preferences">Lyric shadow strength.</param>
 internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDisposable
 {
     const int Width = 400;
     const int Height = 68;
     public const double SideInset = .06 * Canvas.Width;
     public const double MaskHeight = Span * Canvas.Width;
+
+    /// <summary>Height of the centered notification mask in stage units.</summary>
     public const double SingleLineHeight = 2 * TopInset * Canvas.Width;
 
     // Vertical coordinates are fractions of the reference canvas width,
@@ -19,9 +23,13 @@ internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDis
     const double HalfBand = .031;
 
     /// <summary>Text extent relative to the current lyric baseline, including readings above or a translation below.</summary>
+    /// <param name="HalfWidth">Unscaled distance to either horizontal edge.</param>
+    /// <param name="Top">Upper extent relative to the anchor.</param>
+    /// <param name="Bottom">Lower extent relative to the anchor.</param>
+    /// <param name="Fade">Band opacity relative to the whole mask.</param>
     internal readonly record struct Band(double HalfWidth, double Top, double Bottom, double Fade = 1)
     {
-        // Quantize only the cache key. Draw using the actual preview opacity.
+        /// <summary>Band with opacity quantized to avoid rebuilding the mask on every fade step.</summary>
         public Band CacheKey => this with { Fade = (int)(Fade * 32) / 32d };
     }
 
@@ -30,6 +38,13 @@ internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDis
     (Band Current, Band Next, Band Later, int Opacity) last;
 
     /// <summary>Positions the mask and adjusts its strength for the visible lines.</summary>
+    /// <param name="x">Horizontal anchor in stage units.</param>
+    /// <param name="y">Vertical anchor in stage units.</param>
+    /// <param name="scale">Panel scale.</param>
+    /// <param name="alpha">Visibility from zero to one.</param>
+    /// <param name="current">Band anchored at the first visible line.</param>
+    /// <param name="next">Optional band for the next preview.</param>
+    /// <param name="later">Optional band for the second preview.</param>
     public void Draw(double x, double y, double scale, double alpha, Band current, Band next = default, Band later = default)
     {
         double halfWidth = Math.Max(current.HalfWidth, Math.Max(next.HalfWidth, later.HalfWidth)) + SideInset;
@@ -52,6 +67,9 @@ internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDis
     }
 
     /// <summary>Centers a static mask on a single notification or a taller guest notice.</summary>
+    /// <param name="textWidth">Width of the notice in stage units.</param>
+    /// <param name="singleLine">True for a short notice, false for a two-line guest prompt.</param>
+    /// <returns>Bitmap owned by the caller.</returns>
     public static SKBitmap CreateMask(double textWidth, bool singleLine)
     {
         var bitmap = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul);
@@ -64,6 +82,13 @@ internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDis
     }
 
     /// <summary>Rebuilds the mask for the current text widths and transition between rows.</summary>
+    /// <param name="pixels">Destination BGRA pixel buffer.</param>
+    /// <param name="halfWidth">Horizontal mask extent from its center.</param>
+    /// <param name="span">Mask height as a fraction of canvas width.</param>
+    /// <param name="current">Band anchored at the first visible line.</param>
+    /// <param name="next">Optional band for the next preview.</param>
+    /// <param name="later">Optional band for the second preview.</param>
+    /// <param name="percent">Peak opacity from zero to 100.</param>
     static void FillMask(Span<byte> pixels, double halfWidth, double span, Band current, Band next, Band later, int percent)
     {
         double maxOpacity = percent / 100d;
@@ -71,15 +96,12 @@ internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDis
         {
             // Increase the canvas area for readings, keeping the soft edges at their original size.
             double y = (row + .5) * span / Height - TopInset + current.Top / Canvas.Width;
-            double Top(Band line) => Smooth((y - (line.Top / Canvas.Width - HalfBand)) / SoftEdge);
-            double Bottom(Band line) => Smooth((line.Bottom / Canvas.Width + HalfBand - y) / SoftEdge);
-
-            double currentBottom = Bottom(current);
-            double nextTop = Top(next), nextBottom = Bottom(next);
-            double laterTop = Top(later);
-            double currentBand = currentBottom + Top(current) - 1;
+            double currentBottom = BottomCoverage(current, y);
+            double nextTop = TopCoverage(next, y), nextBottom = BottomCoverage(next, y);
+            double laterTop = TopCoverage(later, y);
+            double currentBand = currentBottom + TopCoverage(current, y) - 1;
             double nextBand = nextBottom + nextTop - 1;
-            double laterBand = Bottom(later) + laterTop - 1;
+            double laterBand = BottomCoverage(later, y) + laterTop - 1;
             double overlap = Math.Max(0, currentBottom + nextTop - 1);
             double laterOverlap = Math.Max(0, nextBottom + laterTop - 1);
 
@@ -102,6 +124,18 @@ internal sealed class Shadow(Canvas canvas, LyricPreferences preferences) : IDis
             }
         }
     }
+
+    /// <summary>Softens the upper edge of a shadow band.</summary>
+    /// <param name="line">Band being sampled.</param>
+    /// <param name="y">Vertical position as a fraction of canvas width.</param>
+    /// <returns>Coverage factor at the sampled height.</returns>
+    static double TopCoverage(Band line, double y) => Smooth((y - (line.Top / Canvas.Width - HalfBand)) / SoftEdge);
+
+    /// <summary>Softens the lower edge of a shadow band.</summary>
+    /// <param name="line">Band being sampled.</param>
+    /// <param name="y">Vertical position as a fraction of canvas width.</param>
+    /// <returns>Coverage factor at the sampled height.</returns>
+    static double BottomCoverage(Band line, double y) => Smooth((line.Bottom / Canvas.Width + HalfBand - y) / SoftEdge);
 
     /// <summary>Computes the horizontal fade beyond the text edge.</summary>
     static double HorizontalMask(double textHalfWidth, double distance)

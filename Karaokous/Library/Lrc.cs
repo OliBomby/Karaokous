@@ -9,6 +9,11 @@ internal static class Lrc
     static readonly Regex Word = new(@"<(\d+:\d+(?:\.\d+)?)>");
     static readonly Regex Header = new(@"^\[(\w+):(.*)\]$");
 
+    /// <summary>Parses line and word timestamps with the file's timing offset.</summary>
+    /// <param name="text">LRC contents.</param>
+    /// <param name="tags">Metadata dictionary updated with fields present in the chart.</param>
+    /// <param name="duration">Recording duration in seconds for the final line, or zero when unknown.</param>
+    /// <returns>Timed chart with repeated timestamps expanded.</returns>
     public static Chart Read(string text, Dictionary<string, string> tags, double duration)
     {
         var lines = new List<(double Start, string Text)>();

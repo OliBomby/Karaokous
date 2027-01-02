@@ -46,4 +46,17 @@ public sealed class LyricTextTests
         Assert.Collection(Wrap.Rows(words, [100, 100], 160), row => Assert.Single(row), row => Assert.Single(row));
         Assert.Single(Wrap.Rows(brief, [100, 100], 160));
     }
+
+    [Theory]
+    [InlineData("あ", "さ", 2)]
+    [InlineData("カ", "ラ", 2)]
+    [InlineData("明", "日", 2)]
+    [InlineData("空", "。", 1)]
+    [InlineData("hel", "lo", 1)]
+    public void WrappingWithoutSpacesAllowsKanaAndHanBreaksButKeepsPunctuation(string first, string second, int rows)
+    {
+        Syllable[] notes = [new(0, 1, first), new(1, 2, second)];
+
+        Assert.Equal(rows, Wrap.Rows(notes, [100, 100], 160).Count());
+    }
 }

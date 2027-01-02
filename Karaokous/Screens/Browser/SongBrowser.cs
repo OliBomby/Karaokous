@@ -6,6 +6,8 @@ namespace Karaokous;
 /// Maintains the library subset, search query and cursor independently of artwork and
 /// playback.
 /// </summary>
+/// <param name="catalog">Published song library and scan readiness signals.</param>
+/// <param name="settings">Active profile and playback preferences.</param>
 internal sealed class SongBrowser(Catalog catalog, Settings settings)
 {
     /// <summary>A focus target in the browser's vertical navigation order.</summary>
@@ -42,6 +44,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     /// Picks from eligible visible songs without changing manual selection or playing flagged
     /// charts.
     /// </summary>
+    /// <returns>Random available song, or null when no playable candidate remains.</returns>
     public Song? PickForAutoplay()
     {
         if (playable.Length == 0)
@@ -149,6 +152,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public void FocusSongs() => Focus = Row.Songs;
 
     /// <summary>Stop vertical navigation at the playlist and details rows.</summary>
+    /// <param name="direction">Signed movement, negative for the previous item and positive for the next.</param>
     public void MoveFocus(int direction)
     {
         Focus = (Row)Math.Clamp((int)Focus + direction, (int)Row.Playlist, (int)Row.Details);
@@ -160,6 +164,8 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     public void ChangeFilter(int direction) => filter = (filter + direction + Filters.Length) % Filters.Length;
 
+    /// <summary>Cycles the browser's library source and refreshes the available songs.</summary>
+    /// <param name="direction">Signed movement, negative for the previous item and positive for the next.</param>
     public void ChangeSource(int direction)
     {
         if (!catalog.HasRemoteSongs)
@@ -210,6 +216,8 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     public void FocusPlaylist() => Focus = Row.Playlist;
 
     /// <summary>Formats the primary label for the selected song or an empty result.</summary>
+    /// <param name="song">Current song, or null for an empty selection.</param>
+    /// <returns>Artist and title with status markers, or guidance for an empty result.</returns>
     public string Title(Song? song)
     {
         if (song == null)
@@ -230,6 +238,9 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     /// <summary>
     /// Describes the focused browser row, including its current sort, filter or queue state.
     /// </summary>
+    /// <param name="song">Current selection, if any.</param>
+    /// <param name="queueCount">Number of queued requests.</param>
+    /// <returns>Contextual prompt or current filter label.</returns>
     public string Caption(Song? song, int queueCount)
     {
         return Focus switch

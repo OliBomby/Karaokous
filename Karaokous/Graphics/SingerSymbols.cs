@@ -7,6 +7,10 @@ internal static class SingerSymbols
     const string Shapes = "●★▲■♥◆♣♠▼✚☀☾✿✖♪☂♞✦○☆△□♡◇♧♤♜✤◎☃◀▶◢◣◥◤" +
                           "☁♕♙❖✉⚑✂✈☘☕✽✓✺❄✪✩✸❀✱✶❋⚙☑♟♫♩⚓☻☺➤✎✫⚡";
 
+    /// <summary>Keeps chart marks and fills gaps from unused symbols when enabled.</summary>
+    /// <param name="parts">Selected parts in picker order.</param>
+    /// <param name="options">Lyric display preferences for the performance.</param>
+    /// <returns>Marks by lead singer, empty outside combined mode or when disabled.</returns>
     public static Dictionary<Part, string> Assign(Part[] parts, LyricPreferences options)
     {
         var symbols = new Dictionary<Part, string>();

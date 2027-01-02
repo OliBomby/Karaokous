@@ -19,6 +19,9 @@ internal static class Storage
     /// <summary>
     /// Reads a profile value, falling back to a new instance when saved data is unavailable.
     /// </summary>
+    /// <typeparam name="T">Profile type with a constructor that supplies default values.</typeparam>
+    /// <param name="file">Filename relative to the profile directory.</param>
+    /// <returns>The saved value, or a new instance if the file is missing, unreadable or invalid.</returns>
     public static T Load<T>(string file) where T : new()
     {
         try
@@ -36,6 +39,10 @@ internal static class Storage
     }
 
     /// <summary>Writes the new JSON before replacing the previous profile file.</summary>
+    /// <typeparam name="T">Type used to serialize the profile data.</typeparam>
+    /// <param name="file">Filename relative to the profile directory.</param>
+    /// <param name="contents">Value to serialize.</param>
+    /// <param name="options">Optional serializer settings for this file.</param>
     public static void Save<T>(string file, T contents, JsonSerializerOptions? options = null)
     {
         Directory.CreateDirectory(Home);

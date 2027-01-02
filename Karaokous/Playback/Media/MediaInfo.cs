@@ -10,12 +10,17 @@ namespace Karaokous;
 /// <param name="Height">Source height in pixels, or zero for audio only.</param>
 internal sealed record MediaInfo(double Duration, int Width, int Height)
 {
+    /// <summary>Whether the recording has an audio stream.</summary>
     public bool HasAudio { get; init; }
+
+    /// <summary>Index of the first attached image stream, or null if absent.</summary>
     public int? CoverStream { get; init; }
 
     static readonly ConcurrentDictionary<(string, long), MediaInfo> Cache = new();
 
     /// <summary>Scheduling uses the entire recording, independent of chart start and end markers.</summary>
+    /// <param name="song">Selected song and its media paths.</param>
+    /// <returns>Full duration in seconds from the recording or its catalog entry before download.</returns>
     public static double DurationOf(Song song) =>
         !song.Available ? song.Duration : Probe(song.Audio).Duration;
 
@@ -27,6 +32,8 @@ internal sealed record MediaInfo(double Duration, int Width, int Height)
     /// <summary>
     /// Reads stream dimensions, timing and the index of the first attached picture.
     /// </summary>
+    /// <param name="file">Local media path for the probe.</param>
+    /// <returns>Measured duration, video dimensions and stream information.</returns>
     static MediaInfo Read(string file)
     {
         // Metadata can contain repeated keys (e.g. DATE). Only ask for

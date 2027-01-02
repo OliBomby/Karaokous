@@ -5,21 +5,32 @@ using static Karaokous.Canvas;
 namespace Karaokous;
 
 /// <summary>One displayed request with its selection state and formatted start time.</summary>
+/// <param name="Title">Full request caption.</param>
+/// <param name="Time">Formatted start time, or null for a menu action.</param>
+/// <param name="Face">Theme text style name.</param>
+/// <param name="Step">Vertical distance between rows.</param>
+/// <param name="TextHeight">Target caption height.</param>
+/// <param name="Lift">Selection offset applied to the row.</param>
+/// <param name="Command">Action for this request, or null for a placeholder.</param>
 internal sealed record PlaylistRow(string Title, string? Time, string Face, double Step, double TextHeight,
     Thickness Lift, ICommand? Command)
 {
+    /// <summary>Caption shortened to fit without changing the full request title.</summary>
     public string DisplayTitle { get; init; } = Title;
 }
 
 /// <summary>
 /// Reconciles host selection and popup actions with concurrent edits from guest phones.
 /// </summary>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
 internal sealed class PlaylistViewModel(Playlist queue) : ScreenViewModel
 {
     /// <summary>Requests navigation to the browser or playback of a specific queue entry.</summary>
     public readonly record struct Result(Request? Play = null, bool Browse = false, bool Continue = false);
 
     const int VisibleRows = 7;
+
+    /// <summary>Horizontal space available for the request caption in theme units.</summary>
     public const double TitleWidth = .675 * Width;
 
     string? backgroundPath;
@@ -39,6 +50,10 @@ internal sealed class PlaylistViewModel(Playlist queue) : ScreenViewModel
     public bool Full { get; private set; }
 
     /// <summary>Projects a consistent queue snapshot into menu rows, covers and commands.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="actions">Commands scoped to this presentation of the screen.</param>
+    /// <param name="height">Available screen height in theme units.</param>
+    /// <returns>The updated screen model for the view.</returns>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height)
     {
         Background = theme.Picture(backgroundPath);
@@ -85,7 +100,15 @@ internal sealed class PlaylistViewModel(Playlist queue) : ScreenViewModel
         return this;
     }
 
-    // At the minimum scale, shorten the credits before sacrificing the song title.
+    /// <summary>Preserves the song title by shortening long credits and guest names first.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="face">Theme text style name.</param>
+    /// <param name="height">Target text height in theme units.</param>
+    /// <param name="number">One-based queue position.</param>
+    /// <param name="entry">Requested song and optional guest name.</param>
+    /// <param name="remote">Suffix for an uncached recording, otherwise empty.</param>
+    /// <param name="full">Complete request caption.</param>
+    /// <returns>Caption that fits the request column.</returns>
     static string FitTitle(MenuTheme theme, string face, double height, int number, Request entry, string remote, string full)
     {
         double width = TitleWidth * theme.Label(face, "...").Height / (MenuTheme.MinLabelScale * height);

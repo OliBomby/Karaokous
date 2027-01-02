@@ -22,6 +22,10 @@ internal sealed partial class MainWindow : Window
     bool escapeHeld;
 
     /// <summary>Connects the host services to the window and its input and display events.</summary>
+    /// <param name="desktop">Input and screen coordinator.</param>
+    /// <param name="display">Owner of the stage canvas and display settings.</param>
+    /// <param name="notifications">Desktop status and error messages.</param>
+    /// <param name="menus">Presenter that binds the active screen to the window.</param>
     public MainWindow(Desktop desktop, Display display, Notifications notifications, MenuPresenter menus)
     {
         InitializeComponent();
@@ -146,6 +150,8 @@ internal sealed partial class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>Routes key presses to the desktop and tracks held shortcuts.</summary>
+    /// <param name="e">Key event and modifier state.</param>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -206,6 +212,8 @@ internal sealed partial class MainWindow : Window
         RepeatArrow(held);
     });
 
+    /// <summary>Releases the held key so the next press is a new interaction.</summary>
+    /// <param name="e">Released key and modifier state.</param>
     protected override void OnKeyUp(KeyEventArgs e)
     {
         if (e.Key == Key.Escape)

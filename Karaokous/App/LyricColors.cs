@@ -21,8 +21,11 @@ internal static class LyricColors
         ["#000000"] = "Black"
     };
 
+    /// <summary>Color values in menu order, starting with the empty theme choice.</summary>
     public static readonly string[] Choices = [.. Names.Keys];
 
-    // Preserve colors saved by older versions even when they aren't one of the presets.
+    /// <summary>Preserves non-preset values saved by earlier versions.</summary>
+    /// <param name="value">Saved theme or RGB choice.</param>
+    /// <returns>Preset name, or Custom for an unlisted color.</returns>
     public static string Label(string value) => Names.GetValueOrDefault(value, "Custom");
 }

@@ -84,6 +84,11 @@ internal static partial class Remote
     }
 
     /// <summary>Reads JSON actions even when a legacy theme sends a form content type.</summary>
+    /// <param name="action">Guest API operation.</param>
+    /// <param name="request">Incoming HTTP request.</param>
+    /// <param name="catalog">Published song library and scan readiness signals.</param>
+    /// <param name="queue">Playlist shared by the host and guest requests.</param>
+    /// <returns>HTTP response for the requested action.</returns>
     static async Task<IResult> Handle(string action, HttpRequest request, Catalog catalog, Playlist queue)
     {
         JsonElement body;

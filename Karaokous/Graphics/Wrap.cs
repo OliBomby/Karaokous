@@ -9,11 +9,12 @@ internal static class Wrap
     const double MinimumRowSeconds = .5;
 
     /// <summary>
-    /// Splits a phrase into timed rows at word boundaries when it exceeds the available width.
+    /// Splits a wide phrase at word boundaries or between eligible unspaced syllables.
     /// </summary>
     /// <param name="notes">Timed syllables in chart order.</param>
     /// <param name="widths">One measured advance per syllable, in the same units as the available width.</param>
     /// <param name="available">Maximum width of one displayed line.</param>
+    /// <returns>Rows in singing order, or the original phrase if it already fits.</returns>
     public static IEnumerable<Syllable[]> Rows(Syllable[] notes, double[] widths, double available)
     {
         if (widths.Sum() <= available)
@@ -30,15 +31,18 @@ internal static class Wrap
     }
 
     /// <summary>
-    /// Finds legal breaks even when spaces fall on different sides of syllable boundaries.
+    /// Allows breaks at spaces or after kana and Han characters in unspaced lyrics.
+    /// A break inferred from the script must keep following punctuation on the same row.
     /// </summary>
+    /// <param name="notes">Syllables in singing order.</param>
+    /// <returns>Candidate break indices including zero and the phrase length.</returns>
     static IEnumerable<int> WordBoundaries(Syllable[] notes)
     {
         // Charts can put a space at the end of one syllable, at the beginning
         // of the next, or in a syllable of its own.
         yield return 0;
         bool afterSpace = false;
-        bool afterCjk = false;
+        bool previousEndsInKanaOrHan = false;
 
         for (int i = 0; i < notes.Length; i++)
         {
@@ -46,11 +50,14 @@ internal static class Wrap
 
             if (!string.IsNullOrWhiteSpace(text))
             {
-                if (i > 0 && (afterSpace || char.IsWhiteSpace(text[0]) || afterCjk && !char.IsPunctuation(text[0])))
+                bool spaceBetween = afterSpace || char.IsWhiteSpace(text[0]);
+                bool canBreakWithoutSpace = previousEndsInKanaOrHan && !char.IsPunctuation(text[0]);
+
+                if (i > 0 && (spaceBetween || canBreakWithoutSpace))
                     yield return i;
 
                 afterSpace = false;
-                afterCjk = text[^1] is >= '぀' and <= 'ヿ' or >= '㐀' and <= '鿿';
+                previousEndsInKanaOrHan = IsKanaOrHan(text[^1]);
             }
 
             if (text.Length > 0 && char.IsWhiteSpace(text[^1]))
@@ -61,9 +68,23 @@ internal static class Wrap
     }
 
     /// <summary>
+    /// Matches the Hiragana and Katakana blocks (U+3040–U+30FF) and the range from
+    /// CJK Unified Ideographs Extension A through the main Han block (U+3400–U+9FFF).
+    /// </summary>
+    /// <param name="character">Last character of the preceding nonblank syllable.</param>
+    /// <returns>True if a break can follow this character without a space.</returns>
+    static bool IsKanaOrHan(char character) =>
+        character is >= '\u3040' and <= '\u30FF' or >= '\u3400' and <= '\u9FFF';
+
+    /// <summary>
     /// Scores candidate rows from the end of the phrase so each break accounts for the rows that
     /// follow.
     /// </summary>
+    /// <param name="notes">Syllables in singing order.</param>
+    /// <param name="widths">Measured width of each syllable.</param>
+    /// <param name="available">Width available for one row.</param>
+    /// <param name="breaks">Candidate boundary indices, including the end of the phrase.</param>
+    /// <returns>The next boundary to use from each candidate starting position.</returns>
     static int[] ChooseBreaks(Syllable[] notes, double[] widths, double available, int[] breaks)
     {
         // Prefix widths make it cheap to measure any proposed row.
@@ -117,6 +138,9 @@ internal static class Wrap
     /// <summary>
     /// Favors breathing space between words and a sustained syllable at the end of a row.
     /// </summary>
+    /// <param name="notes">Syllables of the original phrase.</param>
+    /// <param name="end">Exclusive end index of the proposed row.</param>
+    /// <returns>Reduction in the row's penalty, zero at the end of the phrase.</returns>
     static double BreakReward(Syllable[] notes, int end)
     {
         if (end == notes.Length)

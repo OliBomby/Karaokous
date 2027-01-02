@@ -7,6 +7,9 @@ using Microsoft.Extensions.Hosting;
 namespace Karaokous;
 
 /// <summary>Owns Avalonia startup and coordinates the window's lifetime with the .NET host.</summary>
+/// <param name="host">Desktop service host started on the dispatcher.</param>
+/// <param name="browser">Whether to open directly in the browser.</param>
+/// <param name="play">Optional chart to open after startup.</param>
 internal sealed class KaraokeApplication(IHost host, bool browser, string? play) : Application
 {
     /// <summary>

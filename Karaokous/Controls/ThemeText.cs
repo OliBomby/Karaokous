@@ -20,24 +20,36 @@ internal sealed class ThemeText : Control
 
     public static readonly StyledProperty<string?> TextProperty =
         AvaloniaProperty.Register<ThemeText, string?>(nameof(Text));
+
+    /// <summary>Avalonia binding for the mark next to a singer's name.</summary>
     public static readonly StyledProperty<string?> SymbolProperty =
         AvaloniaProperty.Register<ThemeText, string?>(nameof(Symbol));
+
+    /// <summary>Avalonia binding for a per-label fill override.</summary>
     public static readonly StyledProperty<System.Drawing.Color?> TextColorProperty =
         AvaloniaProperty.Register<ThemeText, System.Drawing.Color?>(nameof(TextColor));
     public static readonly StyledProperty<string> FaceProperty =
         AvaloniaProperty.Register<ThemeText, string>(nameof(Face), "mainmenu_comment");
     public static readonly StyledProperty<double> ZoomProperty =
         AvaloniaProperty.Register<ThemeText, double>(nameof(Zoom), 1);
+
+    /// <summary>Avalonia binding for the single-line contrast mask.</summary>
     public static readonly StyledProperty<bool> LyricShadowProperty =
         AvaloniaProperty.Register<ThemeText, bool>(nameof(LyricShadow));
     public static readonly StyledProperty<TextAlignment> AlignmentProperty =
         AvaloniaProperty.Register<ThemeText, TextAlignment>(nameof(Alignment));
 
     public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
+
+    /// <summary>Optional singer mark rendered alongside the text.</summary>
     public string? Symbol { get => GetValue(SymbolProperty); set => SetValue(SymbolProperty, value); }
+
+    /// <summary>Optional fill override for a singer's label.</summary>
     public System.Drawing.Color? TextColor { get => GetValue(TextColorProperty); set => SetValue(TextColorProperty, value); }
     public string Face { get => GetValue(FaceProperty); set => SetValue(FaceProperty, value); }
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
+
+    /// <summary>Whether to draw the lyric contrast mask behind this label.</summary>
     public bool LyricShadow { get => GetValue(LyricShadowProperty); set => SetValue(LyricShadowProperty, value); }
     public TextAlignment Alignment { get => GetValue(AlignmentProperty); set => SetValue(AlignmentProperty, value); }
 
@@ -60,6 +72,8 @@ internal sealed class ThemeText : Control
         return new Size(ink.Advance * Zoom, ink.Height * Zoom);
     }
 
+    /// <summary>Draws the shaped label and any requested shadow inside the control.</summary>
+    /// <param name="context">Avalonia drawing context for the current pass.</param>
     public override void Render(DrawingContext context)
     {
         if (Ink is not { } ink || ink.Advance <= 0)

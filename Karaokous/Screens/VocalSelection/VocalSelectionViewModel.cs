@@ -7,6 +7,8 @@ namespace Karaokous;
 /// <summary>
 /// Lets singers select parts and previews their placement before committing a playlist turn.
 /// </summary>
+/// <param name="selection">Selected song and available vocal parts.</param>
+/// <param name="lyrics">Optional preferences for singer colors and symbols.</param>
 internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPreferences? lyrics = null) : ScreenViewModel
 {
     /// <summary>Indicates whether to keep selecting, start singing or cancel the turn.</summary>
@@ -23,6 +25,9 @@ internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPref
     int Quit => names.Length + 1;
 
     /// <summary>Distinguish different singers with the same display name.</summary>
+    /// <param name="parts">Vocal parts in chart order.</param>
+    /// <param name="options">Optional preferences used to select marks.</param>
+    /// <returns>One distinct name and optional mark for each part in picker order.</returns>
     static (string Name, string? Symbol)[] PartNames(Part[] parts, LyricPreferences? options)
     {
         bool singleLead = parts.Count(p => !p.Backing) == 1;
@@ -111,7 +116,22 @@ internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPref
         return this;
     }
 
+    /// <summary>Uses the stage palette for singer buttons only.</summary>
+    /// <param name="index">Button index with Start at zero.</param>
+    /// <returns>Singer accent, or null for a command or unassigned part.</returns>
+    System.Drawing.Color? SingerColor(int index)
+    {
+        if (index == 0 || index == Quit || colors == null)
+            return null;
+        var part = selection.Chart.Parts[index - 1];
+        return colors.TryGetValue(part, out var color) ? color : null;
+    }
+
     /// <summary>Places group choices in the same grid used by the lyric renderer.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="height">Available screen height in theme units.</param>
+    /// <param name="choose">Creates a command for a button index.</param>
+    /// <returns>Measured popup with singer and action rows.</returns>
     PopupViewModel Group(MenuTheme theme, double height, Func<int, ICommand> choose)
     {
         var grid = VoiceGrid.Fit(names.Length, height);
@@ -120,14 +140,6 @@ internal sealed class VocalSelectionViewModel(SongSelection selection, LyricPref
         double panelHeight = lines * step;
 
         colors ??= lyrics == null ? [] : new LyricStyles(theme.Style, lyrics).Palette(selection.Chart.Parts);
-        System.Drawing.Color? SingerColor(int index)
-        {
-            if (index == 0 || index == Quit)
-                return null;
-            var part = selection.Chart.Parts[index - 1];
-            return colors.TryGetValue(part, out var color) ? color : null;
-        }
-
         // Preserve the open space either side of each name in the original theme.
         double widest = names.Select((label, i) =>
             theme.Label(PopupViewModel.Face(cursor == i + 1), label.Name, SingerColor(i + 1), label.Symbol).Advance).Max();
