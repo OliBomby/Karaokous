@@ -387,6 +387,12 @@ public sealed class RepositoryTests
 
         File.WriteAllText(path, Manifest.Replace("artist", "072da98b-1111-2222-3333-555555555555"));
         Assert.Equal("Unknown artist", Charts.Read(path).Song.Artist);
+
+        // Selection only needs the current subtitles. An explicit reload also reads edited tags.
+        var choice = new SongSelection(path, null, selected: song);
+        Assert.Equal(song.Artist, choice.Song.Artist);
+        choice.Reload();
+        Assert.Equal("Unknown artist", choice.Song.Artist);
     }
 
     [AvaloniaFact]

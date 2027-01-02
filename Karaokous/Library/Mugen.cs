@@ -68,13 +68,13 @@ internal static class Mugen
         return candidates.FirstOrDefault(File.Exists) ?? (external == null ? null : Path.Combine(external, name));
     }
 
-    public static (Song, Chart) Read(string key)
+    public static (Song, Chart) Read(string key, Song? selected = null)
     {
         string file = ManifestPath(key);
-        var (song, lyrics) = Resolve(file, new Tags(Root(file)), null);
+        var (song, lyrics) = Resolve(file, null, null, selected);
         if (key != file)
         {
-            song = OffVocal(song);
+            song = selected ?? OffVocal(song);
             if (!File.Exists(song.Audio))
                 throw new InvalidDataException("The generated off-vocal mix is no longer cached");
         }
@@ -84,7 +84,7 @@ internal static class Mugen
         return (song with { Voices = chart.Parts.Length }, chart);
     }
 
-    static (Song Song, string Lyrics) Resolve(string file, Tags tags, Repository? repository)
+    static (Song Song, string Lyrics) Resolve(string file, Tags? tags, Repository? repository, Song? selected = null)
     {
         using var doc = JsonDocument.Parse(Charts.ReadText(file));
         var manifest = doc.RootElement;
@@ -109,6 +109,17 @@ internal static class Mugen
 
         string audio = Media(root, recording, repository?.MediaFolder) ??
             throw new InvalidDataException("Missing Mugen media");
+        Guid? id = Guid.TryParse(Field(data, "kid"), out var kid) && kid != Guid.Empty ? kid : null;
+        // Playback already has the metadata from the scan. Verify the manifest
+        // still describes the prepared recording without indexing its tags again.
+        if (selected != null)
+        {
+            if (selected.MugenId != id || selected.SourceMedia != audio)
+                throw new InvalidDataException("The selected recording changed. Refresh the library and try again.");
+            return (selected, lyrics);
+        }
+
+        tags ??= new Tags(root);
         data.TryGetProperty("titles", out var titles);
         data.TryGetProperty("tags", out var groups);
         string Label(string type) => groups.ValueKind == JsonValueKind.Object && groups.TryGetProperty(type, out var ids)
@@ -122,7 +133,7 @@ internal static class Mugen
         var song = new Song(file, artist, title, audio)
         {
             Id = Charts.ChartId(file),
-            MugenId = Guid.TryParse(Field(data, "kid"), out var kid) && kid != Guid.Empty ? kid : null,
+            MugenId = id,
             Repository = repository?.Id,
             Video = Charts.IsVideo(recording) ? audio : null,
             Duration = Charts.Number(Field(media, "duration")),

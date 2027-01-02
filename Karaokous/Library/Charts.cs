@@ -15,13 +15,14 @@ internal static class Charts
 
     /// <summary>Loads a chart and its catalog entry from one song file.</summary>
     /// <param name="file">Path to a chart or Mugen manifest.</param>
+    /// <param name="selected">Already resolved catalog metadata for playback, when available.</param>
     /// <returns>The catalog entry and the complete chart, including vocal parts and section markers.</returns>
-    public static (Song Song, Chart Chart) Read(string file)
+    public static (Song Song, Chart Chart) Read(string file, Song? selected = null)
     {
         file = Path.GetFullPath(file);
 
         if (IsManifest(file))
-            return Mugen.Read(file);
+            return Mugen.Read(file, selected);
         if (file.EndsWith(".kfn", StringComparison.OrdinalIgnoreCase))
             return KaraFun.Read(file);
 
