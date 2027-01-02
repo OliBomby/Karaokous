@@ -574,18 +574,57 @@ public sealed class RepositoryTests
         var catalog = new Catalog(settings);
         var queue = new Playlist(settings);
         bool published = false;
-        catalog.Scan([profile.Songs], token: token, restoreQueue: queue, localReady: () =>
+        await catalog.LoadAsync([profile.Songs], queue, token, () =>
         {
             published = true;
+            Assert.True(catalog.ReadyFor(SongSource.Local).IsCompletedSuccessfully);
+            Assert.False(catalog.ReadyFor(SongSource.Remote).IsCompleted);
             Assert.Equal(local, Assert.Single(catalog.ForSource(SongSource.Local)));
             Assert.Equal(remote, Assert.Single(catalog.ForSource(SongSource.Remote)));
             Assert.Equal("Guest", Assert.Single(queue.Snapshot()).Entry.Name);
             queue.Add(local, "Next guest");
+            settings.Repositories.Offline = true;
         });
         Assert.True(published);
+        Assert.True(catalog.ReadyFor(SongSource.Remote).IsCompletedSuccessfully);
         Assert.Equal(3, catalog.Songs.Length);
         Assert.Equal(2, queue.Count);
+
+        // Settings changed during startup apply on the next scan. Neither
+        // publication should overwrite requests made after the first one.
+        catalog.Scan([profile.Songs], token: token);
+        Assert.Equal(local, Assert.Single(catalog.Songs));
+        Assert.Equal(["Guest", "Next guest"], queue.Snapshot().Select(r => r.Entry.Name));
         Assert.Equal([source.Catalog], fixture.Requests);
+    }
+
+    [Fact]
+    public async Task LocalOnlyStartupRestoresRequestsWithoutAnIntermediatePublication()
+    {
+        using var profile = new TestProfile();
+        var local = profile.CreateSong(withAudio: true).Song;
+        var settings = new Settings();
+        new Playlist(settings).Add(local, "Guest");
+        var catalog = new Catalog(settings);
+        var queue = new Playlist(settings);
+        await catalog.LoadAsync([profile.Songs], queue, TestContext.Current.CancellationToken,
+            () => Assert.Fail("All charts were already loaded"));
+
+        Assert.Equal(local, Assert.Single(catalog.Songs));
+        Assert.Equal(local, Assert.Single(queue.Snapshot()).Entry.Song);
+        Assert.True(catalog.ReadyFor(SongSource.Local).IsCompletedSuccessfully);
+        Assert.True(catalog.ReadyFor(SongSource.Remote).IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task CancelledStartupReleasesGuestsWaitingForEitherSource()
+    {
+        var settings = new Settings();
+        var catalog = new Catalog(settings);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            catalog.LoadAsync([], new Playlist(settings), new CancellationToken(canceled: true)));
+        Assert.True(catalog.ReadyFor(SongSource.Local).IsCompletedSuccessfully);
+        Assert.True(catalog.ReadyFor(SongSource.Remote).IsCompletedSuccessfully);
     }
 
     [AvaloniaFact]

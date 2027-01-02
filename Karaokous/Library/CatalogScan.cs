@@ -19,7 +19,7 @@ internal sealed class CatalogScan
     sealed record Cached(long Modified, long FolderStamp, Song Song, int Version,
         string? Subtitle = null, long LyricsStamp = 0, string? LyricsHash = null);
 
-    readonly Dictionary<string, Cached> cache = Storage.Load<Dictionary<string, Cached>>("catalog.json");
+    readonly Dictionary<string, Cached> cache;
     readonly ConcurrentDictionary<string, Cached> fresh = new();
     readonly ConcurrentDictionary<string, long> directoryStamps = new();
     readonly HashSet<string> remote;
@@ -27,11 +27,22 @@ internal sealed class CatalogScan
     readonly ParallelOptions parallel;
     readonly bool force;
 
+    // Both startup snapshots must use the same sources, filters and downloads.
+    public string Collection { get; }
+    public HashSet<string> OnlineRepositories { get; }
+    public HashSet<string> CachedMedia { get; }
     public bool HasRemaining => remote.Count > 0;
     public Song[] Songs => fresh.Values.Select(c => c.Song).ToArray();
 
-    public CatalogScan(string[] folders, Repository[] repositories, bool force, CancellationToken token)
+    public CatalogScan(string[] folders, RepositorySettings? config, bool force, CancellationToken token)
     {
+        var repositories = config?.Sources.Where(r => r.Enabled).ToArray() ?? [];
+        OnlineRepositories = config is { Offline: false }
+            ? repositories.Where(r => r.MediaSource != null).Select(r => r.Id).ToHashSet()
+            : [];
+        Collection = config?.Collection ?? "";
+        CachedMedia = CachedFiles(repositories.Select(r => r.MediaFolder));
+        cache = Storage.Load<Dictionary<string, Cached>>("catalog.json");
         this.force = force;
         parallel = new() { MaxDegreeOfParallelism = 4, CancellationToken = token };
         var paths = new HashSet<string>();
@@ -127,6 +138,17 @@ internal sealed class CatalogScan
         int voices = previous?.LyricsHash == hash ? previous.Song.Voices : Mugen.ReadLyrics(text).Parts.Length;
         return new(stamp, dir, song with { Voices = voices }, CacheVersion,
             subtitle, File.GetLastWriteTimeUtc(subtitle).Ticks, hash);
+    }
+
+    // A repository can have tens of thousands of songs but just a handful of downloads.
+    // List the cache once per folder instead of testing every possible recording on disk.
+    public static HashSet<string> CachedFiles(IEnumerable<string> folders)
+    {
+        var files = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (string folder in folders)
+            if (Directory.Exists(folder))
+                files.UnionWith(Directory.EnumerateFiles(folder));
+        return files;
     }
 
     // Connected repositories have a known layout. Their lyrics and tags are only

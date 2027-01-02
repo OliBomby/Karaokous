@@ -3,17 +3,6 @@ namespace Karaokous;
 /// <summary>Publishes the local library first, then a complete searchable snapshot.</summary>
 internal sealed class Catalog(Settings? settings = null)
 {
-    // A repository can have tens of thousands of songs but just a handful of downloads.
-    // List the cache once per folder instead of testing every possible recording on disk.
-    static HashSet<string> CachedFiles(IEnumerable<string> folders)
-    {
-        var files = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        foreach (string folder in folders)
-            if (Directory.Exists(folder))
-                files.UnionWith(Directory.EnumerateFiles(folder));
-        return files;
-    }
-
     sealed record Snapshot(Song[] All, Song[] Remote, string[] Collections,
         Dictionary<string, Song> ByFile, Dictionary<Guid, Song> LocalById)
     {
@@ -24,7 +13,7 @@ internal sealed class Catalog(Settings? settings = null)
         public Song[] LocalAndCached(Song[]? songs = null)
         {
             songs ??= All;
-            var cached = CachedFiles(mediaFolders);
+            var cached = CatalogScan.CachedFiles(mediaFolders);
             if (cached.Count == 0 && songs == All)
                 return Local;
             return songs.Where(s => !s.IsRemote ||
@@ -80,6 +69,7 @@ internal sealed class Catalog(Settings? settings = null)
     /// <summary>A guest connecting at launch can request local songs before remote indexing finishes.</summary>
     public Task ReadyFor(SongSource source) => source == SongSource.Local ? locals : complete;
 
+    /// <summary>Restore requests once at startup, before guests can add new ones.</summary>
     public async Task LoadAsync(string[] folders, Playlist queue, CancellationToken token, Action? localReady = null)
     {
         var local = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -88,11 +78,7 @@ internal sealed class Catalog(Settings? settings = null)
         complete = all.Task;
         try
         {
-            await Task.Run(() => Scan(folders, token: token, restoreQueue: queue, localReady: () =>
-            {
-                local.TrySetResult();
-                localReady?.Invoke();
-            }), token).ConfigureAwait(false);
+            await Task.Run(Load, token).ConfigureAwait(false);
         }
         finally
         {
@@ -100,41 +86,44 @@ internal sealed class Catalog(Settings? settings = null)
             local.TrySetResult();
             all.TrySetResult();
         }
-    }
 
-    public void Scan(string[] folders, bool force = false, CancellationToken token = default,
-        Playlist? restoreQueue = null, Action? localReady = null)
-    {
-        var config = settings?.Repositories;
-        var repositories = config?.Sources.Where(r => r.Enabled).ToArray() ?? [];
-        var online = config is { Offline: false }
-            ? repositories.Where(r => r.MediaSource != null).Select(r => r.Id).ToHashSet()
-            : [];
-        string filter = config?.Collection ?? "";
-        var media = CachedFiles(repositories.Select(r => r.MediaFolder));
-        var scan = new CatalogScan(folders, repositories, force, token);
-        var saved = restoreQueue == null ? [] : Playlist.LoadSaved();
-        scan.ReadQueued(saved);
-
-        // Restore once, before the first publication. A second publication
-        // adds the rest of the repository without disturbing new requests.
-        bool publishLocal = scan.HasRemaining && localReady != null;
-        if (!publishLocal)
-            scan.Complete();
-
-        var initial = BuildSnapshot(scan.Songs, filter, online, media);
-        restoreQueue?.Restore(saved, row => initial.Resolve(row.File, row.MugenId));
-        snapshot = initial;
-        if (publishLocal)
+        void Load()
         {
-            localReady!();
-            scan.Complete();
-            snapshot = BuildSnapshot(scan.Songs, filter, online, media);
+            var scan = new CatalogScan(folders, settings?.Repositories, force: false, token);
+            var saved = Playlist.LoadSaved();
+            scan.ReadQueued(saved);
+
+            // If every chart is already loaded, finish the cache and publish just once.
+            var initial = scan.HasRemaining ? BuildSnapshot(scan) : FinishScan(scan);
+            queue.Restore(saved, row => initial.Resolve(row.File, row.MugenId));
+            snapshot = initial;
+            if (!scan.HasRemaining)
+                return;
+
+            local.TrySetResult();
+            localReady?.Invoke();
+            snapshot = FinishScan(scan);
         }
     }
 
-    static Snapshot BuildSnapshot(Song[] charts, string filter, HashSet<string> online, HashSet<string> media)
+    /// <summary>Keep the current library available until the rescan is complete.</summary>
+    public void Scan(string[] folders, bool force = false, CancellationToken token = default)
     {
+        var scan = new CatalogScan(folders, settings?.Repositories, force, token);
+        snapshot = FinishScan(scan);
+    }
+
+    static Snapshot FinishScan(CatalogScan scan)
+    {
+        scan.Complete();
+        return BuildSnapshot(scan);
+    }
+
+    static Snapshot BuildSnapshot(CatalogScan scan)
+    {
+        var charts = scan.Songs;
+        var filter = scan.Collection;
+        var media = scan.CachedMedia;
         bool InCollection(Song song) => filter.Length == 0 || !Charts.IsManifest(song.File) ||
             song.Collection.Split(", ").Contains(filter, StringComparer.OrdinalIgnoreCase);
 
@@ -155,7 +144,7 @@ internal sealed class Catalog(Settings? settings = null)
                 if (visible)
                     matched.Add(copy.File);
             }
-            else if (!online.Contains(song.Repository!) && !media.Contains(song.Audio))
+            else if (!scan.OnlineRepositories.Contains(song.Repository!) && !media.Contains(song.Audio))
                 continue;
             else if (visible)
                 entries.Add(song);
