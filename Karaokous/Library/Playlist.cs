@@ -24,7 +24,9 @@ internal sealed record Upcoming(Request Entry, double StartsIn, bool Confirmed);
 internal sealed class Playlist(Settings settings)
 {
     /// <summary>On-disk request that can be resolved against the next library scan.</summary>
-    record Saved(long Id, string File, string? Name, double Duration, bool Confirmed);
+    internal record Saved(long Id, string File, string? Name, double Duration, bool Confirmed, Guid? MugenId = null);
+
+    public static Saved[] LoadSaved() => Storage.Load<List<Saved>>("queue.json").ToArray();
 
     // The host and phone clients edit the same list. Each public operation
     // holds the lock through persistence, or returns a snapshot for display.
@@ -50,17 +52,17 @@ internal sealed class Playlist(Settings settings)
     public void Restore(Song[] library)
     {
         var index = library.ToDictionary(s => s.File);
-        Restore(path => index.GetValueOrDefault(path));
+        Restore(LoadSaved(), row => index.GetValueOrDefault(row.File));
     }
 
     /// <summary>Resolve charts and probe recordings without holding up menu or guest snapshots.</summary>
-    public void Restore(Func<string, Song?> resolve)
+    public void Restore(Saved[] rows, Func<Saved, Song?> resolve)
     {
         var saved = new List<Request>();
         int confirmed = 0;
-        foreach (var row in Storage.Load<List<Saved>>("queue.json"))
+        foreach (var row in rows)
         {
-            if (resolve(row.File) is not { } song)
+            if (resolve(row) is not { } song)
                 continue;
 
             // Older queues may contain a raw chart cutoff. Recheck the recording
@@ -322,6 +324,6 @@ internal sealed class Playlist(Settings settings)
     {
         Changed?.Invoke();
         Storage.Save("queue.json", requests.Select((r, i) =>
-            new Saved(r.Id, r.Song.File, r.Name, r.Duration, i < confirmedCount)));
+            new Saved(r.Id, r.Song.File, r.Name, r.Duration, i < confirmedCount, r.Song.MugenId)));
     }
 }

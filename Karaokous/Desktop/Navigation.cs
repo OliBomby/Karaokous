@@ -106,6 +106,9 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     public void Choose(string file, Request? request = null, bool autoplay = false)
     {
         var song = catalog.ForPlayback(file, request?.Song);
+        if (request != null && song == null)
+            throw new InvalidDataException("This request is no longer available in the catalog");
+
         int operation = ++revision;
         if (song != null && !jobs.IsReady(song))
         {

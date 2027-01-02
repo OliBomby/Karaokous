@@ -78,10 +78,10 @@ public sealed class ProfileTests
     }
 
     [Theory]
-    [InlineData(5)]
-    [InlineData(8)]
+    [InlineData(2)]
     [InlineData(10)]
-    public void CatalogRecountsOldAssOverlapTracksWithoutReparsingSingleVoiceCharts(int version)
+    [InlineData(11)]
+    public void CatalogRebuildsOldMetadataAndReusesCurrentEntries(int version)
     {
         using var profile = new TestProfile();
         File.WriteAllBytes(profile.Audio, []);
@@ -99,7 +99,7 @@ public sealed class ProfileTests
         var cache = Storage.Load<Dictionary<string, JsonNode>>("catalog.json");
         cache[multi]["Version"] = version;
         cache[multi]["Song"]!["Voices"] = 2;
-        cache[single]["Version"] = version;
+        // Leave the second entry on the current version to verify cache reuse.
         cache[single]["Song"]!["Title"] = "Already cached";
         Storage.Save("catalog.json", cache);
 

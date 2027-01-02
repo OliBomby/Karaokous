@@ -11,6 +11,51 @@ namespace Karaokous.Tests;
 
 public sealed class RepositoryTests
 {
+    [Fact]
+    public async Task QueuedRecordingFollowsTheCurrentManifestButNeverChangesSongIdentity()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong(withAudio: true);
+        var settings = new Settings { Normalize = false };
+        settings.Repositories.Connect("kara.moe");
+        var source = Assert.Single(settings.Repositories.Sources);
+        var token = TestContext.Current.CancellationToken;
+        var server = new MugenServer(File.ReadAllBytes(profile.Audio), WithId(Kid));
+        using var client = new HttpClient(server);
+        var store = new RepositoryStore(settings.Repositories, client);
+        await store.UpdateAsync(source, token);
+        var catalog = new Catalog(settings);
+        string file = Path.Combine(source.Root, "karaokes", "sample.kara.json");
+        File.WriteAllText(file, WithId(Kid));
+        catalog.Scan([], token: token);
+        var old = Assert.Single(catalog.Songs);
+        Directory.CreateDirectory(source.MediaFolder);
+        File.Copy(profile.Audio, old.Audio);
+        var queue = new Playlist(settings);
+        queue.Add(old, 3, "Guest");
+        var request = Assert.Single(queue.Snapshot()).Entry;
+        await using var downloads = new MediaDownloads(store, queue, settings);
+
+        await store.UpdateAsync(source, token);
+        catalog.Scan([], token: token);
+        var current = Assert.Single(catalog.Songs);
+        Assert.Same(current, catalog.ForPlayback(old.File, request.Song));
+        Assert.False(downloads.IsReady(current));
+        server.AllowDownload.SetResult();
+        Assert.True(await downloads.PrepareAsync(current));
+        Assert.Equal(MugenServer.MediaUrl, server.Requests.Last());
+        var choice = new SongSelection(current.File, request with { Song = current });
+        Assert.Equal(current.Audio, choice.Song.Audio);
+        Assert.Equal(request.Id, choice.Request!.Id);
+
+        File.WriteAllText(old.File, WithId(Guid.NewGuid().ToString()));
+        catalog.Scan([], force: true, token: token);
+        Assert.Null(catalog.ForPlayback(old.File, request.Song));
+        var restored = new Playlist(settings);
+        await catalog.LoadAsync([], restored, token);
+        Assert.Empty(restored.Snapshot());
+    }
+
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
@@ -37,8 +82,11 @@ public sealed class RepositoryTests
             Audio = Path.Combine(source.MediaFolder, "waiting.ogg")
         };
         var mix = Mugen.OffVocal(queued);
+        // An update has renamed the recording while its mix is still queued.
+        string next = Path.Combine(source.MediaFolder, "updated.ogg");
+        File.WriteAllText(queued.File, WithId(queued.MugenId.Value.ToString()).Replace("back.ogg", "updated.ogg"));
         string[] files = [hidden.Audio, AudioTracks.OffVocalPath(hidden.Audio), queued.Audio, mix.Audio,
-            Path.Combine(source.MediaFolder, "orphan.ogg")];
+            next, AudioTracks.OffVocalPath(next), Path.Combine(source.MediaFolder, "orphan.ogg")];
         foreach (string file in files)
             File.WriteAllBytes(file, [1]);
         settings.Repositories.Collection = "Other";
@@ -55,7 +103,9 @@ public sealed class RepositoryTests
             await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
             Assert.True(mix.Available);
             Assert.False(File.Exists(hidden.Audio));
-            Assert.Equal(2, store.UsedBytes());
+            Assert.Equal(enabled, File.Exists(next));
+            Assert.Equal(enabled, File.Exists(AudioTracks.OffVocalPath(next)));
+            Assert.Equal(enabled ? 4 : 2, store.UsedBytes());
         }
         finally
         {
