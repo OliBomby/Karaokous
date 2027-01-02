@@ -94,16 +94,10 @@ internal static class CombinedGrid
     // singer may have used the third cell even if they enter first this time.
     static int PeakVoices(ReadOnlySpan<Run> runs)
     {
-        var ends = new PriorityQueue<double, double>();
-        int peak = 0;
+        var active = new LyricTimeline.ActiveLines();
         foreach (var run in runs)
-        {
-            while (ends.TryPeek(out double end, out _) && end <= run.Start)
-                ends.Dequeue();
-            ends.Enqueue(run.End, run.End);
-            peak = Math.Max(peak, ends.Count);
-        }
-        return peak;
+            active.Add(run.Start, run.End);
+        return active.Peak;
     }
 
     static Part[] Assign(ReadOnlySpan<Run> runs, Dictionary<Part, int> preferred)
@@ -116,55 +110,65 @@ internal static class CombinedGrid
         for (int i = 0; i < runs.Length; i++)
         {
             var run = runs[i];
-            var singer = run.Singer;
-            // A null singer represents everyone. Reserve the middle even if
-            // the chorus starts partway through a soloist's sustained line.
-            incoming.Clear();
-            bool reserveCenter = false;
-            for (int j = i + 1; j < runs.Length && runs[j].Start < run.End; j++)
-            {
-                if (runs[j].Singer is not { } other)
-                    reserveCenter = true;
-                else if (preferred.TryGetValue(other, out int index))
-                    incoming.Add(index);
-                else if (other == lastSolo)
-                    incoming.Add(0);
-            }
-
-            bool joins = i + 1 < runs.Length && runs[i + 1].Start < run.End;
+            var later = runs[(i + 1)..];
+            bool joins = !later.IsEmpty && later[0].Start < run.End;
             if (joins || cells.Any(c => c.End > run.Start))
                 holdUntil = Math.Max(holdUntil, run.End + GraceSeconds);
 
-            var free = cells.Where(c => c.End <= run.Start);
-            Cell? cell = null;
-            if (singer != null && run.End <= holdUntil)
+            Cell cell;
+            if (run.Singer is { } singer && run.End <= holdUntil)
             {
-                if (reserveCenter)
-                    free = free.Where(c => c.Index != 0);
-
-                // Keep a preference per singer across rests and intervening
-                // voices. A center-only passage doesn't erase a duet position.
-                if (preferred.TryGetValue(singer, out int index))
-                    cell = free.FirstOrDefault(c => c.Index == index);
-
-                var available = free.Where(c => !incoming.Contains(c.Index));
-                cell ??= singer.Backing ? available.LastOrDefault() : available.FirstOrDefault();
+                bool reserveCenter = FindReservations(later, run.End);
+                cell = ChooseCell(singer, run.Start, reserveCenter);
+                preferred[singer] = cell.Index;
             }
             else
-                lastSolo = singer;
-
-            cell ??= free.FirstOrDefault();
-            if (cell == null)
             {
-                // All outer cells are busy and the chorus needs the center.
-                cell = new Cell(cells.Count);
-                cells.Add(cell);
+                // A solo or chorus uses the center without changing duet positions.
+                lastSolo = run.Singer;
+                cell = cells[0];
             }
             cell.Lines.AddRange(run.Lines);
             cell.End = run.End;
-            if (singer != null && run.End <= holdUntil)
-                preferred[singer] = cell.Index;
         }
         return cells.Select(c => new Part("", c.Lines.ToArray())).ToArray();
+
+        // Leave the center free for a chorus starting during this hold.
+        // Other singers' preferred cells can be borrowed if necessary.
+        bool FindReservations(ReadOnlySpan<Run> later, double end)
+        {
+            incoming.Clear();
+            bool reserveCenter = false;
+            foreach (var next in later)
+            {
+                if (next.Start >= end)
+                    break;
+                if (next.Singer is not { } singer)
+                    reserveCenter = true;
+                else if (preferred.TryGetValue(singer, out int index))
+                    incoming.Add(index);
+                else if (singer == lastSolo)
+                    incoming.Add(0);
+            }
+            return reserveCenter;
+        }
+
+        Cell ChooseCell(Part singer, double start, bool reserveCenter)
+        {
+            var free = cells.Where(c => c.End <= start && (!reserveCenter || c.Index != 0));
+            if (preferred.TryGetValue(singer, out int index) && free.FirstOrDefault(c => c.Index == index) is { } usual)
+                return usual;
+
+            var available = free.Where(c => !incoming.Contains(c.Index));
+            var cell = singer.Backing ? available.LastOrDefault() : available.FirstOrDefault();
+            cell ??= free.FirstOrDefault();
+            if (cell != null)
+                return cell;
+
+            // All outer cells are busy and the chorus needs the center.
+            var extra = new Cell(cells.Count);
+            cells.Add(extra);
+            return extra;
+        }
     }
 }

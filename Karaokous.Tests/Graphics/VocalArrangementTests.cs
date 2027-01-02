@@ -469,6 +469,25 @@ public sealed class VocalArrangementTests
     }
 
     [Fact]
+    public void CombinedAddsAnOuterCellWhenOnlyTheReservedCenterIsFree()
+    {
+        var timeline = CombinedGrid.Timeline([
+            new(new Part("First", []), new([new(0, 2, "Intro")])),
+            new(new Part("Second", []), new([new(1, 3, "Reply")])),
+            new(new Part("Third", []), new([new(2, 5, "Hold")])),
+            new(null, new([new(4, 6, "Everyone")]))
+        ]);
+
+        var cells = Assert.Single(CombinedGrid.Plan(timeline)).Panels;
+        // Only two voices overlap, but the hold needs a third cell so the
+        // chorus can enter in the center without moving either singer.
+        Assert.Equal(3, cells.Length);
+        Assert.Equal([0, 4], cells[0].Lines.Select(l => l.Start));
+        Assert.Equal(1, Assert.Single(cells[1].Lines).Start);
+        Assert.Equal(2, Assert.Single(cells[2].Lines).Start);
+    }
+
+    [Fact]
     public void CombinedReservesTheCenterBeforeEveryonesEntranceEvenDuringAHold()
     {
         using var profile = new TestProfile();
