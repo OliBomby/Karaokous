@@ -244,7 +244,7 @@ The theme’s music loops continuously across the main menu and Configure. Press
 
 ## Sing without the lead vocal
 
-- **Ctrl+B** during playback switches between mixes. To use your own, place a file such as `Song-instrumental.ogg` next to the original. Its duration must match within two seconds.
+- **Ctrl+B** during playback switches between mixes. To use your own, match the original filename, for example `Song.ogg` and `Song-instrumental.ogg`. A generic name such as `Instrumental.ogg` also works when the folder contains just the original and the mix. Its duration must match within two seconds.
 - **Ctrl+Shift+B** in the browser or during playback looks for an existing mix or creates one. When it’s ready, press **Ctrl+B** during playback to hear it.
 
 For local UltraStar and standalone ASS or SSA songs, **Ctrl+Shift+B** also creates a second chart beside the original. For example, `Song.off-vocal.ass` appears as **Song (Off-vocal)** and plays the instrumental with the original video. If you already generated the instrumental, press **Ctrl+Shift+B** on the original again to add the missing chart. Existing charts are preserved.

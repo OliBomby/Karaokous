@@ -9,6 +9,31 @@ namespace Karaokous.Tests;
 public sealed class AudioTests
 {
     [Fact]
+    public async Task InstrumentalMatchesTheRecordingWhenSeveralSongsHaveTheSameDuration()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong(withAudio: true);
+        string file = Path.Combine(profile.Songs, "Second.ass");
+        string audio = Path.ChangeExtension(file, "ogg");
+        string unrelated = AudioTracks.OffVocalPath(profile.Audio);
+        File.Copy(profile.Audio, audio);
+        File.Copy(profile.Audio, unrelated);
+        File.WriteAllText(file, """
+            [Events]
+            Dialogue: 0,0:00:00.50,0:00:01.80,Default,,0,0,0,,Cue
+            """);
+
+        var song = Charts.Read(file).Song;
+        Assert.DoesNotContain(unrelated, AudioTracks.Mixes(song));
+        string correct = AudioTracks.OffVocalPath(audio);
+        File.Copy(profile.Audio, correct);
+        Assert.Equal(correct, await Separator.Generate(song, false, _ => { }, TestContext.Current.CancellationToken));
+        var mix = Charts.Read(Path.ChangeExtension(file, "off-vocal.ass")).Song;
+        Assert.Equal(correct, mix.Audio);
+        Assert.DoesNotContain(unrelated, AudioTracks.Mixes(mix));
+    }
+
+    [Fact]
     public void MixesWithGainAndFades()
     {
         // Mix short stereo buffers without a decoder, an SDL device or a clock.

@@ -162,15 +162,17 @@ internal sealed class AudioTracks
         string originalStem = Alternate.Replace(stem, "");
         bool reverse = stem != originalStem;
 
-        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(song.Audio)!).Order())
+        var files = Directory.GetFiles(Path.GetDirectoryName(song.Audio)!).Where(Charts.IsRecording).Order().ToArray();
+        // A bare "Instrumental.ogg" is useful in a single-song folder. In a shared
+        // folder, even two identical durations cannot establish which song it belongs to.
+        foreach (string file in files)
         {
-            if (Path.GetExtension(file).ToLowerInvariant() is not
-                (".mp3" or ".ogg" or ".oga" or ".flac" or ".wav" or ".m4a" or ".opus" or ".aac" or ".mp4" or ".webm"))
-                continue;
-
             string name = Path.GetFileNameWithoutExtension(file);
-
-            if (IsAlternate(file) || (reverse && name.Equals(originalStem, StringComparison.OrdinalIgnoreCase)))
+            string basis = Alternate.Replace(name, "");
+            bool alternate = name != basis;
+            if (basis.Equals(originalStem, StringComparison.OrdinalIgnoreCase) && (alternate || reverse))
+                yield return file;
+            else if (!reverse && alternate && files.Length == 2)
                 yield return file;
         }
     }
