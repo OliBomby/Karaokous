@@ -45,7 +45,6 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         ? Current.Size * (options.ReadingSize / 100d + .12) : 0;
     public double ExtraHeight => secondary ? Current.Size * (RomanizationScale + .18) : 0;
     public double MaxLift { get; private set; } = double.PositiveInfinity;
-    public const double PreviewFadeDistance = 16;
     // Maximum offset of an entering preview from its cell's anchor, before scaling.
     public double PreviewLimit { get; private set; } = double.PositiveInfinity;
     public double Spacing => RowSpacing * options.Spacing / 100;
@@ -68,25 +67,12 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     }
 
     /// <summary>A timed line with separate metrics for the current and upcoming styles.</summary>
-    internal record Row(Syllable[] Notes, Shape Current, Shape Preview)
+    internal sealed record Row(Syllable[] Notes, Shape Current, Shape Preview) : LyricTimeline.Cue(Notes[0].Start, Notes[^1].End)
     {
         public bool Everyone { get; init; }
         public Syllable[] Romanization { get; init; } = [];
         public Shape? RomanShape { get; init; }
-        public double RomanHeight { get; init; }
         public double RomanOffset => RomanHeight == 0 ? 0 : (RowSpacing + RomanHeight) / 2;
-        public double ReadingHeight { get; init; }
-        public double Start => Notes[0].Start;
-        public double End => Notes[^1].End;
-
-        public double PreviousEnd { get; set; }
-        public double CurrentFrom => Math.Min(PreviousEnd, Start);
-        public double PreviewFrom { get; set; } = double.NegativeInfinity;
-        public double VisibleFrom(double previewSeconds) => Math.Max(PreviewFrom, Start - previewSeconds);
-        public int Slot { get; set; }
-        public int ExtraRows { get; set; }
-        public double PreviousSlotEnd { get; set; } = double.NegativeInfinity;
-        public double NextSlotStart { get; set; } = double.PositiveInfinity;
     }
 
     /// <summary>One sequence in singing order, including any overlapping and wrapped lines.</summary>
@@ -96,38 +82,13 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     (int Extra, int Total)? rowLimits;
     (int Extra, int Total) RowLimits => rowLimits ??= MeasureRowLimits();
 
-    // Lines start in order but can end out of order. An echo finishing during
-    // a hold frees a row for the next preview, even while the hold continues.
-    sealed class ActiveLines
-    {
-        readonly PriorityQueue<double, double> ends = new();
-        public double LastFinished { get; private set; } = double.NegativeInfinity;
-        public double LastEnd { get; private set; } = double.NegativeInfinity;
-        public int Peak { get; private set; } = 1;
-        public int Count => ends.Count;
-
-        public void FinishThrough(double time)
-        {
-            while (ends.TryPeek(out double previous, out _) && previous <= time)
-                LastFinished = ends.Dequeue();
-        }
-
-        public void Add(double start, double end)
-        {
-            FinishThrough(start);
-            ends.Enqueue(end, end);
-            LastEnd = Math.Max(LastEnd, end);
-            Peak = Math.Max(Peak, ends.Count);
-        }
-    }
-
     // Size the grid before wrapping. Wrapping a phrase never creates another voice.
     (int Extra, int Total) MeasureRowLimits()
     {
         int extra = 0, total = 0;
         foreach (var part in parts)
         {
-            var active = new ActiveLines();
+            var active = new LyricTimeline.ActiveLines();
             int rows = 0;
             foreach (var phrase in part.Lines)
             {
@@ -145,7 +106,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     // is optional. Active lines, readings and their previews must always fit.
     readonly record struct Bounds(double Above, double Below, double Travel)
     {
-        public double MinimumBelow => Below + Math.Min(Travel, PreviewFadeDistance);
+        public double MinimumBelow => Below + Math.Min(Travel, LyricTimeline.PreviewFadeDistance);
         public double FullBelow => Below + Travel;
     }
 
@@ -377,108 +338,8 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
 
         // An interjection may start between two wrapped pieces of the same phrase.
         var rows = result.OrderBy(row => row.Start).ToArray();
-        Schedule(rows);
+        LyricTimeline.Schedule(rows, options, parts.Length == 1);
         return rows;
-    }
-
-    // Give each entrance its normal look-ahead. For lines sung together, open
-    // their previews together too, so a quick response doesn't conceal the next one.
-    void Schedule(Row[] rows)
-    {
-        int upcoming = options.Upcoming;
-        var active = new ActiveLines();
-        for (int i = 0; i < rows.Length; i++)
-        {
-            var row = rows[i];
-            row.PreviousEnd = active.LastEnd;
-            active.Add(row.Start, row.End);
-            if (upcoming == 0)
-                row.PreviewFrom = row.CurrentFrom;
-            else if (i + upcoming < rows.Length)
-                rows[i + upcoming].PreviewFrom = active.LastFinished;
-        }
-        bool overlaps = parts.Length == 1 && active.Peak > 1;
-        if (options.Transition == LineTransition.Slide)
-        {
-            if (overlaps)
-                ReserveSlideRows(rows);
-        }
-        else
-        {
-            AssignSlots(rows, upcoming + 1, options.PreviewSeconds);
-            if (overlaps && upcoming == 0)
-                ReserveFixedRows(rows);
-        }
-    }
-
-    // Without previews each overlapping group starts in slot zero. Keep the
-    // entire group in singing order until its last line ends.
-    static void ReserveFixedRows(Row[] rows)
-    {
-        for (int first = 0, next; first < rows.Length; first = next)
-        {
-            int lastSlot = 0;
-            next = first + 1;
-            while (next < rows.Length && rows[next].Start < rows[next].PreviousEnd)
-                lastSlot = Math.Max(lastSlot, rows[next++].Slot);
-            for (int i = first; i < next; i++)
-                rows[i].ExtraRows = lastSlot;
-        }
-    }
-
-    // Reserve room only while this line leads. Repeated short echoes under
-    // one hold reuse the same row, even when they end out of order.
-    static void ReserveSlideRows(Row[] rows)
-    {
-        var active = new ActiveLines();
-        int index = 0;
-        foreach (var lead in rows)
-        {
-            if (lead.End <= lead.PreviousEnd)
-                continue;
-            active.FinishThrough(lead.PreviousEnd);
-            int peak = active.Count;
-            while (index < rows.Length && rows[index].Start < lead.End)
-            {
-                var row = rows[index++];
-                active.Add(row.Start, row.End);
-                peak = Math.Max(peak, active.Count);
-            }
-            lead.ExtraRows = Math.Max(0, peak - 1);
-        }
-    }
-
-    // Rotate through the normal positions first. Borrow an extra slot only
-    // while all of them are occupied, without moving any visible preview.
-    static void AssignSlots(Row[] rows, int rotation, double previewSeconds)
-    {
-        int cursor = 0;
-        var slots = new List<Row?>(new Row?[rotation]);
-        foreach (var row in rows)
-        {
-            double enter = row.VisibleFrom(previewSeconds);
-            int slot = cursor;
-            for (int j = 0; j < rotation && slots[slot]?.End > enter; j++)
-                slot = (slot + 1) % rotation;
-            if (slots[slot]?.End > enter)
-            {
-                slot = rotation;
-                while (slot < slots.Count && slots[slot]?.End > enter)
-                    slot++;
-                if (slot == slots.Count)
-                    slots.Add(null);
-            }
-            else
-                cursor = (slot + 1) % rotation;
-
-            if (slots[slot] is { } previous)
-            {
-                row.PreviousSlotEnd = previous.End;
-                previous.NextSlotStart = row.Start;
-            }
-            row.Slot = slot;
-            slots[slot] = row;
-        }
     }
 
     sealed record Measurements((double X, double Width)[] Bounds, LyricStyles.Ink[] Inks, double[][] Readings);

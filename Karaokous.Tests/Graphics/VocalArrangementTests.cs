@@ -650,7 +650,7 @@ public sealed class VocalArrangementTests
         double pitch = layout.Spacing + layout.ReadingHeight + layout.ExtraHeight;
         // Both normal previews must fit. The third row of travel may be
         // shorter, but its visible portion must stay inside the cell too.
-        Assert.True(layout.PreviewLimit >= 2 * pitch + LyricLayout.PreviewFadeDistance - .001);
+        Assert.True(layout.PreviewLimit >= 2 * pitch + LyricTimeline.PreviewFadeDistance - .001);
         double below = Math.Min(3 * pitch, layout.PreviewLimit) + layout.ExtraHeight + LyricLayout.RowSpacing / 2;
         for (int i = 0; i < panels.Length; i++)
         {
