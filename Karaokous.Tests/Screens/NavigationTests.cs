@@ -62,6 +62,42 @@ public sealed class NavigationTests
     }
 
     [AvaloniaFact]
+    public void LyricPreviewOnlyRefreshesWhenTheSampleChanges()
+    {
+        using var profile = new TestProfile();
+        using var host = DesktopHost.Create(new Settings());
+        var menu = host.Services.GetRequiredService<SettingsViewModel>();
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        int updates = 0;
+        menu.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(menu.Sample))
+                updates++;
+        };
+
+        menu.Open();
+        menu.Move(1);
+        menu.HandleKey(Key.Enter, false); // Lyrics
+        menu.HandleKey(Key.Enter, false); // Layout
+        menu.RefreshView(theme, actions, 768);
+        Assert.Equal(1, updates);
+        menu.Move(1);
+        menu.RefreshView(theme, actions, 720);
+        Assert.Equal(1, updates);
+        menu.HandleKey(Key.Right, false);
+        menu.RefreshView(theme, actions, 720);
+        Assert.Equal(2, updates);
+        menu.HandleKey(Key.R, true);
+        menu.RefreshView(theme, actions, 720);
+        Assert.Equal(3, updates);
+        Assert.True(menu.TryGoBack());
+        menu.RefreshView(theme, actions, 720);
+        Assert.Null(menu.Sample);
+        Assert.Equal(4, updates);
+    }
+
+    [AvaloniaFact]
     public void LyricMenusSaveAndResetOutlineAndColorChoices()
     {
         using var profile = new TestProfile();

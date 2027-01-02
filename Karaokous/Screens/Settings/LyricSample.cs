@@ -38,7 +38,8 @@ internal sealed class LyricSample : IDisposable
     ];
 
     readonly Canvas canvas;
-    readonly Lyrics lyrics;
+    Lyrics lyrics;
+    public string Theme => canvas.Theme;
 
     public WriteableBitmap Bitmap { get; } = new(new PixelSize(960, 540), new Vector(96, 96),
         PixelFormat.Bgra8888, AlphaFormat.Premul);
@@ -51,7 +52,15 @@ internal sealed class LyricSample : IDisposable
     public LyricSample(Settings settings)
     {
         canvas = new Canvas(settings);
-        lyrics = new Lyrics(canvas, Voices, settings, [new(0, 3, "en", "Tomorrow’s sky")]);
+        lyrics = CreateLyrics(settings);
+    }
+
+    Lyrics CreateLyrics(Settings settings) => new(canvas, Voices, settings, [new(0, 3, "en", "Tomorrow’s sky")]);
+
+    public void Refresh(Settings settings)
+    {
+        lyrics.Dispose();
+        lyrics = CreateLyrics(settings);
     }
 
     public void Draw(double time)

@@ -13,6 +13,7 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
 
     public int Selected { get; private set; }
     public bool Editing => page.Options != null;
+    public int PreviewRevision { get; private set; }
     public bool PreviewLyrics => Editing && history.Peek().Page.Lyrics;
     public int Count => page.Options?.Length ?? page.Children!.Length;
     public string Hint => page.Options?[Selected].Hint ?? page.Children![Selected].Hint;
@@ -59,7 +60,11 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
     public void Step(int direction)
     {
         if (page.Options is { } options)
+        {
             options[Selected].Step(direction);
+            if (PreviewLyrics)
+                PreviewRevision++;
+        }
         else
             Move(direction);
     }
@@ -88,6 +93,8 @@ internal sealed class ConfigurationMenu(ConfigurationMenu.Section[] sections)
                 break;
             case Key.R when ctrl && Editing:
                 page.Options![Selected].Reset();
+                if (PreviewLyrics)
+                    PreviewRevision++;
                 break;
         }
     }

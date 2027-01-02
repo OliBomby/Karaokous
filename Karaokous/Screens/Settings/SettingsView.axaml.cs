@@ -11,6 +11,7 @@ internal sealed partial class SettingsView : UserControl
     SettingsViewModel? settings;
     LyricSample? sample;
     IDisposable? animation;
+    readonly System.Diagnostics.Stopwatch clock = new();
 
     public SettingsView() => InitializeComponent();
 
@@ -35,28 +36,46 @@ internal sealed partial class SettingsView : UserControl
 
     void UpdatePreview()
     {
-        animation?.Dispose();
-        Preview.Source = null;
-        sample?.Dispose();
-        sample = null;
-        if (settings?.Sample is not { } options)
-            return;
-
-        sample = new LyricSample(options);
-        sample.Draw(.55);
-        Preview.Source = sample.Bitmap;
-        if (!LyricSample.HasMotion(options))
-            return;
-
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        animation = DispatcherTimer.Run(() =>
+        var options = settings?.Sample;
+        if (options == null || !LyricSample.HasMotion(options))
         {
-            if (sample == null)
-                return false;
-            sample.Draw((.55 + clock.Elapsed.TotalSeconds) % LyricSample.Duration);
-            Preview.InvalidateVisual();
-            return true;
-        }, TimeSpan.FromMilliseconds(50));
+            animation?.Dispose();
+            animation = null;
+            clock.Reset();
+        }
+
+        if (options == null || sample?.Theme != options.Theme)
+        {
+            Preview.Source = null;
+            sample?.Dispose();
+            sample = null;
+        }
+        if (options == null)
+            return;
+
+        if (sample == null)
+        {
+            sample = new LyricSample(options);
+            Preview.Source = sample.Bitmap;
+        }
+        else
+            sample.Refresh(options);
+
+        DrawSample();
+        if (animation != null || !LyricSample.HasMotion(options))
+            return;
+
+        clock.Start();
+        animation = DispatcherTimer.Run(DrawSample, TimeSpan.FromMilliseconds(50));
+    }
+
+    bool DrawSample()
+    {
+        if (sample == null)
+            return false;
+        sample.Draw((.55 + clock.Elapsed.TotalSeconds) % LyricSample.Duration);
+        Preview.InvalidateVisual();
+        return true;
     }
 
     void FocusField()

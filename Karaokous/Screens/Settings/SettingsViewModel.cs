@@ -38,6 +38,7 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     public ICommand? Previous { get; private set => SetProperty(ref field, value); }
     public ICommand? Next { get; private set => SetProperty(ref field, value); }
 
+    (string Theme, int Revision)? preview;
     public Settings? Sample => Menu.PreviewLyrics ? settings : null;
     public string FieldTitle { get; private set => SetProperty(ref field, value); } = "";
     public string FieldHint { get; private set => SetProperty(ref field, value); } = "";
@@ -64,7 +65,12 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     {
         Highlight = theme.Picture("mainmenu_back_highlight.svg");
         Editing = menu.Editing;
-        OnPropertyChanged(nameof(Sample));
+        (string, int)? next = menu.PreviewLyrics ? (settings.Theme, menu.PreviewRevision) : null;
+        if (preview != next)
+        {
+            preview = next;
+            OnPropertyChanged(nameof(Sample));
+        }
         Background = Editing ? null : theme.Picture("intro_configure.svg");
         ShortBar = theme.Picture("mainmenu_scomment_bg.svg");
         ShortWidth = theme.Label("mainmenu_short_comment", Shortcut).Advance + 89;
