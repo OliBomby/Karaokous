@@ -45,6 +45,9 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         ? Current.Size * (options.ReadingSize / 100d + .12) : 0;
     public double ExtraHeight => secondary ? Current.Size * (RomanizationScale + .18) : 0;
     public double MaxLift { get; private set; } = double.PositiveInfinity;
+    public const double PreviewFadeDistance = 16;
+    // Maximum offset of an entering preview from its cell's anchor, before scaling.
+    public double PreviewLimit { get; private set; } = double.PositiveInfinity;
     public double Spacing => RowSpacing * options.Spacing / 100;
     public bool Bottom => parts.Length == 1 && !center && !settings.Centered;
     double HalfLine => Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
@@ -138,20 +141,26 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return (extra, total);
     }
 
-    (double Above, double Below) Extents()
+    // The final preview can enter as the others move up. Only its travel
+    // is optional. Active lines, readings and their previews must always fit.
+    readonly record struct Bounds(double Above, double Below, double Travel)
+    {
+        public double MinimumBelow => Below + Math.Min(Travel, PreviewFadeDistance);
+        public double FullBelow => Below + Travel;
+    }
+
+    Bounds Extents()
     {
         // When several lines end together, each leaves a gap until the rows
         // below it have slid up. Keep those rows clear of the next singer.
         var (extra, total) = RowLimits;
-        int slide = options.Transition == LineTransition.Slide ? extra + (options.Upcoming > 0 ? 1 : 0) : 0;
-        int steps = options.Upcoming + slide + extra;
-        // A short bilingual passage may not have enough lines to fill the
-        // preview slots. Don't shrink it to make room for nonexistent rows.
-        if (secondary && slide > 0)
-            steps = Math.Min(steps, Math.Max(0, total - 1));
+        bool slide = options.Transition == LineTransition.Slide;
+        int steps = Math.Min(options.Upcoming + extra + (slide ? extra : 0), Math.Max(0, total - 1));
+        double pitch = Spacing + ReadingHeight + ExtraHeight;
+        double travel = slide && options.Upcoming > 0 && total > steps + 1 ? pitch : 0;
         double above = ReadingHeight + HalfLine;
-        double below = (Spacing + ReadingHeight + ExtraHeight) * steps + ExtraHeight + HalfLine;
-        return (above, below);
+        double below = pitch * steps + ExtraHeight + HalfLine;
+        return new(above, below, travel);
     }
 
     double FitHeight(double cellHeight, double pixelScale, double above, double below)
@@ -161,6 +170,19 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         return (cellHeight - MaxLift) / (above + below);
     }
 
+    (double Scale, double Below) FitCells(VoiceGrid grid, double pixelScale, Bounds bounds)
+    {
+        double requested = settings.LyricSize / 100d * grid.WidthScale;
+        double fit = FitHeight(grid.CellHeight, pixelScale, bounds.Above, bounds.MinimumBelow);
+        double scale = Math.Min(requested, fit);
+        double available = (grid.CellHeight - MaxLift) / scale - bounds.Above;
+        // Keep the anchors and size constant throughout the passage. When
+        // space is tight, fade in the entering preview inside its own cell.
+        if (bounds.Travel > 0 && available < bounds.FullBelow)
+            PreviewLimit = available - HalfLine - ExtraHeight;
+        return (scale, Math.Min(bounds.FullBelow, available));
+    }
+
     /// <summary>
     /// Reuses measured rows until the viewport or lyric size changes the available width.
     /// </summary>
@@ -168,6 +190,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     /// <param name="pixelScale">Pixels per logical unit, for the jump height.</param>
     public ReadOnlySpan<Panel> Panels(double height, double pixelScale = 1)
     {
+        PreviewLimit = double.PositiveInfinity;
         if (arrangement?.Combined == true && parts.Length > 1)
             return CombinedPanels(height, pixelScale);
 
@@ -177,24 +200,34 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
         if (Bottom)
             return BottomPanel(height, pixelScale, grid.CellHeight, size);
 
-        double scale = count switch
+        double tallest = BlockHeight(ReadingHeight);
+        double fullHeight = tallest + ReadingHeight + 20;
+        double scale, above = 0, below = 0;
+        bool crowded = tallest > SlidingHeight && size * fullHeight > grid.CellHeight;
+        if (count > 1 && (secondary || RowLimits.Extra > 0 || crowded))
+        {
+            var bounds = Extents();
+            above = bounds.Above;
+            (scale, below) = FitCells(grid, pixelScale, bounds);
+        }
+        else if (count == 1)
         {
             // A centered line needs room for two rows and half a glyph below it.
-            1 => Math.Min(size, height / (5 * RowSpacing)),
-            2 => size * Math.Clamp(height / 2 / (VoiceGrid.PairHeight + BottomMargin), .05, 1),
-            _ => Math.Min(size * grid.Scale, grid.CellHeight / SlidingHeight)
-        };
-
-        double tallest = BlockHeight(ReadingHeight);
-        if (tallest > SlidingHeight)
-            scale = Math.Min(scale, grid.CellHeight / (tallest + ReadingHeight + 20));
-
-        double above = 0, below = 0;
-        if (RowLimits.Extra > 0 || secondary && options.Transition == LineTransition.Slide)
-        {
-            (above, below) = Extents();
-            scale = Math.Min(scale, FitHeight(grid.CellHeight, pixelScale, above, below));
+            scale = Math.Min(size, height / (5 * RowSpacing));
+            if (crowded)
+                scale = Math.Min(scale, grid.CellHeight / fullHeight);
+            if (RowLimits.Extra > 0 || secondary && options.Transition == LineTransition.Slide)
+            {
+                var bounds = Extents();
+                above = bounds.Above;
+                below = bounds.FullBelow;
+                scale = Math.Min(scale, FitHeight(grid.CellHeight, pixelScale, above, below));
+            }
         }
+        else if (count == 2)
+            scale = size * Math.Clamp(height / 2 / (VoiceGrid.PairHeight + BottomMargin), .05, 1);
+        else
+            scale = Math.Min(size * grid.Scale, grid.CellHeight / SlidingHeight);
 
         double available = Canvas.Width * (grid.Columns == 1 ? 1 : ColumnWidthFraction) / grid.Columns / scale;
 
@@ -233,17 +266,15 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
 
     ReadOnlySpan<Panel> CombinedPanels(double height, double pixelScale)
     {
-        // Reserve the entire moving block, even when previews are temporarily
-        // empty. A singer's entrance must never push a held line out of its cell.
-        var (above, below) = Extents();
-        var grid = VoiceGrid.Combined(parts.Length, height, above + below);
-        double scale = Math.Min(settings.LyricSize / 100d * grid.Scale, FitHeight(grid.CellHeight, pixelScale, above, below));
+        var bounds = Extents();
+        var grid = VoiceGrid.Combined(parts.Length, height, bounds.Above + bounds.MinimumBelow);
+        var (scale, below) = FitCells(grid, pixelScale, bounds);
 
         // Keep the main line at mid-screen when possible. Move the outer rows
         // closer before shifting the whole grid to fit a tall preview.
         int pairs = grid.Rows / 2;
         double halfHeight = grid.Rows * grid.CellHeight / 2;
-        double top = above * scale + MaxLift;
+        double top = bounds.Above * scale + MaxLift;
         double bottom = below * scale;
         int aboveLead = grid.Rows == 2 ? 0 : pairs;
         double centeredPitch = (halfHeight - (aboveLead == 0 ? bottom : Math.Max(top, bottom))) / pairs;

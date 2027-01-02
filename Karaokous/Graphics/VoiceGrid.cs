@@ -12,6 +12,10 @@ internal readonly record struct VoiceGrid(int Count, int Columns, int Rows, doub
     const double StageMargins = .08 * Canvas.Width;
     const double MinimumHeight = .01 * Canvas.Width;
 
+    // The lyric renderer fits the actual row heights separately.
+    public double WidthScale => FitWidth(Columns);
+    static double FitWidth(int columns) => Math.Min(1, 1 / (PanelWidthFraction * columns));
+
     /// <summary>
     /// Stacks small groups vertically and finds the largest legible grid for larger groups.
     /// </summary>
@@ -27,10 +31,9 @@ internal readonly record struct VoiceGrid(int Count, int Columns, int Rows, doub
         {
             int rows = (count + columns - 1) / columns;
             double panelHeight = availableHeight / rows;
-            double fitWidth = 1 / (PanelWidthFraction * columns);
             double fitHeight = panelHeight / PairHeight;
 
-            return new VoiceGrid(count, columns, rows, panelHeight, Math.Min(1, Math.Min(fitWidth, fitHeight)));
+            return new VoiceGrid(count, columns, rows, panelHeight, Math.Min(FitWidth(columns), fitHeight));
         }
 
         if (count < 4)
@@ -50,7 +53,7 @@ internal readonly record struct VoiceGrid(int Count, int Columns, int Rows, doub
             int rows = 2 * pairs + 1;
             int columns = (int)Math.Ceiling((count - 1d) / (2 * pairs));
             double cellHeight = available / rows;
-            double scale = Math.Min(1, Math.Min(cellHeight / blockHeight, 1 / (PanelWidthFraction * columns)));
+            double scale = Math.Min(cellHeight / blockHeight, FitWidth(columns));
             if (scale > best.Scale)
                 best = new(count, columns, rows, cellHeight, scale);
             if (columns == 1)
@@ -63,7 +66,7 @@ internal readonly record struct VoiceGrid(int Count, int Columns, int Rows, doub
         {
             int columns = count - 1;
             double cellHeight = available / 2;
-            double scale = Math.Min(1, Math.Min(cellHeight / blockHeight, 1 / (PanelWidthFraction * columns)));
+            double scale = Math.Min(cellHeight / blockHeight, FitWidth(columns));
             if (scale > best.Scale)
                 return new(count, columns, 2, cellHeight, scale);
         }

@@ -511,9 +511,9 @@ public sealed class VocalArrangementTests
                 Assert.Equal(LyricStyles.Parse(options.Highlight), row.Current.Inks[0].Active.Fill);
     }
 
-    static Phrase BilingualLine(double start)
+    static Phrase BilingualLine(double start, double duration = 3)
     {
-        double end = start + 3;
+        double end = start + duration;
         var note = new Syllable(start, end, "空") { Reading = [new(start, end, "そら")] };
         return new Phrase([note]) { Romanization = [new(start, end, "sora")] };
     }
@@ -545,6 +545,86 @@ public sealed class VocalArrangementTests
     }
 
     [Theory]
+    [InlineData((int)SingerLayout.Combined, (int)LineTransition.Slide)]
+    [InlineData((int)SingerLayout.Combined, (int)LineTransition.Fade)]
+    [InlineData((int)SingerLayout.Combined, (int)LineTransition.Instant)]
+    [InlineData((int)SingerLayout.Separate, (int)LineTransition.Slide)]
+    [InlineData((int)SingerLayout.Separate, (int)LineTransition.Fade)]
+    [InlineData((int)SingerLayout.Separate, (int)LineTransition.Instant)]
+    public void TranslatedDuetKeepsBothBilingualRowsAtFullSize(int mode, int transition)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        var options = settings.Lyrics;
+        options.Layout = (SingerLayout)mode;
+        options.Transition = (LineTransition)transition;
+        options.RomanizationBelow = true;
+        options.TranslationAbove = true;
+        options.Upcoming = 1;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Begin();
+        canvas.End();
+        var captions = new TranslationDisplay(canvas, settings, [new(0, 9, "en", "Sky")]);
+        var parts = Enumerable.Range(1, 2).Select(i => new Part($"Voice {i}",
+            [BilingualLine(0), BilingualLine(3), BilingualLine(6)])).ToArray();
+        var arrangement = new VocalArrangement(parts, options, new LyricStyles(canvas.Text, options));
+        var layout = new LyricLayout(canvas.Text, Assert.Single(arrangement.Passages).Panels, settings, arrangement);
+        double height = canvas.Height - captions.Inset;
+        Assert.True(captions.Inset > 0);
+        var panels = layout.Panels(height);
+        Assert.Equal(2, panels.Length);
+        Assert.Equal(1, panels[0].Scale);
+        Assert.Equal(1, panels[1].Scale);
+        double above = layout.MaxLift + layout.ReadingHeight + LyricLayout.RowSpacing / 2;
+        double below = panels[0].Pitch + layout.ExtraHeight + LyricLayout.RowSpacing / 2;
+        Assert.True(panels[0].Y >= above);
+        Assert.True(panels[0].Y + below <= panels[1].Y - above);
+        Assert.True(panels[1].Y + below <= height);
+
+        Assert.True(layout.Panels(360)[0].Scale < 1);
+        Assert.Equal(1, layout.Panels(height)[0].Scale);
+    }
+
+    [Theory]
+    [InlineData((int)SingerLayout.Combined)]
+    [InlineData((int)SingerLayout.Separate)]
+    public void SlidingPreviewStaysInsideItsCellBesideAHeldBilingualLine(int mode)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Shadow = false, LyricJump = LyricJumpMode.Off };
+        var options = settings.Lyrics;
+        options.Layout = (SingerLayout)mode;
+        options.RomanizationBelow = true;
+        options.TranslationAbove = true;
+        options.Highlighting = HighlightTransition.Instant;
+        options.Zoom = 100;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        Part[] parts = [
+            new("First", [BilingualLine(0), BilingualLine(3), BilingualLine(6)]),
+            new("Hold", [BilingualLine(.1, 8)])
+        ];
+        Translation[] captions = [new(0, 9, "en", "Sky")];
+        using var lyrics = new Lyrics(canvas, parts, settings, captions);
+        var translation = new TranslationDisplay(canvas, settings, captions);
+
+        SkiaSharp.SKColor[] LowerCell(double time)
+        {
+            surface.Begin(SkiaSharp.SKColors.Black);
+            lyrics.Draw(time);
+            canvas.End();
+            int middle = (int)Math.Round((canvas.Height + translation.Inset) * canvas.Scale / 2);
+            return surface.Bitmap.Pixels[(middle * surface.Bitmap.Width)..];
+        }
+
+        var held = LowerCell(2.9);
+        Assert.Contains(held, pixel => pixel.Green > 80 || pixel.Red > 80 || pixel.Blue > 80);
+        foreach (double time in new[] { 3, 3.1, 3.25, 3.3, 3.4, 3.5, 3.01 })
+            Assert.True(held.AsSpan().SequenceEqual(LowerCell(time)));
+    }
+
+    [Theory]
     [InlineData(2, 360)]
     [InlineData(3, 768)]
     [InlineData(5, 540)]
@@ -567,8 +647,11 @@ public sealed class VocalArrangementTests
         var panels = layout.Panels(height);
         Assert.Equal(singers, panels.Length);
         double above = layout.ReadingHeight + LyricLayout.RowSpacing / 2;
-        double below = 3 * (layout.Spacing + layout.ReadingHeight + layout.ExtraHeight)
-            + layout.ExtraHeight + LyricLayout.RowSpacing / 2;
+        double pitch = layout.Spacing + layout.ReadingHeight + layout.ExtraHeight;
+        // Both normal previews must fit. The third row of travel may be
+        // shorter, but its visible portion must stay inside the cell too.
+        Assert.True(layout.PreviewLimit >= 2 * pitch + LyricLayout.PreviewFadeDistance - .001);
+        double below = Math.Min(3 * pitch, layout.PreviewLimit) + layout.ExtraHeight + LyricLayout.RowSpacing / 2;
         for (int i = 0; i < panels.Length; i++)
         {
             var panel = panels[i];

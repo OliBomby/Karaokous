@@ -7,7 +7,6 @@ namespace Karaokous;
 internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement arrangement) : IDisposable
 {
     const double SlideSeconds = .5;
-    const double PreviewFadeDistance = 16;
     const double FadeSeconds = .3;
     const double JumpLeadSeconds = 1.5;
     const double FadePerSecond = .6;
@@ -280,12 +279,12 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             if (current)
                 lastCurrent = textLines.Count;
             double opacity = Opacity(row, time);
-            if (layout.Bottom && !current)
+            if (!current)
             {
-                // Fade the new preview in as the departing line frees space,
-                // keeping both the lyric and its romanization clear of the caption.
-                double overflow = offset * scale - options.Upcoming * pitch;
-                opacity *= Math.Clamp(1 - overflow / PreviewFadeDistance, 0, 1);
+                double room = layout.Bottom
+                    ? options.Upcoming * pitch + PreviewFadeDistance - offset * scale
+                    : layout.PreviewLimit - offset;
+                opacity *= Math.Clamp(room / PreviewFadeDistance, 0, 1);
             }
             textLines.Add(new(row, current ? row.Current : row.Preview, x, y + offset * scale, scale, opacity));
         }
@@ -332,7 +331,7 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             return 0;
 
         double duration = Math.Clamp(incoming.End - end, .001, SlideSeconds);
-        if (layout.Bottom && next + 1 < rows.Length)
+        if ((layout.Bottom || double.IsFinite(layout.PreviewLimit)) && next + 1 < rows.Length)
         {
             // On quick exchanges leave at least half the lead-in to read
             // the new preview after it has cleared the bottom edge.
