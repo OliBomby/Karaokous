@@ -61,6 +61,40 @@ public sealed class GuestTests
     }
 
     [AvaloniaFact]
+    public void GuestNoticeShowsTheFullPublicAddressAcrossThemes()
+    {
+        using var profile = new TestProfile();
+        const string url = "https://kinjin-karaoke.headsetruler.com/";
+        var address = new GuestAddress("192.0.2.1:8000", url);
+        foreach (string name in Assets.Themes())
+        {
+            using var theme = new MenuTheme(name);
+            var notice = NoticeViewModel.Create(theme, 768, address);
+            Assert.Equal("using: " + url, notice.Link);
+            Assert.NotNull(notice.Code);
+            var ink = theme.Label("intro_webserver_notice", notice.Link);
+            Assert.True(ink.Advance * notice.LineHeight / ink.Height <= notice.TextWidth + .01);
+        }
+    }
+
+    [AvaloniaFact]
+    public void LongGuestAddressesKeepTheNoticeReadable()
+    {
+        using var profile = new TestProfile();
+        using var theme = new MenuTheme("default");
+        const string endpoint = "192.0.2.1:8000";
+        var lan = NoticeViewModel.Create(theme, 768, new GuestAddress(endpoint, ""));
+        Assert.Equal("using: " + endpoint, lan.Link);
+
+        var address = new GuestAddress(endpoint, "https://sing.example.org/rooms/" + new string('a', 150));
+        var notice = NoticeViewModel.Create(theme, 768, address);
+        Assert.NotNull(notice.Code);
+        Assert.StartsWith("using: https://sing.example.org/", notice.Link);
+        Assert.EndsWith("...", notice.Link);
+        Assert.InRange(notice.LineHeight, .5 * lan.LineHeight, lan.LineHeight);
+    }
+
+    [AvaloniaFact]
     public async Task EditGuestAddressInGameWithoutChangingTheListener()
     {
         using var profile = new TestProfile();

@@ -120,7 +120,7 @@ function songPager(list, request, render) {
 
 function remoteLabel(song) {
     if (!song.IsRemote) return "";
-    return song.Available ? translations.source_cached || "Remote · cached" : translations.source_remote || "Remote";
+    return song.Available ? translations.source_cached || "Remote, cached" : translations.source_remote || "Remote";
 }
 
 function requesterName(submitting) {

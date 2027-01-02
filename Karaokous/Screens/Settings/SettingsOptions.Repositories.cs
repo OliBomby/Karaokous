@@ -68,7 +68,7 @@ internal sealed partial class SettingsOptions
             {
                 if (Source is not { } source)
                     return;
-                edit(title, $"{source.Name} — {hint}", "", value =>
+                edit(title, $"{source.Name} - {hint}", "", value =>
                 {
                     if (value != keyword)
                         throw new ArgumentException($"Type {keyword} to confirm or Esc to cancel");

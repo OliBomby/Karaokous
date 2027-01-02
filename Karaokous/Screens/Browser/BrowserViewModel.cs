@@ -68,7 +68,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
 
         Ground = theme.Picture("songs_bg_ground.svg");
         Mask = theme.Picture("songs_bg.svg");
-        var title = song == null && !jobs.InitialLoad.IsCompleted ? "Scanning songs…" : browser.Title(song);
+        var title = song == null && !jobs.InitialLoad.IsCompleted ? "Scanning songs..." : browser.Title(song);
         var size = BrowserArtwork.CarouselSize(height);
         if (Title != title || CarouselSize.Width != size.Width || titleTheme != theme.Name)
         {
@@ -103,7 +103,7 @@ internal sealed class BrowserViewModel(SongBrowser browser, BrowserPlayback play
         // The title band will scale down tall blocks. Reflow at that smaller
         // size to use the full width and keep the song name after a long artist list.
         lines = theme.WrapLabel("songs_song", title, width * 1.6);
-        return lines.Length <= 4 ? lines : [lines[0], lines[1] + " …", lines[^1]];
+        return lines.Length <= 4 ? lines : [lines[0], lines[1] + " ...", lines[^1]];
     }
 
     /// <summary>Refreshes the list and enables previews when the browser becomes active.</summary>

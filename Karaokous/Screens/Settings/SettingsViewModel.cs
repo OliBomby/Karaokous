@@ -76,7 +76,7 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
         ShortWidth = theme.Label("mainmenu_short_comment", Shortcut).Advance + 89;
         Hint = new Footer(theme, menu.Hint);
         string value = Editing ? menu.Value : "";
-        Value = Editing ? $"  {(value.Length <= 28 ? value : value[..26] + "…")}  >" : null;
+        Value = Editing ? $"  {(value.Length <= 28 ? value : value[..25] + "...")}  >" : null;
         Previous = actions.Run(() => menu.Step(-1));
         Next = actions.Run(() => menu.Step(1));
         ApplyField = actions.Run(SaveField);

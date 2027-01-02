@@ -25,12 +25,12 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
     /// <summary>Starts the initial scan without blocking display of the home menu.</summary>
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        downloads.Started += song => Post(() => notifications.Flash($"Downloading {song.Title}…"));
-        downloads.Measuring += song => Post(() => notifications.Flash($"Measuring loudness • {song.Title}"));
+        downloads.Started += song => Post(() => notifications.Flash($"Downloading {song.Title}..."));
+        downloads.Measuring += song => Post(() => notifications.Flash($"Measuring loudness for {song.Title}..."));
         downloads.Failed += error => Post(() => notifications.Report(error));
         downloads.Ready += song => Post(() =>
         {
-            notifications.Flash($"Ready to sing • {song.Title}");
+            notifications.Flash($"Ready to sing: {song.Title}");
             LibraryChanged?.Invoke();
         });
         downloads.Start();
@@ -103,7 +103,7 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
         pendingScan = null;
 
         if (announce)
-            notifications.Flash("Scanning songs…");
+            notifications.Flash("Scanning songs...");
 
         scanTask = ScanLibraryAsync(startup: false, announce);
     }
@@ -165,7 +165,7 @@ internal sealed partial class BackgroundJobs(Settings settings, Catalog catalog,
         }
 
         bool useRoformer = settings.Roformer;
-        progress = "Preparing the off-vocal mix…";
+        progress = "Preparing the off-vocal mix...";
         notifications.Flash(progress);
         separation = Task.Run(async () =>
         {

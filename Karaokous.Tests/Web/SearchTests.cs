@@ -137,7 +137,7 @@ public sealed class SearchTests
         Assert.Equal("localcached", client.Evaluate("localStorage.getItem('karaokous.songSource')").AsString());
 
         client.Execute("lookup('artist'); last.reply([{name:'Artist', IsRemote:true, Available:true}]);");
-        Assert.Equal("Artist [Remote · cached]", client.Evaluate("hits[0].name").AsString());
+        Assert.Equal("Artist [Remote, cached]", client.Evaluate("hits[0].name").AsString());
         client.Execute("submit(); query = 'edited'; loadPage(2);");
         Assert.Equal("api/search", client.Evaluate("last.url").AsString());
         Assert.Equal("artist", client.Evaluate("last.body.query").AsString());

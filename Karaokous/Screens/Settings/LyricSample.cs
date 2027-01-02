@@ -55,7 +55,7 @@ internal sealed class LyricSample : IDisposable
         lyrics = CreateLyrics(settings);
     }
 
-    Lyrics CreateLyrics(Settings settings) => new(canvas, Voices, settings, [new(0, 3, "en", "Tomorrow’s sky")]);
+    Lyrics CreateLyrics(Settings settings) => new(canvas, Voices, settings, [new(0, 3, "en", "Tomorrow's sky")]);
 
     public void Refresh(Settings settings)
     {

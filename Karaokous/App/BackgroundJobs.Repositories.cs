@@ -24,7 +24,7 @@ internal sealed partial class BackgroundJobs
             notifications.Flash("Add or enable a repository first");
             return;
         }
-        notifications.Flash("Updating catalogs…");
+        notifications.Flash("Updating catalogs...");
         var previous = update;
         update = Task.Run(async () =>
         {
@@ -35,7 +35,7 @@ internal sealed partial class BackgroundJobs
                 try
                 {
                     await store.UpdateAsync(source, closing.Token);
-                    Post(() => notifications.Flash("Catalog updated. Scanning songs…"));
+                    Post(() => notifications.Flash("Catalog updated. Scanning songs..."));
                 }
                 catch (Exception error)
                 {

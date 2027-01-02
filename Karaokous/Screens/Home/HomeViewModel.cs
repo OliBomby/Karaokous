@@ -70,7 +70,7 @@ internal sealed class HomeViewModel(Action perform, Action playlist, Action conf
 
         var item = items[selected];
         Background = theme.Picture(item.Artwork);
-        Hint = new Footer(theme, loaded ? item.Hint : "Scanning songs…");
+        Hint = new Footer(theme, loaded ? item.Hint : "Scanning songs...");
 
         Step = Math.Min(89, height / 8);
         BarWidth = 306;

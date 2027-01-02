@@ -36,9 +36,9 @@ internal sealed class LyricDisplay : IDisposable
     public string Toggle()
     {
         if (singleSinger)
-            return "Karaokous • Single singer";
+            return "Karaokous - Single singer";
         if (subtitles == null)
-            return "Karaokous • Subtitles unavailable";
+            return "Karaokous - Subtitles unavailable";
 
         useSubtitles = !useSubtitles;
         return Mode.ToString();

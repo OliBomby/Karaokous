@@ -145,6 +145,10 @@ internal sealed class Typography(string theme) : IDisposable
     static IEnumerable<FontRun> InkRuns(TextBlock layout, Style style) =>
         style.CustomFont ? layout.FontRuns : layout.FontRuns.Where(run => !IsThemeSpace(run, style));
 
+    /// <summary>Measure a menu label without rasterizing it or applying the texture size limit.</summary>
+    public double LabelWidth(string text, Style style) =>
+        Math.Round(Advance(Layout(text, style, lyric: false), style)) / Quality + style.StrokeWidth;
+
     /// <summary>Break at shaped word boundaries before allocating any label bitmaps.</summary>
     public string[] WrapLabel(string text, Style style, double width)
     {
@@ -303,7 +307,7 @@ internal sealed class Typography(string theme) : IDisposable
         if (!lyric && layout.MeasuredWidth > MaxTextureWidth * .9)
         {
             var lines = WrapLabel(text, style, MaxTextureWidth * .4 / Quality);
-            layout = Layout($"{lines[0]} … {lines[^1]}", style, lyric: false);
+            layout = Layout($"{lines[0]} ... {lines[^1]}", style, lyric: false);
         }
 
         // Round ascenders and descenders separately, without the line gap.

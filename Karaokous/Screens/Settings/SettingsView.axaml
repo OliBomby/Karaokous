@@ -36,7 +36,7 @@
                     VerticalAlignment="Center">
                 <StackPanel Spacing="16">
                     <app:ThemeText Face="mainmenu_option_selected" Text="{Binding FieldTitle}" Height="44" />
-                    <TextBlock Foreground="White" FontSize="23"
+                    <TextBlock Foreground="White" FontSize="23" TextWrapping="Wrap"
                                Text="{Binding FieldHint}" />
                     <TextBox x:Name="Editor" Text="{Binding FieldText, Mode=TwoWay}" FontSize="28"
                              Foreground="Black" AutomationProperties.Name="{Binding FieldTitle}">

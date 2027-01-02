@@ -41,7 +41,7 @@ internal static class Separator
             return existing;
         }
 
-        progress("Checking model and runtime…");
+        progress("Checking model and runtime...");
         var (runtime, weights) = await ModelFiles.Prepare(roformer, requireGpu, token);
 
         var temp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -50,7 +50,7 @@ internal static class Separator
         try
         {
             await Transcode(["-i", song.Audio, "-vn", "-ar", "44100", "-ac", "2", "-f", "f32le", temp], token);
-            progress("Separating vocals…");
+            progress("Separating vocals...");
             await RunWorker(runtime, weights, roformer, temp, progress, token, requireGpu);
 
             var level = Loudness.Measure(song.Audio, token);

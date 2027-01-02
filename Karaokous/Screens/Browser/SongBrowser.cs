@@ -220,7 +220,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
         if (settings.Favorites.Contains(song.File))
             title += " ★";
         if (song.IsRemote)
-            title += song.Available ? "  [Remote · cached]" : "  [Remote]";
+            title += song.Available ? "  [Remote, cached]" : "  [Remote]";
         if (settings.Broken.Contains(song.File))
             title += "  [Broken]";
 

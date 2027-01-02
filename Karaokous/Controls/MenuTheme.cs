@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using SkiaSharp;
+using System.Globalization;
 
 namespace Karaokous;
 
@@ -15,6 +16,9 @@ internal sealed class MenuTheme(string name) : IDisposable
     /// positioning.
     /// </summary>
     internal sealed record Ink(Bitmap Image, double Advance, double Height, double Padding);
+
+    /// <summary>Allow single-line labels to shrink to half their intended height before truncating.</summary>
+    public const double MinLabelScale = .5;
 
     const long LabelPixelBudget = 12_000_000;
     readonly record struct LabelKey(string Face, string Text, System.Drawing.Color? Color, string? Symbol);
@@ -38,6 +42,32 @@ internal sealed class MenuTheme(string name) : IDisposable
 
     public string[] WrapLabel(string face, string text, double width) =>
         type.WrapLabel(text, Style(face), width);
+
+    public double LabelWidth(string face, string text) =>
+        labels.TryGetValue(new(face, text, null, null), out var cached)
+            ? cached.Ink.Advance : type.LabelWidth(text, Style(face));
+
+    /// <summary>Fit a single line without splitting an accented character or emoji.</summary>
+    public string TruncateLabel(string face, string text, double width)
+    {
+        if (text.Length == 0 || LabelWidth(face, text) <= width)
+            return text;
+        if (LabelWidth(face, "...") > width)
+            return "";
+
+        var starts = StringInfo.ParseCombiningCharacters(text);
+        int low = 0, high = starts.Length;
+        while (high - low > 1)
+        {
+            int mid = (low + high) / 2;
+            if (LabelWidth(face, text[..starts[mid]] + "...") <= width)
+                low = mid;
+            else
+                high = mid;
+        }
+
+        return text[..starts[low]].TrimEnd() + "...";
+    }
 
     /// <summary>Caches the most recent notice mask across frames.</summary>
     public Bitmap NoticeShadow(double textWidth, bool singleLine = false)

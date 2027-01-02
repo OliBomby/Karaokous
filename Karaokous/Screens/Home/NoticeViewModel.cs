@@ -22,14 +22,21 @@ internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, doubl
     public static NoticeViewModel Create(MenuTheme theme, double height, GuestAddress address)
     {
         var code = address.CanScan ? Encode(address.Url) : null;
-        string label = address.Text.Length > 150 ? address.Text[..149] + "…" : address.Text;
-        string link = "using: " + label;
-
         const string face = "intro_webserver_notice";
+        const double maxWidth = .34 * Width;
         var heading = theme.Label(face, Heading);
-        double widest = Math.Max(heading.Advance, Math.Max(theme.Label(face, Prompt).Advance, theme.Label(face, link).Advance));
         double textHeight = (code == null ? .057 : .061) * Width;
-        double scale = Math.Min(.34 * Width / widest, textHeight / (3 * heading.Height));
+        double maxScale = textHeight / (3 * heading.Height);
+
+        // Prefer a complete path segment when the address still needs shortening.
+        string full = "using: " + address.Text;
+        string link = theme.TruncateLabel(face, full, maxWidth / (MenuTheme.MinLabelScale * maxScale));
+        int slash = link.LastIndexOf('/');
+        if (link != full && slash > link.IndexOf("://", StringComparison.Ordinal) + 2)
+            link = link[..(slash + 1)] + "...";
+
+        double widest = Math.Max(heading.Advance, Math.Max(theme.Label(face, Prompt).Advance, theme.Label(face, link).Advance));
+        double scale = Math.Min(maxWidth / widest, maxScale);
 
         // Use the original 800 x 600 home layout for every theme. Keep the
         // QR code inside the right edge and clear of the footer.

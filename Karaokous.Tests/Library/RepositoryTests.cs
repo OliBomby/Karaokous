@@ -487,7 +487,7 @@ public sealed class RepositoryTests
         Assert.Equal("Ess", reopened.Caption(remote, 0));
         Directory.CreateDirectory(source.MediaFolder);
         File.Copy(profile.Audio, remote.Audio);
-        Assert.Contains("cached", picker.Title(remote));
+        Assert.Contains("[Remote, cached]", picker.Title(remote));
         await ChangeSource(Key.Left);
         Assert.Equal(catalog.Songs, picker.Visible);
         await ChangeSource(Key.Right);
