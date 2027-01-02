@@ -5,6 +5,16 @@ namespace Karaokous.Tests;
 public sealed class SubtitleTests
 {
     [Fact]
+    public void TtmlBreakBetweenPlainWordsPreservesTheParagraphAndItsTiming()
+    {
+        var chart = Ttml.Read("""<tt><body><div><p begin="1s" end="3s">One<br/>Two</p></div></body></tt>""", new());
+        var line = Assert.Single(Assert.Single(chart.Parts).Lines);
+        Assert.Equal("One\nTwo", string.Concat(line.Notes.Select(n => n.Text)));
+        Assert.Equal(1, line.Start);
+        Assert.Equal(3, line.End);
+    }
+
+    [Fact]
     public void AssUsesTheSingerLegendAndRenderedSymbolsWithTheOriginalSyllableClock()
     {
         const string script = """

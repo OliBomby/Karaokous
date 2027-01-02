@@ -164,6 +164,7 @@ internal static class Ttml
         string? accent = null;
         var result = new List<Syllable>();
         string prefix = "";
+        bool hasSpans = cue.Elements().Any(e => e.Name.LocalName != "br" && !IsAuxiliary(e));
         var defaults = new Style();
         foreach (var ancestor in cue.Ancestors().Reverse())
             defaults = Inherit(ancestor, defaults);
@@ -223,7 +224,7 @@ internal static class Ttml
                         value = value.Trim();
                     if (value.Length == 0)
                         continue;
-                    if (string.IsNullOrWhiteSpace(value) || element == cue && cue.Elements().Any(e => !IsAuxiliary(e)))
+                    if (string.IsNullOrWhiteSpace(value) || element == cue && hasSpans)
                         Append(value);
                     else
                     {
