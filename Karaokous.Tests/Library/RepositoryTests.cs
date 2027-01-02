@@ -443,6 +443,7 @@ public sealed class RepositoryTests
         await reopened.RefreshAsync();
         Assert.Equal(remote, Assert.Single(reopened.Visible));
         Assert.Equal(help, reopened.Caption(remote, 0));
+        Assert.Null(reopened.PickForAutoplay());
         reopened.Type("Ess");
         Assert.Equal("Ess", reopened.Caption(remote, 0));
         Directory.CreateDirectory(source.MediaFolder);
@@ -465,6 +466,7 @@ public sealed class RepositoryTests
         Assert.True(picker.ClearSearchOrFilter());
         await picker.RefreshAsync();
         Assert.Equal(remote, Assert.Single(picker.Visible));
+        Assert.Equal(remote, picker.PickForAutoplay());
 
         await using var app = Remote.Start(settings, catalog, new Playlist(settings));
         using var phone = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
@@ -492,6 +494,7 @@ public sealed class RepositoryTests
         Assert.Equal(remote.Id, first.GetProperty("songs")[0].GetProperty("ChartId").GetInt64());
 
         File.Delete(remote.Audio);
+        Assert.Null(picker.PickForAutoplay());
         Assert.Equal(1, (await Page("localcached")).GetProperty("total").GetInt32());
         using var suggestions = await phone.PostAsJsonAsync("/api/suggest", new { query = remote.Title, source = "localcached" }, token);
         Assert.Empty((await suggestions.Content.ReadFromJsonAsync<JsonElement[]>(token))!);

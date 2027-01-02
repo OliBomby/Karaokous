@@ -23,6 +23,7 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
     int revision;
     Song[] visible = [];
+    Song[] playable = [];
     string search = "";
     int order;
     int filter;
@@ -43,9 +44,15 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
     /// </summary>
     public Song? PickForAutoplay()
     {
-        var candidates = visible.Where(song => song.Available && !settings.Broken.Contains(song.File)).ToArray();
+        if (playable.Length == 0)
+            return null;
 
-        return candidates.Length == 0 ? null : candidates[Random.Shared.Next(candidates.Length)];
+        var pick = playable[Random.Shared.Next(playable.Length)];
+        if (!settings.Broken.Contains(pick.File) && pick.Available)
+            return pick;
+
+        // A flag or a cached file may have changed since the last refresh.
+        return playable.Shuffle().FirstOrDefault(s => !settings.Broken.Contains(s.File) && s.Available);
     }
 
     /// <summary>
@@ -108,6 +115,15 @@ internal sealed class SongBrowser(Catalog catalog, Settings settings)
 
         if (request != revision)
             return false;
+
+        // Build the autoplay list off the dispatcher so finishing the last
+        // queued song only needs to check the selected recording.
+        var ready = source is SongSource.Remote or SongSource.Both
+            ? await Task.Run(() => catalog.LocalAndCached(songs))
+            : songs;
+        if (request != revision)
+            return false;
+        playable = ready;
 
         // Keep any selection made while the worker was sorting.
         if (visible != songs)

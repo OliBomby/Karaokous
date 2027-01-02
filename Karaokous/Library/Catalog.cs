@@ -21,10 +21,13 @@ internal sealed class Catalog(Settings? settings = null)
         readonly string[] mediaFolders = Remote.Where(s => s.IsRemote)
             .Select(s => Path.GetDirectoryName(s.Audio)!).Distinct().ToArray();
 
-        public Song[] LocalAndCached()
+        public Song[] LocalAndCached(Song[]? songs = null)
         {
+            songs ??= All;
             var cached = CachedFiles(mediaFolders);
-            return cached.Count == 0 ? Local : All.Where(s => !s.IsRemote ||
+            if (cached.Count == 0 && songs == All)
+                return Local;
+            return songs.Where(s => !s.IsRemote ||
                 cached.Contains(s.Audio) && (s.OriginalAudio == null || cached.Contains(s.OriginalAudio))).ToArray();
         }
 
@@ -62,6 +65,8 @@ internal sealed class Catalog(Settings? settings = null)
         SongSource.Remote => snapshot.Remote,
         _ => snapshot.All
     };
+
+    public Song[] LocalAndCached(Song[] songs) => snapshot.LocalAndCached(songs);
 
     public Song? ForPlayback(string file, Song? queued)
     {
