@@ -6,6 +6,32 @@ namespace Karaokous.Tests;
 public sealed class PlaylistTests
 {
     [Fact]
+    public void EmptyPlaylistActionsDuringStartupLeaveSavedRequestsIntact()
+    {
+        using var profile = new TestProfile();
+        var song = profile.CreateSong().Song;
+        var settings = new Settings { Horizon = 61 };
+        var previous = new Playlist(settings);
+        previous.Add(song, 120, "Alex");
+        var expected = Assert.Single(previous.Snapshot());
+
+        var queue = new Playlist(settings);
+        var menu = new PlaylistViewModel(queue);
+        menu.HandleKey(Key.S, ctrl: true);
+        menu.HandleKey(Key.Left, ctrl: false);
+        menu.ChooseAction(2); // Shuffle
+        menu.HandleKey(Key.Left, ctrl: false);
+        menu.ChooseAction(3); // Clear and exit
+        queue.Restore([song]);
+
+        Assert.Equal(expected, Assert.Single(queue.Snapshot()));
+        int changes = 0;
+        queue.Changed += () => changes++;
+        queue.Shuffle();
+        Assert.Equal(0, changes);
+    }
+
+    [Fact]
     public void AudioLengthDeterminesGuestPriorityAndWaitsEvenWithChartCutoffs()
     {
         using var profile = new TestProfile();

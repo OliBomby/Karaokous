@@ -194,6 +194,9 @@ internal sealed class Playlist(Settings settings)
     {
         lock (gate)
         {
+            // Menus are usable before startup has loaded the saved requests.
+            if (requests.Count == 0)
+                return;
             requests.Clear();
             confirmedCount = 0;
             Save();
@@ -205,6 +208,8 @@ internal sealed class Playlist(Settings settings)
     {
         lock (gate)
         {
+            if (requests.Count < 2)
+                return;
             var shuffled = requests.ToArray();
 
             Random.Shared.Shuffle(shuffled);
