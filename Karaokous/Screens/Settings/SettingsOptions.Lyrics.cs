@@ -8,10 +8,10 @@ internal sealed partial class SettingsOptions
 
     Section[] LyricSections() =>
     [
-        new("Layout", "Choose where lyrics appear, how they wrap and how many lines to show.", Layout()),
+        new("Layout", "Choose lyric placement, line transitions and how many lines to preview.", Layout()),
         new("Appearance", "Adjust the font, size, outline and shadow.", Appearance()),
         new("Colors", "Choose a color for each element or keep the theme color.", Colors()),
-        new("Effects", "Adjust highlights, lyric jumps and motion.", Effects()),
+        new("Effects", "Adjust highlights, lyric jumps and text emphasis.", Effects()),
         new("Pronunciation", "Choose readings, romanization and translations for Karaokous lyrics.", Pronunciation())
     ];
 
@@ -33,15 +33,17 @@ internal sealed partial class SettingsOptions
                 () => p.Layout, v => p.Layout = v),
             Toggle("Lyric position", "Place lyrics at the bottom or in the center, including when Combined uses one cell.",
                 s => s.Centered, value => settings.Centered = value, "Center", "Bottom"),
-            Toggle("Dynamic word wrap", "Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.",
-                s => s.Wrap, value => settings.Wrap = value),
-            Count("Line spacing", "Adjust the vertical distance between lyric lines.",
-                () => p.Spacing, v => p.Spacing = v, 75, 150, 100),
+            Mode("Line transition", "Slide moves lines up. Fade and Instant keep each line in place and reuse rows in turn.",
+                () => p.Transition, v => p.Transition = v),
             Count("Upcoming lines", "Choose how many lines to preview. Overlapping lyrics can add temporary rows.",
                 () => p.Upcoming, v => p.Upcoming = v, 0, 2, 1, 1, ""),
             new("Preview time", "How early lyrics can appear in Karaokous mode. Set to 0 to show lines only when singing starts.",
                 () => $"{p.PreviewSeconds:0.#} s", step => p.PreviewSeconds += .5 * step,
-                () => p.PreviewSeconds = Defaults.Lyrics.PreviewSeconds)
+                () => p.PreviewSeconds = Defaults.Lyrics.PreviewSeconds),
+            Toggle("Dynamic word wrap", "Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.",
+                s => s.Wrap, value => settings.Wrap = value),
+            Count("Line spacing", "Adjust the vertical distance between lyric lines.",
+                () => p.Spacing, v => p.Spacing = v, 75, 150, 100)
         ];
     }
 
@@ -120,8 +122,6 @@ internal sealed partial class SettingsOptions
                 () => p.Highlighting, v => p.Highlighting = v),
             Count("Highlight zoom", "Enlarge syllables as you sing them. Choose 100% to keep the text size fixed.",
                 () => p.Zoom, v => p.Zoom = v, 100, 150, 110),
-            Mode("Line transition", "Slide moves lines up. Fade and Instant keep each line in place and reuse rows in turn.",
-                () => p.Transition, v => p.Transition = v),
             Switch("Text emphasis", "Use bold, italic and underlined lyrics. UltraStar rap and freestyle are italic.",
                 () => p.TextEmphasis, v => p.TextEmphasis = v, true)
         ];
