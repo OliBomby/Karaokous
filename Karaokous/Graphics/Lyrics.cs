@@ -11,11 +11,9 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
 
     readonly LyricLayout[] layouts = arrangement.Passages.Select(p =>
         new LyricLayout(canvas.Text, p.Panels, settings, arrangement)).ToArray();
-    readonly LyricLayout? chorus = arrangement.Chorus.Length == 0 ? null
-        : new(canvas.Text, arrangement.Chorus, settings, arrangement, center: true);
     readonly LyricPreferences options = settings.Lyrics;
     readonly List<Shadow> shadows = [];
-    readonly Row?[] prepared = new Row?[Math.Max(arrangement.Passages.Max(p => p.Panels.Length), arrangement.Chorus.Length)];
+    readonly Row?[] prepared = new Row?[arrangement.Passages.Max(p => p.Panels.Length)];
 
     readonly TranslationDisplay? translation;
 
@@ -48,8 +46,6 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
         double height = canvas.Height - inset;
         double shift = options.TranslationPosition == TranslationPosition.Top ? inset : 0;
         var layout = layouts[passage];
-        if (chorus != null && CanCenterChorus(layout.Panels(height, canvas.Scale), time))
-            layout = chorus;
         DrawPanels(layout, time, height, shift);
 
         foreach (var line in textLines)
@@ -120,44 +116,6 @@ internal sealed class Lyrics(Canvas canvas, Settings settings, VocalArrangement 
             top - Row.ReadingHeight, top + Row.RomanOffset, fade);
     }
     readonly List<PlacedLine> textLines = [];
-
-    // The center panel replaces the whole grid. Keep the singers' panels if
-    // any individual line needs to be visible before the shared cue ends.
-    bool CanCenterChorus(ReadOnlySpan<Panel> panels, double time)
-    {
-        double chorusStart = double.PositiveInfinity;
-        double chorusEnd = double.NegativeInfinity;
-        double lastSolo = double.NegativeInfinity;
-        double soloNeededBy = double.PositiveInfinity;
-        for (int i = 0; i < panels.Length; i++)
-        {
-            if (arrangement.Passages[0].Panels[i].Backing)
-                continue;
-            foreach (var row in panels[i].Rows)
-            {
-                if (time >= row.End)
-                {
-                    // Don't move a held chorus to the center when a nested solo ends.
-                    if (!row.Everyone)
-                        lastSolo = Math.Max(lastSolo, row.End);
-                }
-                else if (!row.Everyone)
-                {
-                    // A solo inside a held chorus needs its own panel even
-                    // when it is still too far ahead in the preview sequence.
-                    double lead = row.PreviewFrom <= time ? options.PreviewSeconds : 0;
-                    soloNeededBy = Math.Min(soloNeededBy, row.Start - lead);
-                    break;
-                }
-                else if (row.CurrentFrom <= time && row.Start <= time + options.PreviewSeconds)
-                {
-                    chorusStart = Math.Min(chorusStart, row.Start);
-                    chorusEnd = Math.Max(chorusEnd, row.End);
-                }
-            }
-        }
-        return double.IsFinite(chorusEnd) && lastSolo <= chorusStart && soloNeededBy >= chorusEnd;
-    }
 
     /// <summary>Spreads rasterization across the frames leading up to a line change.</summary>
     /// <param name="layout">Visible grid and styles.</param>

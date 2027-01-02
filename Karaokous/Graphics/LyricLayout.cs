@@ -6,7 +6,7 @@ namespace Karaokous;
 /// Measures phrases once and fits each singer’s active lines and previews in one cell.
 /// </summary>
 internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings settings,
-    VocalArrangement? arrangement = null, bool center = false)
+    VocalArrangement? arrangement = null)
 {
     // Row spacing and the bottom margin are fractions of the theme width.
     // The clipping bounds must fit the largest highlighted syllable.
@@ -48,7 +48,7 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     // Maximum offset of an entering preview from its cell's anchor, before scaling.
     public double PreviewLimit { get; private set; } = double.PositiveInfinity;
     public double Spacing => RowSpacing * options.Spacing / 100;
-    public bool Bottom => parts.Length == 1 && !center && !settings.Centered;
+    public bool Bottom => parts.Length == 1 && !settings.Centered;
     double HalfLine => Math.Max(RowSpacing, Current.Size * options.Zoom / 100d + 2 * Current.Border) / 2;
 
     // A fixed slot reserves its readings and romanization from the first preview.
@@ -69,7 +69,6 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
     /// <summary>A timed line with separate metrics for the current and upcoming styles.</summary>
     internal sealed record Row(Syllable[] Notes, Shape Current, Shape Preview) : LyricTimeline.Cue(Notes[0].Start, Notes[^1].End)
     {
-        public bool Everyone { get; init; }
         public Syllable[] Romanization { get; init; } = [];
         public Shape? RomanShape { get; init; }
         public double RomanOffset => RomanHeight == 0 ? 0 : (RowSpacing + RomanHeight) / 2;
@@ -326,7 +325,6 @@ internal sealed class LyricLayout(TextPainter text, Part[] parts, Settings setti
                     Fit(line == notes ? full : Metrics(line, style, phrase), width, label);
                 var row = new Row(line, Measure(Current, current, currentLabel), Measure(Preview, preview, previewLabel))
                 {
-                    Everyone = arrangement?.Everyone(phrase) == true,
                     Romanization = below,
                     RomanShape = below.Length == 0 ? null : Fit(Metrics(below, Preview, phrase), width / RomanizationScale, null),
                     RomanHeight = below.Length == 0 ? 0 : ExtraHeight,

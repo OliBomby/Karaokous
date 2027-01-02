@@ -8,11 +8,9 @@ internal sealed class VocalArrangement
 {
     readonly Dictionary<Phrase, Color> colors = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<Phrase, string> symbols = new(ReferenceEqualityComparer.Instance);
-    readonly HashSet<Phrase> chorus = new(ReferenceEqualityComparer.Instance);
     readonly bool useGroupColors;
 
     public Passage[] Passages { get; }
-    public Part[] Chorus { get; } = [];
     public bool Combined { get; }
     public Color? Accent(Phrase phrase)
     {
@@ -20,7 +18,6 @@ internal sealed class VocalArrangement
             return group;
         return colors.TryGetValue(phrase, out var color) ? color : null;
     }
-    public bool Everyone(Phrase phrase) => chorus.Contains(phrase);
     public string? Symbols(Phrase phrase) => symbols.GetValueOrDefault(phrase);
 
     static (double Start, string Text) SharedKey(Phrase phrase) =>
@@ -39,6 +36,7 @@ internal sealed class VocalArrangement
         bool generate = Combined && options.SingerSymbols == SingerStyleMode.ChartAndGenerated;
         var assigned = generate ? SingerSymbols.Assign(parts, options) : [];
         var groupSymbols = new Dictionary<(double Start, string Text), string>();
+        var chorus = new HashSet<Phrase>(ReferenceEqualityComparer.Instance);
         var together = new List<Phrase>();
         if (voices > 1)
         {
@@ -58,16 +56,15 @@ internal sealed class VocalArrangement
                 if (members.Length != voices)
                     continue;
                 chorus.UnionWith(group.Select(c => c.Line));
-                together.Add(group.MinBy(c => c.Line.End).Line);
+                if (Combined)
+                    together.Add(group.MinBy(c => c.Line.End).Line);
             }
-            if (!Combined && together.Count > 0)
-                Chorus = [new Part("", together.OrderBy(l => l.Start).ToArray()), .. backing];
         }
 
         var palette = styles.Palette(parts);
         if (Combined)
         {
-            var individual = leads.SelectMany(p => p.Part.Lines.Where(l => !Everyone(l)).Select(l => new Cue(p.Singer, l)));
+            var individual = leads.SelectMany(p => p.Part.Lines.Where(l => !chorus.Contains(l)).Select(l => new Cue(p.Singer, l)));
             // A chart-supplied group label and color already identify the subgroup.
             // Show one copy on the combined stage while retaining all selectable parts.
             if (options.SingerSymbols != SingerStyleMode.Off && useGroupColors)
@@ -81,9 +78,7 @@ internal sealed class VocalArrangement
             var timeline = Timeline(individual.Concat(together.Select(l => new Cue(null, l))).Concat(support));
             foreach (var cue in timeline)
             {
-                if (cue.Singer == null)
-                    chorus.Add(cue.Line);
-                else if (palette.TryGetValue(cue.Singer, out var accent))
+                if (cue.Singer != null && palette.TryGetValue(cue.Singer, out var accent))
                     colors[cue.Line] = accent;
 
                 // Attach marks after trimming holds, while we still know the
@@ -104,7 +99,7 @@ internal sealed class VocalArrangement
             foreach (var (singer, part) in leads)
                 if (palette.TryGetValue(singer, out var accent))
                     foreach (var line in part.Lines)
-                        if (!Everyone(line))
+                        if (!chorus.Contains(line))
                             colors[line] = accent;
         }
     }
