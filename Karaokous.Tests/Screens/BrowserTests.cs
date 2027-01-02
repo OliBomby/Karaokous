@@ -15,6 +15,89 @@ namespace Karaokous.Tests;
 public sealed class BrowserTests
 {
     [AvaloniaFact]
+    public async Task BrowserWrapsArtistCreditsBeforeRasterizingAndReflowsOnResize()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        using var host = DesktopHost.Create(new Settings());
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        var catalog = host.Services.GetRequiredService<Catalog>();
+        var window = host.Services.GetRequiredService<MainWindow>();
+        var view = new BrowserView { DataContext = browser };
+        ThemeText.SetPalette(view, theme);
+        window.Content = view;
+        window.Show();
+
+        async Task Show(string artist)
+        {
+            File.WriteAllText(profile.Main, $"""
+                #TITLE:Sunny Afternoon
+                #ARTIST:{artist}
+                #BPM:120
+                #AUDIO:back.ogg
+                : 0 4 3 Test
+                E
+                """);
+            catalog.Scan([profile.Songs], force: true, token: TestContext.Current.CancellationToken);
+            await browser.Picker.RefreshAsync();
+            browser.RefreshView(theme, actions, 768, () => { });
+            Dispatcher.UIThread.RunJobs();
+            view.UpdateLayout();
+        }
+
+        string artists = string.Join(", ", Enumerable.Repeat("Mira and Leo", 10));
+        await Show(artists);
+        Assert.Equal(2, browser.WrappedTitle.Length);
+        Assert.Equal(browser.Title, string.Join(" ", browser.WrappedTitle));
+        browser.RefreshView(theme, actions, 384, () => { });
+        Assert.Empty(browser.WrappedTitle);
+
+        // A single bitmap of these credits would exceed the 16,384 pixel texture limit.
+        await Show(string.Join(", ", Enumerable.Repeat(artists, 12)));
+        Assert.StartsWith("Mira", browser.WrappedTitle[0]);
+        Assert.EndsWith("Sunny Afternoon", browser.WrappedTitle[^1]);
+        var lines = view.GetVisualDescendants().OfType<ThemeText>()
+            .Where(t => t.Face == "songs_song" && t.IsVisible).ToArray();
+        Assert.Equal(browser.WrappedTitle, lines.Select(t => t.Text));
+        Assert.All(lines, line =>
+            Assert.InRange(line.TranslatePoint(new Point(0, line.Bounds.Height), view)!.Value.Y, 0, 500));
+        Assert.True(theme.Label("mainmenu_option", browser.Title).Image.PixelSize.Width <= 16384);
+        Assert.True(theme.Label("sing-songinfo", browser.Title).Image.PixelSize.Width <= 16384);
+        string unspaced = string.Concat(Enumerable.Repeat("星空🎤", 300));
+        var wrapped = theme.WrapLabel("songs_song", unspaced, 1250);
+        Assert.True(wrapped.Length > 1);
+        Assert.Equal(unspaced, string.Concat(wrapped));
+        Assert.All(wrapped, line => Assert.True(theme.Label("songs_song", line).Image.PixelSize.Width <= 16384));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ScrollingLongCreditsKeepsTheBrowserControlsCached()
+    {
+        using var profile = new TestProfile();
+        using var theme = new MenuTheme("default");
+        const string hint = "Search and sort";
+        var controls = theme.Label("songs_order", hint);
+        string credits = string.Concat(Enumerable.Repeat("Mira, 星の空, Leo, ", 8));
+        var first = theme.Label("songs_song", credits);
+
+        // Render enough unique titles to exceed the cache budget. Each title
+        // changes, while the same controls are drawn on every frame.
+        long pixels = 0;
+        for (int i = 1; pixels < 14_000_000; i++)
+        {
+            var title = theme.Label("songs_song", $"{credits}Song {i}");
+            Assert.InRange(title.Padding, 0, title.Height);
+            var size = title.Image.PixelSize;
+            pixels += size.Width * size.Height;
+            Assert.Same(controls, theme.Label("songs_order", hint));
+        }
+        Assert.NotSame(first, theme.Label("songs_song", credits));
+    }
+
+    [AvaloniaFact]
     public async Task WiderBrowserFitsMoreCoversBelowTheTitle()
     {
         using var profile = new TestProfile();
@@ -24,7 +107,7 @@ public sealed class BrowserTests
             File.Copy(profile.Main, Path.Combine(profile.Songs, $"song{i}.txt"));
 
         using var host = DesktopHost.Create(new Settings());
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         await browser.Picker.RefreshAsync();
         browser.Picker.Select(15);
@@ -103,6 +186,82 @@ public sealed class BrowserTests
         await pictures.LoadVisibleAsync()!;
         Assert.Null(pictures.LoadVisibleAsync());
         Assert.All(Directory.EnumerateFiles(profile.Songs), path => Assert.NotNull(pictures.Get(path)));
+    }
+
+    [AvaloniaFact]
+    public async Task CachedAudioUsesItsAttachedPictureWithoutTreatingItAsVideo()
+    {
+        using var profile = new TestProfile();
+        string path = Path.Combine(profile.Songs, "cached.mp3");
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=1", "-f", "lavfi", "-i",
+            "color=red:s=64x64:d=0.1", "-map", "0:a", "-map", "1:v", "-c:a", "libmp3lame",
+            "-c:v", "mjpeg", "-frames:v", "1", "-disposition:v", "attached_pic", path);
+        await encoder.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, encoder.ExitCode);
+        Assert.Equal(0, MediaInfo.Probe(path).Width);
+        var song = new Song("test.kara.json", "Artist", "Title", path) { Repository = "test" };
+        using var theme = new MenuTheme("default");
+        theme.Songs.BeginFrame(Canvas.Width);
+        var placeholder = Cover.Artwork(theme, song);
+        await theme.Songs.LoadVisibleAsync()!;
+        var cover = Cover.Artwork(theme, song);
+        Assert.NotNull(cover);
+        Assert.NotSame(placeholder?.Image, cover.Value.Image);
+        Assert.Equal(1, cover.Value.Aspect);
+        File.Delete(path);
+        Assert.Same(placeholder?.Image, Cover.Artwork(theme, song)?.Image);
+    }
+
+    [AvaloniaFact]
+    public async Task EmbeddedPngFillsTheBrowserAndStageForLocalAndCachedAudio()
+    {
+        using var profile = new TestProfile();
+        string path = Path.Combine(profile.Songs, "audio.mp3");
+        using var encoder = MediaTools.Ffmpeg("-f", "lavfi", "-i", "anullsrc=d=1", "-c:a", "libmp3lame", path);
+        await encoder.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, encoder.ExitCode);
+
+        using var bitmap = new SKBitmap(960, 540);
+        bitmap.Erase(SKColors.Coral);
+        using (var file = TagLib.File.Create(path))
+        {
+            using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            file.Tag.Pictures = [new TagLib.Picture(new TagLib.ByteVector(png.ToArray()))];
+            file.Save();
+        }
+
+        var local = new Song("local.ass", "Artist", "Title", path);
+        var cached = local with { Repository = "test" };
+        using var theme = new MenuTheme("default");
+        theme.Songs.BeginFrame(Canvas.Width);
+        Assert.False(BrowserArtwork.TryBackground(theme, local, out _));
+        await theme.Songs.LoadVisibleAsync()!;
+        Assert.True(BrowserArtwork.TryBackground(theme, cached, out var picture));
+        Assert.NotNull(picture?.Background);
+        Assert.Same(picture, theme.Songs.GetCover(local));
+        Assert.Equal(16d / 9, picture.Aspect, 3);
+
+        var settings = new Settings();
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        surface.Resize(320, 180);
+        void Check(Song song, bool preview, SKColor expected)
+        {
+            using var view = new StageView(canvas, settings, song, preview);
+            surface.Begin();
+            view.DrawBackground(0);
+            canvas.End();
+            Assert.Equal(expected, surface.Bitmap.GetPixel(160, 90));
+            Assert.False(view.HasVideo);
+        }
+
+        Check(local, false, SKColors.Coral);
+        Check(cached, true, SKColors.Coral);
+        string backdrop = Path.Combine(profile.Songs, "background.png");
+        bitmap.Erase(SKColors.Blue);
+        using (var stream = File.Create(backdrop))
+            bitmap.Encode(stream, SKEncodedImageFormat.Png, 100);
+        Check(cached with { Background = backdrop }, false, SKColors.Blue);
     }
 
     [AvaloniaFact]
@@ -203,6 +362,40 @@ public sealed class BrowserTests
         }
     }
 
+    [Fact]
+    public async Task SearchFindsAllKeywordsAcrossTheTitleAndArtistInAnyOrder()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        File.WriteAllText(Path.Combine(profile.Songs, "night.txt"), """
+            #TITLE:Bad ∞ End ∞ Night
+            #ARTIST:Hatsune Miku
+            #BPM:120
+            #AUDIO:back.ogg
+            : 0 4 3 Test
+            E
+            """);
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+        var browser = new SongBrowser(catalog, new Settings());
+        browser.Type("bad end night");
+        await browser.RefreshAsync();
+        var hit = Assert.Single(browser.Visible);
+        Assert.Equal("Bad ∞ End ∞ Night", hit.Title);
+
+        browser.ClearSearchOrFilter();
+        browser.Type("  NIGHT  miku\tEn  ");
+        await browser.RefreshAsync();
+        Assert.Same(hit, Assert.Single(browser.Visible));
+        browser.Type("missing");
+        await browser.RefreshAsync();
+        Assert.Empty(browser.Visible);
+        browser.ClearSearchOrFilter();
+        browser.Type("   ");
+        await browser.RefreshAsync();
+        Assert.Equal(2, browser.Count);
+    }
+
     [AvaloniaFact]
     public async Task LatestSortWinsAndTheSongRowKeepsItsHelp()
     {
@@ -232,7 +425,7 @@ public sealed class BrowserTests
     }
 
     [Fact]
-    public void VerticalArrowsStopAtBothEndsOfTheBrowserOptions()
+    public void VerticalArrowsSkipSourceWithoutAUsableRepositoryAndStopAtBothEnds()
     {
         using var profile = new TestProfile();
         using var host = DesktopHost.Create(new Settings());
@@ -276,60 +469,108 @@ public sealed class BrowserTests
             File.Copy(profile.Main, Path.Combine(profile.Songs, $"song{i}.txt"));
 
         using var host = DesktopHost.Create(new Settings());
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         await browser.Picker.RefreshAsync();
         using var theme = new MenuTheme("default");
         var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
 
         foreach (int hz in new[] { 30, 60, 144 })
-        foreach (var key in new[] { Key.Left, Key.Right })
-        {
-            int direction = key == Key.Left ? -1 : 1;
-            var repeat = new SongRepeat(key);
-            var motion = new BrowserAnimation();
-            browser.RefreshView(theme, actions, 768, () => { });
-            motion.Tick(browser, 0);
-            var center = browser.Songs.Single(c => c.Index == browser.Picker.Index).Offset;
-
-            for (int frame = 0; frame <= 10 * hz; frame++)
+            foreach (var key in new[] { Key.Left, Key.Right })
             {
-                double now = (double)frame / hz;
-                double previous = motion.Cursor;
-                if (frame == 0 || repeat.Due(now))
+                int direction = key == Key.Left ? -1 : 1;
+                var repeat = new SongRepeat(key);
+                var motion = new BrowserAnimation();
+                browser.RefreshView(theme, actions, 768, () => { });
+                motion.Tick(browser, 0);
+                var center = browser.Songs.Single(c => c.Index == browser.Picker.Index).Offset;
+
+                for (int frame = 0; frame <= 10 * hz; frame++)
                 {
-                    var old = browser.Songs.Single(c => c.Index == browser.Picker.Index);
-                    browser.HandleKey(key, ctrl: false, shift: false);
-                    browser.RefreshView(theme, actions, 768, () => { });
-                    motion.RefreshCovers(browser);
-                    Assert.Equal(old.Offset, browser.Songs.Single(c => c.Index == old.Index).Offset);
+                    double now = (double)frame / hz;
+                    double previous = motion.Cursor;
+                    if (frame == 0 || repeat.Due(now))
+                    {
+                        var old = browser.Songs.Single(c => c.Index == browser.Picker.Index);
+                        browser.HandleKey(key, ctrl: false, shift: false);
+                        browser.RefreshView(theme, actions, 768, () => { });
+                        motion.RefreshCovers(browser);
+                        Assert.Equal(old.Offset, browser.Songs.Single(c => c.Index == old.Index).Offset);
+                    }
+
+                    motion.Tick(browser, now);
+                    double travel = direction * (motion.Cursor - previous);
+                    Assert.InRange(travel, 0, 1.2);
+                    Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
+                    if (now > 8)
+                        Assert.Equal(1, travel, 4);
                 }
 
-                motion.Tick(browser, now);
-                double travel = direction * (motion.Cursor - previous);
-                Assert.InRange(travel, 0, 1.2);
-                Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
-                if (now > 8)
-                    Assert.Equal(1, travel, 4);
-            }
+                // A delayed frame should not turn fast repeats back into slow single taps.
+                for (int frame = 0; frame < hz; frame++)
+                {
+                    double now = 10.3 + (double)frame / hz;
+                    Assert.True(repeat.Due(now));
+                    browser.HandleKey(key, ctrl: false, shift: false);
+                    motion.Tick(browser, now);
+                    Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
+                }
 
-            // A delayed frame should not turn fast repeats back into slow single taps.
-            for (int frame = 0; frame < hz; frame++)
+                browser.RefreshView(theme, actions, 768, () => { });
+                motion.RefreshCovers(browser);
+                motion.Tick(browser, 11.3 + 4d / hz);
+                Assert.Equal(browser.Picker.Slot, motion.Cursor);
+                var selected = Assert.Single(browser.Songs, c => c.Index == browser.Picker.Index);
+                Assert.Equal(center, selected.Offset);
+            }
+    }
+
+    [AvaloniaFact]
+    public async Task TwoSongsKeepTheirPositionsWhileTheSelectionMoves()
+    {
+        using var profile = new TestProfile();
+        profile.CreateSong();
+        string second = Path.Combine(profile.Songs, "second.txt");
+        File.WriteAllText(second, File.ReadAllText(profile.Main).Replace("Été", "Winter"));
+        using var host = DesktopHost.Create(new Settings { Preview = false, Normalize = false, Port = 0 });
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+        var desktop = host.Services.GetRequiredService<Desktop>();
+        await desktop.OpenAsync(openBrowser: true, play: null);
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(desktop);
+        var motion = new BrowserAnimation();
+        Song? chosen = null;
+        void Refresh() => browser.RefreshView(theme, actions, 768, () => chosen = browser.Selected);
+        Refresh();
+        motion.Tick(browser, 0);
+        var positions = browser.Songs.Select(c => c.Offset).ToArray();
+        Assert.True(positions[0].Left < positions[1].Left);
+
+        void Check(int selected, double time)
+        {
+            Refresh();
+            foreach (double frame in new[] { time, time + .11, time + .25 })
             {
-                double now = 10.3 + (double)frame / hz;
-                Assert.True(repeat.Due(now));
-                browser.HandleKey(key, ctrl: false, shift: false);
-                motion.Tick(browser, now);
-                Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
+                motion.Tick(browser, frame);
+                Assert.Equal(positions, browser.Songs.Select(c => c.Offset));
+                Assert.All(browser.Songs, cover => Assert.Equal(1, cover.Opacity));
+                Assert.Equal(selected, Assert.Single(browser.Songs, c => c.Shade == 0).Index);
             }
-
-            browser.RefreshView(theme, actions, 768, () => { });
-            motion.RefreshCovers(browser);
-            motion.Tick(browser, 11.3 + 4d / hz);
-            Assert.Equal(browser.Picker.Slot, motion.Cursor);
-            var selected = Assert.Single(browser.Songs, c => c.Index == browser.Picker.Index);
-            Assert.Equal(center, selected.Offset);
+            Assert.Equal(selected, browser.Picker.Index);
         }
+
+        browser.HandleKey(Key.Right, false, false);
+        Check(1, 1);
+        browser.Scroll(-1);
+        Check(0, 2);
+        browser.Songs[1].Command.Execute(null);
+        Check(1, 3);
+        Assert.Null(chosen);
+        browser.Songs[1].Command.Execute(null);
+        Assert.Equal(browser.Picker.Visible[1], chosen);
+        browser.HandleKey(Key.Right, false, false);
+        Check(0, 4);
     }
 
     [AvaloniaFact]
@@ -341,7 +582,7 @@ public sealed class BrowserTests
         File.Copy(profile.Main, Path.Combine(profile.Songs, "third.txt"));
 
         using var host = DesktopHost.Create(new Settings());
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         await browser.Picker.RefreshAsync();
         using var theme = new MenuTheme("default");
@@ -386,7 +627,7 @@ public sealed class BrowserTests
         }
 
         using var host = DesktopHost.Create(new Settings { Preview = false, Normalize = false, Port = 0 });
-        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+        host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var desktop = host.Services.GetRequiredService<Desktop>();
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         var playback = host.Services.GetRequiredService<BrowserPlayback>();
@@ -469,7 +710,7 @@ public sealed class BrowserTests
         try
         {
             using var host = DesktopHost.Create(new Settings { Normalize = false, Port = 0 });
-            host.Services.GetRequiredService<Catalog>().Scan([profile.Songs]);
+            host.Services.GetRequiredService<Catalog>().Scan([profile.Songs], token: TestContext.Current.CancellationToken);
             var desktop = host.Services.GetRequiredService<Desktop>();
             var browser = host.Services.GetRequiredService<SongBrowser>();
             var messages = host.Services.GetRequiredService<Notifications>();

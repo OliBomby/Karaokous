@@ -21,10 +21,21 @@ internal sealed record Upcoming(Request Entry, double StartsIn, bool Confirmed);
 /// Serializes desktop and phone edits, persists the order and exposes stable snapshots for
 /// display.
 /// </summary>
+/// <param name="settings">Profile supplying queue scheduling preferences.</param>
 internal sealed class Playlist(Settings settings)
 {
     /// <summary>On-disk request that can be resolved against the next library scan.</summary>
-    record Saved(long Id, string File, string? Name, double Duration, bool Confirmed);
+    /// <param name="Id">Persistent request identity.</param>
+    /// <param name="File">Original chart path or mix key.</param>
+    /// <param name="Name">Guest name, or null for a host request.</param>
+    /// <param name="Duration">Estimated turn length in seconds.</param>
+    /// <param name="Confirmed">Whether the turn's position is fixed.</param>
+    /// <param name="MugenId">Optional chart identifier used to find moved copies.</param>
+    internal record Saved(long Id, string File, string? Name, double Duration, bool Confirmed, Guid? MugenId = null);
+
+    /// <summary>Reads the previous queue before resolving any song paths.</summary>
+    /// <returns>Saved requests in queue order, or an empty array for a new profile.</returns>
+    public static Saved[] LoadSaved() => Storage.Load<List<Saved>>("queue.json").ToArray();
 
     // The host and phone clients edit the same list. Each public operation
     // holds the lock through persistence, or returns a snapshot for display.
@@ -33,6 +44,9 @@ internal sealed class Playlist(Settings settings)
     readonly GuestScheduler scheduler = new();
 
     public event Action? Changed;
+
+    /// <summary>Fires once per new or restored request, independent of subsequent queue edits.</summary>
+    public event Action<Song>? Requested;
 
     long nextId;
 
@@ -44,39 +58,52 @@ internal sealed class Playlist(Settings settings)
     /// <summary>
     /// Restores entries still present in the scanned library and resumes the request ID sequence.
     /// </summary>
+    /// <param name="library">Current songs indexed by their chart paths.</param>
     public void Restore(Song[] library)
     {
         var index = library.ToDictionary(s => s.File);
+        Restore(LoadSaved(), row => index.GetValueOrDefault(row.File));
+    }
+
+    /// <summary>Resolve charts and probe recordings without holding up menu or guest snapshots.</summary>
+    /// <param name="rows">Requests in saved order.</param>
+    /// <param name="resolve">Looks up a request or returns null to skip an unavailable chart.</param>
+    public void Restore(Saved[] rows, Func<Saved, Song?> resolve)
+    {
+        var saved = new List<Request>();
+        int confirmed = 0;
+        foreach (var row in rows)
+        {
+            if (resolve(row) is not { } song)
+                continue;
+
+            // Older queues may contain a raw chart cutoff. Recheck the recording
+            // on startup, preserving the request if the audio is temporarily unreadable.
+            double duration;
+            try
+            {
+                duration = MediaInfo.DurationOf(song);
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                duration = row.Duration;
+            }
+
+            saved.Add(new(row.Id, song, row.Name, Estimate(duration)));
+            if (row.Confirmed)
+                confirmed++;
+        }
 
         lock (gate)
         {
-            foreach (var row in Storage.Load<List<Saved>>("queue.json"))
-            {
-                if (!index.TryGetValue(row.File, out var song))
-                    continue;
-
-                // Older queues may contain a raw chart cutoff. Recheck the recording
-                // on startup, preserving the request if the audio is temporarily unreadable.
-                double duration;
-                try
-                {
-                    duration = MediaInfo.DurationOf(song);
-                }
-                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
-                {
-                    duration = row.Duration;
-                }
-
-                requests.Add(new(row.Id, song, row.Name, Estimate(duration)));
-
-                if (row.Confirmed)
-                    confirmedCount++;
-
-                nextId = Math.Max(nextId, row.Id);
-            }
-
-            Changed?.Invoke();
+            requests.AddRange(saved);
+            confirmedCount += confirmed;
+            foreach (var entry in saved)
+                nextId = Math.Max(nextId, entry.Id);
         }
+        foreach (var entry in saved)
+            Requested?.Invoke(entry.Song);
+        Changed?.Invoke();
     }
 
     /// <summary>
@@ -136,6 +163,7 @@ internal sealed class Playlist(Settings settings)
                 requests.Add(entry);
 
             Update();
+            Requested?.Invoke(song);
         }
     }
 
@@ -180,6 +208,9 @@ internal sealed class Playlist(Settings settings)
     {
         lock (gate)
         {
+            // Menus are usable before startup has loaded the saved requests.
+            if (requests.Count == 0)
+                return;
             requests.Clear();
             confirmedCount = 0;
             Save();
@@ -191,6 +222,8 @@ internal sealed class Playlist(Settings settings)
     {
         lock (gate)
         {
+            if (requests.Count < 2)
+                return;
             var shuffled = requests.ToArray();
 
             Random.Shared.Shuffle(shuffled);
@@ -303,6 +336,6 @@ internal sealed class Playlist(Settings settings)
     {
         Changed?.Invoke();
         Storage.Save("queue.json", requests.Select((r, i) =>
-            new Saved(r.Id, r.Song.File, r.Name, r.Duration, i < confirmedCount)));
+            new Saved(r.Id, r.Song.File, r.Name, r.Duration, i < confirmedCount, r.Song.MugenId)));
     }
 }

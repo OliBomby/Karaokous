@@ -1,6 +1,7 @@
 namespace Karaokous;
 
 /// <summary>Keeps a single looping player alive while moving between Home and Configure.</summary>
+/// <param name="settings">Active profile and playback preferences.</param>
 internal sealed class MenuMusic(Settings settings) : IDisposable
 {
     AudioPlayer? player;
@@ -40,7 +41,7 @@ internal sealed class MenuMusic(Settings settings) : IDisposable
         }
     }
 
-    /// <summary>Restarts the current track when it reaches the end.</summary>
+    /// <summary>The decoder loops the track. Release the player if decoding stops.</summary>
     void OnEnded()
     {
         if (player?.Error is string error)

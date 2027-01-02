@@ -11,6 +11,12 @@ internal union SettingsPage(ConfigurationMenu, AudioDevicesViewModel, FolderPick
 /// Coordinates Configure, the device selector and the folder picker, including save and
 /// rescan actions.
 /// </summary>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="display">Owner of the stage canvas and display settings.</param>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
+/// <param name="guests">Guest server and its current endpoint.</param>
+/// <param name="jobs">Background scans, media preparation and exports.</param>
+/// <param name="notifications">Desktop status and error messages.</param>
 internal sealed class SettingsViewModel(Settings settings, Display display, Playlist queue,
     GuestServer guests, BackgroundJobs jobs, Notifications notifications) : ChoiceListViewModel
 {
@@ -20,7 +26,7 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     readonly FolderPickerViewModel folders = new(settings);
     ConfigurationMenu? menu;
 
-    ConfigurationMenu Menu => menu ??= new SettingsOptions(settings, display, guests, EditAddress)
+    ConfigurationMenu Menu => menu ??= new SettingsOptions(settings, display, guests, EditAddress, EditField, jobs)
         .CreateMenu(OpenDevices, OpenFolders);
 
     SettingsPage Current => page ?? Menu;
@@ -38,10 +44,29 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     public ICommand? Previous { get; private set => SetProperty(ref field, value); }
     public ICommand? Next { get; private set => SetProperty(ref field, value); }
 
-    public bool EditingAddress { get; private set => SetProperty(ref field, value); }
-    public string AddressText { get; set => SetProperty(ref field, value); } = "";
-    public ICommand? ApplyAddress { get; private set => SetProperty(ref field, value); }
-    public ICommand? CancelAddress { get; private set => SetProperty(ref field, value); }
+    (string Theme, int Revision)? preview;
+
+    /// <summary>Live settings for the stage preview, or null outside lyric options.</summary>
+    public Settings? Sample => Menu.PreviewLyrics ? settings : null;
+
+    /// <summary>Heading of the current text prompt.</summary>
+    public string FieldTitle { get; private set => SetProperty(ref field, value); } = "";
+
+    /// <summary>Instructions for the current text prompt.</summary>
+    public string FieldHint { get; private set => SetProperty(ref field, value); } = "";
+    Action<string>? applyField;
+
+    /// <summary>Whether the text editor currently owns input.</summary>
+    public bool EditingField { get; private set => SetProperty(ref field, value); }
+
+    /// <summary>Pending text, applied only after confirmation.</summary>
+    public string FieldText { get; set => SetProperty(ref field, value); } = "";
+
+    /// <summary>Command that validates and saves the open field.</summary>
+    public ICommand? ApplyField { get; private set => SetProperty(ref field, value); }
+
+    /// <summary>Command that closes the editor without saving.</summary>
+    public ICommand? CancelField { get; private set => SetProperty(ref field, value); }
 
     public double Opacity { get; set => SetProperty(ref field, value); } = 1;
     public double ValueY { get; set => SetProperty(ref field, value); }
@@ -55,19 +80,31 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     };
 
     /// <summary>Updates category labels and the previous, selected and next values.</summary>
+    /// <param name="menu">Current menu and selection.</param>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="actions">Commands scoped to this presentation of the screen.</param>
+    /// <param name="height">Available screen height in theme units.</param>
+    /// <returns>The updated screen model for the view.</returns>
     ScreenViewModel RefreshOptions(ConfigurationMenu menu, MenuTheme theme, MenuActions actions, double height)
     {
         Highlight = theme.Picture("mainmenu_back_highlight.svg");
         Editing = menu.Editing;
+        (string, int)? next = menu.PreviewLyrics ? (settings.Theme, menu.PreviewRevision) : null;
+        if (preview != next)
+        {
+            preview = next;
+            OnPropertyChanged(nameof(Sample));
+        }
         Background = Editing ? null : theme.Picture("intro_configure.svg");
         ShortBar = theme.Picture("mainmenu_scomment_bg.svg");
         ShortWidth = theme.Label("mainmenu_short_comment", Shortcut).Advance + 89;
         Hint = new Footer(theme, menu.Hint);
-        Value = Editing ? $"  {menu.Value}  >" : null;
+        string value = Editing ? menu.Value : "";
+        Value = Editing ? $"  {(value.Length <= 28 ? value : value[..25] + "...")}  >" : null;
         Previous = actions.Run(() => menu.Step(-1));
         Next = actions.Run(() => menu.Step(1));
-        ApplyAddress = actions.Run(SaveAddress);
-        CancelAddress = actions.Run(CloseAddress);
+        ApplyField = actions.Run(SaveField);
+        CancelField = actions.Run(CloseField);
 
         // Fit five lines between the logo and help bar. The value occupies
         // the line directly below the current option.
@@ -110,21 +147,56 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
         page = Menu;
     }
 
+    /// <summary>Opens the guest server address prompt with the current value.</summary>
     void EditAddress()
     {
-        AddressText = settings.Url;
-        EditingAddress = true;
+        EditField("Webserver address", "Enter the link guests should open. Leave it blank for automatic detection.",
+            settings.Url, ApplyWebAddress);
     }
 
-    void CloseAddress()
+    /// <summary>Opens the shared settings editor for an address or confirmation.</summary>
+    /// <param name="title">Prompt heading.</param>
+    /// <param name="hint">Input guidance.</param>
+    /// <param name="current">Initial text.</param>
+    /// <param name="save">Callback receiving the submitted text.</param>
+    void EditField(string title, string hint, string current, Action<string> save)
+    {
+        FieldTitle = title;
+        FieldHint = hint;
+        applyField = save;
+        FieldText = current;
+        EditingField = true;
+    }
+
+    /// <summary>Returns input to the settings page and releases the pending callback.</summary>
+    void CloseField()
     {
         notifications.Clear();
-        EditingAddress = false;
+        EditingField = false;
+        applyField = null;
     }
 
-    void SaveAddress()
+    /// <summary>Submits the entered value and reports validation errors to the host.</summary>
+    void SaveField()
     {
-        string url = AddressText?.Trim() ?? "";
+        try
+        {
+            notifications.Clear();
+            applyField?.Invoke(FieldText?.Trim() ?? "");
+            settings.Save();
+            EditingField = false;
+            applyField = null;
+        }
+        catch (ArgumentException error)
+        {
+            notifications.Flash(error.Message);
+        }
+    }
+
+    /// <summary>Applies the guest server address entered in the editor.</summary>
+    /// <param name="url">Submitted address text.</param>
+    void ApplyWebAddress(string url)
+    {
         if (url.Length > 0)
         {
             if (!url.Contains("://"))
@@ -133,14 +205,11 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
                 || uri.Host.Length == 0 || uri.UserInfo.Length != 0 || url.Any(char.IsWhiteSpace))
             {
-                notifications.Flash("Enter an HTTP or HTTPS address, or leave it blank for automatic detection.");
-                return;
+                throw new ArgumentException("Enter an HTTP or HTTPS address, or leave it blank for automatic detection.");
             }
         }
 
         guests.SetUrl(url);
-        settings.Save();
-        CloseAddress();
     }
 
     /// <summary>Applies the selected device to the current profile.</summary>
@@ -156,9 +225,9 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     /// <returns>False at the category list, where navigation takes the user home.</returns>
     public bool TryGoBack()
     {
-        if (EditingAddress)
+        if (EditingField)
         {
-            CloseAddress();
+            CloseField();
             return true;
         }
 
@@ -192,9 +261,10 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     }
 
     /// <summary>Applies a navigation step to the active settings page.</summary>
+    /// <param name="direction">Signed movement, negative for the previous item and positive for the next.</param>
     public void Move(int direction)
     {
-        if (EditingAddress)
+        if (EditingField)
             return;
 
         switch (Current)
@@ -224,14 +294,16 @@ internal sealed class SettingsViewModel(Settings settings, Display display, Play
     /// <summary>
     /// Handles shared shortcuts before delegating navigation to the active settings page.
     /// </summary>
+    /// <param name="key">Key pressed on the active screen.</param>
+    /// <param name="ctrl">Whether Control is held.</param>
     public void HandleKey(Key key, bool ctrl)
     {
-        if (EditingAddress)
+        if (EditingField)
         {
             if (key == Key.Enter || ctrl && key == Key.S)
-                SaveAddress();
+                SaveField();
             else if (ctrl && key == Key.R)
-                AddressText = "";
+                FieldText = "";
 
             return;
         }

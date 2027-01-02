@@ -4,6 +4,11 @@ namespace Karaokous;
 /// Translates singing screen input into player operations, pause options and navigation
 /// decisions.
 /// </summary>
+/// <param name="playback">Current performance and its playback resources.</param>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
+/// <param name="jobs">Background scans, media preparation and exports.</param>
+/// <param name="notifications">Desktop status and error messages.</param>
 internal sealed class SingingViewModel(PlaybackSession playback, Settings settings, Playlist queue,
     BackgroundJobs jobs, Notifications notifications) : ScreenViewModel
 {
@@ -12,11 +17,29 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
 
     PauseMenu? pause;
 
+    /// <summary>Height of the active seek target, zero while paused or unavailable.</summary>
+    public double ProgressHeight { get; private set => SetProperty(ref field, value); }
+
+    /// <summary>Action accepting the horizontal position in theme units, or null when seeking is disabled.</summary>
+    public Action<double>? SeekAt { get; private set; }
+
+    /// <summary>Actions and selection shown in the pause menu, or null while it is closed.</summary>
     public PopupViewModel? PauseOptions { get; private set => SetProperty(ref field, value); }
 
     /// <summary>Builds the pause overlay only while the performance menu is open.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="actions">Commands scoped to this presentation of the screen.</param>
+    /// <param name="height">Available screen height in theme units.</param>
+    /// <param name="choose">Invokes the selected pause action by index.</param>
+    /// <returns>The updated screen model for the view.</returns>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height, Action<int> choose)
     {
+        ProgressHeight = pause == null ? playback.Live.ProgressHeight : 0;
+        SeekAt = ProgressHeight > 0 ? x => actions.Invoke(() =>
+        {
+            var live = playback.Live;
+            live.Seek(StageView.ProgressFraction(x) * live.Audio.Duration);
+        }) : null;
         PauseOptions = pause?.CreateView(theme, height, actions.Choose(choose));
         return this;
     }
@@ -64,6 +87,10 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
     }
 
     /// <summary>Dispatches input according to whether the pause menu owns the keyboard.</summary>
+    /// <param name="key">Key pressed on the active screen.</param>
+    /// <param name="ctrl">Whether Control is held.</param>
+    /// <param name="shift">Whether Shift is held.</param>
+    /// <returns>Navigation requested after the key is handled.</returns>
     public Result HandleKey(Key key, bool ctrl, bool shift)
     {
         if (pause != null)
@@ -76,6 +103,15 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
             case Key.Enter:
                 if (!live.SkipBreak())
                     return Result.Next;
+                break;
+
+            case Key.Left or Key.Right when !ctrl:
+                // Use the audio clock so the video delay doesn't accumulate on repeated seeks.
+                live.Seek(Math.Max(0, live.Audio.Position) + (key == Key.Right ? 5 : -5));
+                break;
+
+            case Key.F8:
+                notifications.Flash(live.ToggleLyrics());
                 break;
 
             case Key.F5 or Key.F6 or Key.F7:
@@ -163,10 +199,11 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
     static string On(bool value) => value ? "On" : "Off";
 
     /// <summary>Handles timing, seeking, effects and track changes during a live song.</summary>
+    /// <param name="live">Current performance stage.</param>
+    /// <param name="key">Key pressed on the active screen.</param>
+    /// <param name="shift">Whether Shift is held.</param>
     void StageShortcut(Stage live, Key key, bool shift)
     {
-        var audio = live.Audio;
-
         switch (key)
         {
             case Key.B when shift:
@@ -174,21 +211,18 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
                 break;
 
             case Key.B:
-                notifications.Flash(audio.CycleMix());
-                break;
-
-            case Key.S:
-                audio.Guide = !audio.Guide;
-                notifications.Flash($"Guide {On(audio.Guide)}");
+                notifications.Flash(live.Audio.CycleMix());
                 break;
 
             case Key.H:
                 settings.Progressive = !settings.Progressive;
-                notifications.Flash(settings.Progressive ? "Asian mode" : "Western mode");
+                notifications.Flash(settings.Progressive ? "Highlight whole line" : "Highlight current syllable");
                 break;
 
             case Key.L:
                 settings.Shadow = !settings.Shadow;
+                if (settings.Shadow && settings.Lyrics.ShadowOpacity == 0)
+                    settings.Lyrics.ShadowOpacity = LyricPreferences.DefaultShadowOpacity;
                 notifications.Flash($"Lyric shadow {On(settings.Shadow)}");
                 break;
 

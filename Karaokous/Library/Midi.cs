@@ -62,7 +62,7 @@ internal static class Midi
                 foreach (var note in phrase)
                 {
                     string lyric = Lyric(words[note.Time].FirstOrDefault());
-                    line.Add(new Syllable(Seconds(note.Time), Seconds(note.EndTime), lyric, note.NoteNumber - 36));
+                    line.Add(new Syllable(Seconds(note.Time), Seconds(note.EndTime), lyric));
                 }
 
                 lines.Add(new Phrase(line.ToArray()));

@@ -8,21 +8,31 @@ namespace Karaokous;
 /// </summary>
 internal sealed class Stage : IDisposable
 {
+    readonly Lock seekGate = new();
     readonly Canvas canvas;
     readonly StageView view;
     readonly Settings settings;
     readonly Chart? chart;
     readonly Part[] parts;
-    readonly Lyrics? lyrics;
+    readonly LyricDisplay? lyrics;
+    volatile int gap;
+
+    /// <summary>Switches the active performance between lyrics and original subtitles.</summary>
+    /// <returns>Message describing the resulting mode or why switching is unavailable.</returns>
+    public string ToggleLyrics() => lyrics!.Toggle();
 
     public Song Song { get; }
     public AudioPlayer Audio { get; }
+
     public bool HasVideo => view.HasVideo;
+
+    /// <summary>Height of the seek area in stage units, or zero without a known duration.</summary>
+    public double ProgressHeight => Audio.Duration > 0 ? view.ProgressHeight : 0;
 
     /// <summary>
     /// Per-chart lyric offset in milliseconds. This does not change the recording or the chart.
     /// </summary>
-    public int Gap => settings.Gaps.GetValueOrDefault(Song.File);
+    public int Gap => gap;
 
     /// <summary>
     /// Stage time in seconds after the global video delay and before the individual lyric offset.
@@ -40,8 +50,9 @@ internal sealed class Stage : IDisposable
     /// <param name="parts">Vocal parts to display in the chosen singer order.</param>
     /// <param name="start">Initial audio time in seconds, including any lead-in.</param>
     /// <param name="prepared">Optional background and decoder transferred from the part picker.</param>
+    /// <param name="singleSinger">An explicit part selection always uses the filtered chart.</param>
     public Stage(Canvas canvas, Settings settings, Song song, Chart? chart, Part[] parts, double start,
-        StageView? prepared = null)
+        StageView? prepared = null, bool singleSinger = false)
     {
         this.canvas = canvas;
 
@@ -54,15 +65,16 @@ internal sealed class Stage : IDisposable
         this.chart = chart;
         this.parts = parts;
         Song = song;
+        gap = settings.Gaps.GetValueOrDefault(song.File);
         view = prepared ?? new StageView(canvas, settings, song, preview: chart == null);
 
         if (chart != null)
-            lyrics = new Lyrics(canvas, parts, settings);
+            lyrics = new LyricDisplay(canvas, settings, chart, parts, singleSinger);
 
         try
         {
             var mode = chart == null ? AudioMode.Preview : AudioMode.Performance;
-            Audio = new AudioPlayer(settings, song, parts.FirstOrDefault(), start, mode);
+            Audio = new AudioPlayer(settings, song, start, mode);
         }
         catch
         {
@@ -76,27 +88,27 @@ internal sealed class Stage : IDisposable
             view.OpenVideo(Position);
     }
 
-    /// <summary>
-    /// Changes and saves the per-song timing offset and keeps the audible guide in sync.
-    /// </summary>
+    /// <summary>Updates the render thread's lyric offset and saves it for this song.</summary>
     /// <param name="change">Signed delta in milliseconds, or null to reset the offset.</param>
     public void AdjustGap(int? change)
     {
-        settings.Gaps[Song.File] = change == null ? 0 : Math.Clamp(Gap + change.Value, -60000, 60000);
-        Audio.GapMs = Gap;
+        gap = change == null ? 0 : Math.Clamp(Gap + change.Value, -60000, 60000);
+        settings.Gaps[Song.File] = gap;
         settings.SaveSongs();
     }
 
     /// <summary>
-    /// Retires the old scene before repositioning audio and opening video at the adjusted time.
+    /// Moves both clocks together while keeping queued paints of this song valid.
     /// </summary>
     /// <param name="time">Absolute playback position in seconds.</param>
     public void Seek(double time)
     {
-        canvas.StopDrawing();
-        Audio.Seek(Math.Max(0, time));
-        lastFrame = 0;
-        view.OpenVideo(Position);
+        lock (seekGate)
+        {
+            Audio.Seek(Math.Max(0, time));
+            lastFrame = 0;
+            view.OpenVideo(Position);
+        }
     }
 
     /// <summary>
@@ -184,16 +196,18 @@ internal sealed class Stage : IDisposable
     /// <param name="autoplay">Whether to show the autoplay prompt after the last cue.</param>
     public void Draw(bool showLyrics = true, bool autoplay = false)
     {
-        double time = Position;
+        double time;
+        lock (seekGate)
+        {
+            time = Position;
+            view.DrawBackground(time, playing: !Audio.Paused);
+            if (chart == null)
+                return;
 
-        view.DrawBackground(time, playing: !Audio.Paused);
+            time = DisplayPosition(time);
+        }
 
-        if (chart == null)
-            return;
-
-        time = DisplayPosition(time);
-
-        double lyricTime = time - Audio.GapMs * .001;
+        double lyricTime = time - Gap * .001;
 
         if (showLyrics)
             lyrics!.Draw(lyricTime);

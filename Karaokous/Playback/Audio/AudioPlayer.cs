@@ -22,9 +22,6 @@ internal sealed class AudioPlayer : IDisposable
     Task? reader;
     CancellationTokenSource? cancel;
 
-    /// <summary>Per-song lyric and guide offset in milliseconds, editable during playback.</summary>
-    public volatile int GapMs;
-    public volatile bool Guide;
     public volatile string? Error;
 
     /// <summary>Full recording length used for guest scheduling. Menu music skips the probe.</summary>
@@ -48,15 +45,14 @@ internal sealed class AudioPlayer : IDisposable
 
     /// <summary>Starts the theme track without probing the file or looking for alternate mixes.</summary>
     public static AudioPlayer PlayMenuMusic(Settings settings, string path) =>
-        new(settings, new Song(path, "", "", path), null, 0, AudioMode.Menu);
+        new(settings, new Song(path, "", "", path), 0, AudioMode.Menu);
 
     /// <summary>Opens the selected output and starts feeding it from the requested position.</summary>
-    /// <param name="settings">Live volume, normalization, guide and output preferences.</param>
+    /// <param name="settings">Live volume, normalization and output preferences.</param>
     /// <param name="song">Recording and its optional vocal and instrumental stems.</param>
-    /// <param name="part">Notes for the guide tone, if available.</param>
     /// <param name="start">Song time in seconds. A negative start inserts up to a second of silence.</param>
     /// <param name="mode">Identifies the caller so menu music and previews use menu volume.</param>
-    public AudioPlayer(Settings settings, Song song, Part? part, double start, AudioMode mode = AudioMode.Performance)
+    public AudioPlayer(Settings settings, Song song, double start, AudioMode mode = AudioMode.Performance)
     {
         this.settings = settings;
         this.song = song;
@@ -66,10 +62,9 @@ internal sealed class AudioPlayer : IDisposable
         {
             RecordingDuration = MediaInfo.DurationOf(song);
             Duration = song.PlaybackLimit(RecordingDuration);
-            GapMs = settings.Gaps.GetValueOrDefault(song.File);
         }
 
-        mixer = new AudioMixer(settings, part, mode);
+        mixer = new AudioMixer(settings, mode);
         tracks = new AudioTracks(song, mode);
         device = new AudioDevice(settings.Output);
 
@@ -149,7 +144,8 @@ internal sealed class AudioPlayer : IDisposable
             string[] stems = path == song.Audio ? AudioTracks.Stems(song) : [];
             bool normalize = mode != AudioMode.Menu && settings.Normalize;
 
-            return new AudioStream(path, stems, Math.Max(0, origin), frame, song.End, normalize, token);
+            return new AudioStream(path, stems, Math.Max(0, origin), frame, song.End,
+                normalize, loop: mode == AudioMode.Menu, token);
         }
 
         AudioStream playing = Open(tracks.Backing(settings.MutedVocals));
@@ -228,11 +224,10 @@ internal sealed class AudioPlayer : IDisposable
         if (tracks.Selected != song.Audio)
             vocalFrames = 0;
 
-        double start = device.WritePosition - GapMs * .001;
         var backing = playing.Samples.AsSpan(0, count * 2);
         var voice = (vocals?.Samples).AsSpan(0, vocalFrames * 2);
 
-        mixer.Mix(backing, voice, playing.Gain, start, Guide);
+        mixer.Mix(backing, voice, playing.Gain, device.WritePosition);
         device.Queue(playing.Samples, count);
 
         return count;

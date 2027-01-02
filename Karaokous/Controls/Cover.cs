@@ -10,6 +10,13 @@ namespace Karaokous;
 /// <summary>
 /// Positions a selectable cover and its optional reflection in the carousel or playlist.
 /// </summary>
+/// <param name="image">Artwork displayed on the cover.</param>
+/// <param name="name">Accessible label for the song.</param>
+/// <param name="command">Command invoked when selected.</param>
+/// <param name="width">Unprojected image width.</param>
+/// <param name="height">Unprojected image height.</param>
+/// <param name="index">Position in the song or request list.</param>
+/// <param name="carouselLength">Song count for carousel projection, zero for a flat playlist cover.</param>
 internal sealed class Cover(Bitmap image, string name, ICommand command, double width, double height,
     int index, int carouselLength = 0) : ObservableObject
 {
@@ -44,9 +51,12 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
     public double ReflectionShade => 1 - (1 - Shade) * Math.Sqrt(.4);
 
     /// <summary>Resolves cover art with a themed placeholder when a song has no usable image.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="song">Selected song and its media paths.</param>
+    /// <returns>Image and aspect ratio, or null if even the placeholder is unavailable.</returns>
     public static (Bitmap Image, double Aspect)? Artwork(MenuTheme theme, Song song)
     {
-        if (theme.Songs.Get(song.Cover ?? song.Background) is { } picture)
+        if (theme.Songs.GetCover(song) is { } picture)
             return (picture.Cover, picture.Aspect);
 
         var fallback = theme.Picture("no_cover.svg");
@@ -111,14 +121,17 @@ internal sealed class Cover(Bitmap image, string name, ICommand command, double 
     /// <param name="focused">Whether the song row currently has keyboard focus.</param>
     public void Place(double cursor, Size size, bool focused)
     {
-        // Use the nearest occurrence of each song. In a short list the ends are
-        // on screen, so fade the outer cover as it crosses to the other side.
+        // Keep a pair side by side and move the highlight. Wrapping two covers
+        // would swap them under the pointer and always select the left slot.
         double center = carouselLength % 2 == 0 ? .5 : 0;
-        double offset = Math.IEEERemainder(Index - cursor - center, carouselLength);
+        double offset = carouselLength == 2 ? Index - center :
+            Math.IEEERemainder(Index - cursor - center, carouselLength);
+
+        // Fade the outer cover as it crosses to the other side.
         Opacity = Math.Min(1, carouselLength - 2 * Math.Abs(offset));
         double position = offset + center + .5;
-        double light = focused ? 1 : .4 + .6 * Highlight(position);
-        Shade = 1 - Math.Sqrt(light);
+        double light = carouselLength == 2 ? .4 : .4 + .6 * Highlight(position);
+        Shade = focused ? 0 : 1 - Math.Sqrt(light);
 
         double scale = Camera / (Camera - Depth(position));
         double x = Slot * (position - 1) * Width;

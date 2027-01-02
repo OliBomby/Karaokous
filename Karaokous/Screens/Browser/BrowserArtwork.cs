@@ -9,8 +9,12 @@ namespace Karaokous;
 internal static class BrowserArtwork
 {
     /// <summary>Falls back to the cover for songs without a separate backdrop.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="song">Current song or null for an empty selection.</param>
+    /// <param name="picture">Receives the cached artwork, or null if none is available yet.</param>
+    /// <returns>False only while a requested image is still loading.</returns>
     public static bool TryBackground(MenuTheme theme, Song? song, out SongPictures.Picture? picture) =>
-        theme.Songs.TryGet(song?.Background ?? song?.Cover, out picture);
+        theme.Songs.TryBackground(song, out picture);
 
     /// <summary>Retains the zoom position when neighboring covers finish loading.</summary>
     public static ImageBrush? Photo(Bitmap? image, ImageBrush? current)
@@ -54,13 +58,18 @@ internal static class BrowserArtwork
     }
 
     /// <summary>Builds the visible covers and binds them to the corresponding library positions.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="size">Dimensions of the scaled carousel.</param>
+    /// <param name="picker">Browser selection and visible song list.</param>
+    /// <param name="choose">Creates a command for a song index.</param>
+    /// <returns>Selectable covers in display order including neighboring slots.</returns>
     public static Cover[] Carousel(MenuTheme theme, Size size, SongBrowser picker, Func<int, ICommand> choose)
     {
         List<Cover> covers = [];
         // Keep the trailing edge covered while the row catches up at full repeat speed.
         int side = Cover.SlotsPerSide(size.Width) + 3;
         int count = Math.Min(picker.Count, 2 * side);
-        int first = picker.Index - (count - 1) / 2;
+        int first = count == 2 ? 0 : picker.Index - (count - 1) / 2;
 
         for (int i = first; i < first + count; i++)
         {

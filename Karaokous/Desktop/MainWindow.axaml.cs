@@ -19,8 +19,13 @@ internal sealed partial class MainWindow : Window
     readonly Notifications notifications;
     int monitor = -1;
     SongRepeat? repeat;
+    bool escapeHeld;
 
     /// <summary>Connects the host services to the window and its input and display events.</summary>
+    /// <param name="desktop">Input and screen coordinator.</param>
+    /// <param name="display">Owner of the stage canvas and display settings.</param>
+    /// <param name="notifications">Desktop status and error messages.</param>
+    /// <param name="menus">Presenter that binds the active screen to the window.</param>
     public MainWindow(Desktop desktop, Display display, Notifications notifications, MenuPresenter menus)
     {
         InitializeComponent();
@@ -34,7 +39,11 @@ internal sealed partial class MainWindow : Window
         DragDrop.AddDropHandler(this, DropFiles);
         DragDrop.AddDragOverHandler(this, DragOver);
         desktop.ScreenshotRequested += RequestScreenshot;
-        Deactivated += (_, _) => repeat = null;
+        Deactivated += (_, _) =>
+        {
+            repeat = null;
+            escapeHeld = false;
+        };
         SizeChanged += OnSizeChanged;
         ScalingChanged += OnScalingChanged;
         display.Changed += ApplyDisplay;
@@ -141,12 +150,26 @@ internal sealed partial class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>Routes key presses to the desktop and tracks held shortcuts.</summary>
+    /// <param name="e">Key event and modifier state.</param>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
 
         if (e.Handled)
             return;
+
+        // Holding Escape while backing out of another screen must never
+        // select or activate Quit on the home screen.
+        if (e.Key == Key.Escape)
+        {
+            if (escapeHeld && desktop.Current is HomeViewModel)
+            {
+                e.Handled = true;
+                return;
+            }
+            escapeHeld = true;
+        }
 
         if (e.Key is Key.Left or Key.Right && BrowsingSongs)
         {
@@ -170,7 +193,7 @@ internal sealed partial class MainWindow : Window
     }
 
     bool BrowsingSongs => desktop.Current is BrowserViewModel
-        { Jukebox: false, Popup: null, Picker.Focus: SongBrowser.Row.Songs };
+    { Jukebox: false, Popup: null, Picker.Focus: SongBrowser.Row.Songs };
 
     void RepeatArrow(SongRepeat held) => RequestAnimationFrame(_ =>
     {
@@ -189,8 +212,12 @@ internal sealed partial class MainWindow : Window
         RepeatArrow(held);
     });
 
+    /// <summary>Releases the held key so the next press is a new interaction.</summary>
+    /// <param name="e">Released key and modifier state.</param>
     protected override void OnKeyUp(KeyEventArgs e)
     {
+        if (e.Key == Key.Escape)
+            escapeHeld = false;
         if (repeat?.Key == e.Key)
             repeat = null;
 

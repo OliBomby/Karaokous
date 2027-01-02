@@ -5,18 +5,33 @@ using static Karaokous.Canvas;
 namespace Karaokous;
 
 /// <summary>One displayed request with its selection state and formatted start time.</summary>
+/// <param name="Title">Full request caption.</param>
+/// <param name="Time">Formatted start time, or null for a menu action.</param>
+/// <param name="Face">Theme text style name.</param>
+/// <param name="Step">Vertical distance between rows.</param>
+/// <param name="TextHeight">Target caption height.</param>
+/// <param name="Lift">Selection offset applied to the row.</param>
+/// <param name="Command">Action for this request, or null for a placeholder.</param>
 internal sealed record PlaylistRow(string Title, string? Time, string Face, double Step, double TextHeight,
-    Thickness Lift, ICommand? Command);
+    Thickness Lift, ICommand? Command)
+{
+    /// <summary>Caption shortened to fit without changing the full request title.</summary>
+    public string DisplayTitle { get; init; } = Title;
+}
 
 /// <summary>
 /// Reconciles host selection and popup actions with concurrent edits from guest phones.
 /// </summary>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
 internal sealed class PlaylistViewModel(Playlist queue) : ScreenViewModel
 {
     /// <summary>Requests navigation to the browser or playback of a specific queue entry.</summary>
     public readonly record struct Result(Request? Play = null, bool Browse = false, bool Continue = false);
 
     const int VisibleRows = 7;
+
+    /// <summary>Horizontal space available for the request caption in theme units.</summary>
+    public const double TitleWidth = .675 * Width;
 
     string? backgroundPath;
     long? selectedId;
@@ -35,6 +50,10 @@ internal sealed class PlaylistViewModel(Playlist queue) : ScreenViewModel
     public bool Full { get; private set; }
 
     /// <summary>Projects a consistent queue snapshot into menu rows, covers and commands.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="actions">Commands scoped to this presentation of the screen.</param>
+    /// <param name="height">Available screen height in theme units.</param>
+    /// <returns>The updated screen model for the view.</returns>
     public ScreenViewModel RefreshView(MenuTheme theme, MenuActions actions, double height)
     {
         Background = theme.Picture(backgroundPath);
@@ -62,12 +81,16 @@ internal sealed class PlaylistViewModel(Playlist queue) : ScreenViewModel
             var row = rows.ElementAtOrDefault(i);
             var entry = row?.Entry;
             string singer = entry?.Name == null ? "" : $"[{entry.Name}] ";
-            string title = entry == null ? "View more options" : $"#{i + 1}: {singer}{entry.Song.Caption}";
+            string remote = entry is { Song.Available: false } ? "  [Remote]" : "";
+            string title = entry == null ? "View more options" : $"#{i + 1}: {singer}{entry.Song.Caption}{remote}";
             string face = active ? "mainmenu_option_selected" : "mainmenu_option";
             double lift = active ? .02 * (i - first) * step : 0;
 
             visible.Add(new PlaylistRow(title, row == null ? null : StartTime(row), face, step, textHeight,
-                new Thickness(0, -lift, 0, lift), actions.Run(() => OpenActions(entry?.Id))));
+                new Thickness(0, -lift, 0, lift), actions.Run(() => OpenActions(entry?.Id)))
+            {
+                DisplayTitle = entry == null ? title : FitTitle(theme, face, textHeight, i + 1, entry, remote, title)
+            });
         }
 
         Rows = visible.ToArray();
@@ -75,6 +98,38 @@ internal sealed class PlaylistViewModel(Playlist queue) : ScreenViewModel
             entry => actions.Run(() => OpenActions(entry.Id)));
 
         return this;
+    }
+
+    /// <summary>Preserves the song title by shortening long credits and guest names first.</summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="face">Theme text style name.</param>
+    /// <param name="height">Target text height in theme units.</param>
+    /// <param name="number">One-based queue position.</param>
+    /// <param name="entry">Requested song and optional guest name.</param>
+    /// <param name="remote">Suffix for an uncached recording, otherwise empty.</param>
+    /// <param name="full">Complete request caption.</param>
+    /// <returns>Caption that fits the request column.</returns>
+    static string FitTitle(MenuTheme theme, string face, double height, int number, Request entry, string remote, string full)
+    {
+        double width = TitleWidth * theme.Label(face, "...").Height / (MenuTheme.MinLabelScale * height);
+        if (theme.LabelWidth(face, full) <= width)
+            return full;
+
+        string prefix = $"#{number}: ";
+        if (entry.Name != null)
+            prefix += $"[{theme.TruncateLabel(face, entry.Name, width * .35)}] ";
+
+        double available = width - theme.LabelWidth(face, prefix + remote);
+        var song = entry.Song;
+        double credits = available - theme.LabelWidth(face, " - " + song.Title);
+        if (credits < width * .1)
+            return prefix + theme.TruncateLabel(face, song.Title, available) + remote;
+
+        string artist = theme.TruncateLabel(face, song.Artist, credits);
+        int comma = artist.LastIndexOf(',');
+        if (artist != song.Artist && comma > 0)
+            artist = artist[..comma] + "...";
+        return $"{prefix}{artist} - {song.Title}{remote}";
     }
 
     /// <summary>Formats an estimated wait and prefixes tentative starts with a tilde.</summary>

@@ -97,16 +97,25 @@ internal sealed class AudioTracks
     /// <summary>Checks the recording name for a recognized instrumental or off-vocal suffix.</summary>
     public static bool IsAlternate(string audio) => Alternate.IsMatch(Path.GetFileNameWithoutExtension(audio));
 
+    /// <summary>Derives the standard generated mix filename without touching the file.</summary>
+    /// <param name="audio">Original recording path.</param>
+    /// <returns>Sibling path ending in .off-vocal.ogg.</returns>
+    public static string OffVocalPath(string audio) => Path.ChangeExtension(audio, "off-vocal.ogg");
+
     /// <summary>
     /// Resolves a generated chart's sibling to recover the original recording even if its name
     /// differs.
     /// </summary>
+    /// <param name="chart">Generated companion chart path.</param>
+    /// <returns>Source audio path, or null when the original cannot be resolved.</returns>
     static string? OriginalRecording(string chart)
     {
-        if (!chart.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase))
+        if (!Charts.IsOffVocal(chart))
             return null;
 
-        string original = chart[..^".off-vocal.txt".Length] + ".txt";
+        string extension = Path.GetExtension(chart);
+        string suffix = ".off-vocal" + extension;
+        string original = chart[..^suffix.Length] + extension;
 
         if (!File.Exists(original))
             return null;
@@ -127,9 +136,17 @@ internal sealed class AudioTracks
     /// Enumerates the original, explicit instrumental and neighboring candidate mixes in
     /// selection order.
     /// </summary>
+    /// <param name="song">Selected song and its media paths.</param>
+    /// <returns>Candidate recording paths in selection order.</returns>
     public static IEnumerable<string> Mixes(Song song)
     {
         yield return song.Audio;
+
+        if (song.OriginalAudio != null)
+        {
+            yield return song.OriginalAudio;
+            yield break;
+        }
 
         if (song.Instrumental != null)
             yield return song.Instrumental;
@@ -139,19 +156,30 @@ internal sealed class AudioTracks
         if (OriginalRecording(song.File) is { } original)
             yield return original;
 
+        // A repository can have tens of thousands of unrelated media in the same folder.
+        if (Charts.IsManifest(song.File))
+        {
+            string mix = OffVocalPath(song.Audio);
+            if (File.Exists(mix))
+                yield return mix;
+            yield break;
+        }
+
         string stem = Path.GetFileNameWithoutExtension(song.Audio);
         string originalStem = Alternate.Replace(stem, "");
         bool reverse = stem != originalStem;
 
-        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(song.Audio)!).Order())
+        var files = Directory.GetFiles(Path.GetDirectoryName(song.Audio)!).Where(Charts.IsRecording).Order().ToArray();
+        // A bare "Instrumental.ogg" is useful in a single-song folder. In a shared
+        // folder, even two identical durations cannot establish which song it belongs to.
+        foreach (string file in files)
         {
-            if (Path.GetExtension(file).ToLowerInvariant() is not
-                (".mp3" or ".ogg" or ".oga" or ".flac" or ".wav" or ".m4a" or ".opus" or ".aac" or ".mp4" or ".webm"))
-                continue;
-
             string name = Path.GetFileNameWithoutExtension(file);
-
-            if (IsAlternate(file) || (reverse && name.Equals(originalStem, StringComparison.OrdinalIgnoreCase)))
+            string basis = Alternate.Replace(name, "");
+            bool alternate = name != basis;
+            if (basis.Equals(originalStem, StringComparison.OrdinalIgnoreCase) && (alternate || reverse))
+                yield return file;
+            else if (!reverse && alternate && files.Length == 2)
                 yield return file;
         }
     }

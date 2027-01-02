@@ -113,6 +113,8 @@ internal static class Frames
             }
         }
 
+        // Exercise both the bottom default and the centered position.
+        settings.Centered = false;
         Sample("lift", 3.73);
         Sample("onset", 4);
         Sample("asian", 5.4);
@@ -176,7 +178,7 @@ internal static class Frames
                 canvas.Draw(icon, left, 27, 123, 123);
         }
 
-        canvas.Text.Label("songs_song", "Studio • Acceptance Test", 683, 500, center: true);
+        canvas.Text.Label("songs_song", "Studio: Acceptance Test", 683, 500, center: true);
         canvas.Text.Label("songs_order", "Artist", 683, 556, center: true);
         Save("browser");
 

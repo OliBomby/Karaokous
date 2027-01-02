@@ -3,7 +3,14 @@ using static Karaokous.ConfigurationMenu;
 namespace Karaokous;
 
 /// <summary>Defines the categories, labels, defaults and effects of each configurable value.</summary>
-internal sealed class SettingsOptions(Settings settings, Display display, GuestServer guests, Action editAddress)
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="display">Owner of the stage canvas and display settings.</param>
+/// <param name="guests">Guest server and its current endpoint.</param>
+/// <param name="editAddress">Opens the guest address editor.</param>
+/// <param name="edit">Opens a text prompt with title, hint, initial text and save callback.</param>
+/// <param name="jobs">Background scans, media preparation and exports.</param>
+internal sealed partial class SettingsOptions(Settings settings, Display display, GuestServer guests, Action editAddress,
+    Action<string, string, string, Action<string>> edit, BackgroundJobs jobs)
 {
     static readonly Settings Defaults = new();
     static readonly string[] JumpLabels = ["Off", "Gaps only", "Every syllable"];
@@ -11,53 +18,93 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
     static readonly string[] PhoneModes = ["Off", "This computer", "Local network"];
 
     /// <summary>Connects the settings categories to the current profile and dedicated submenus.</summary>
+    /// <param name="openDevices">Opens the audio device picker.</param>
+    /// <param name="openFolders">Opens the song folder picker.</param>
+    /// <returns>Root menu for this settings session.</returns>
     public ConfigurationMenu CreateMenu(Action openDevices, Action openFolders) => new(
     [
         new("Game", "Gameplay related options.", GameOptions()),
+        new("Lyrics", "Customize lyric layout, singers, effects and readings.", Children: LyricSections(), Lyrics: true),
         new("Graphic", "Configure rendering and video settings.", GraphicOptions()),
-        new("Audio Devices", "Choose the playback device.", [], openDevices),
+        new("Audio Devices", "Choose the playback device.", Open: openDevices),
         new("Audio", "Configure general audio settings.", AudioOptions()),
-        new("Paths", "Choose where Karaokous looks for songs.", [], openFolders)
+        new("Paths", "Choose where Karaokous looks for songs.", Open: openFolders),
+        new("Repositories", "Manage Karaoke Mugen catalogs and offline media.", Children: RepositorySections())
     ]);
 
     /// <summary>Builds an on/off option with the corresponding display text and reset action.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads a flag from a supplied profile.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="on">Label for the enabled state.</param>
+    /// <param name="off">Label for the disabled state.</param>
+    /// <returns>Boolean option reset from the default profile.</returns>
     Option Toggle(string title, string hint, Func<Settings, bool> read, Action<bool> write,
         string on = "On", string off = "Off") =>
-        new(title, hint, () => read(settings) ? on : off,
-            _ => write(!read(settings)), () => write(read(Defaults)));
+        Switch(title, hint, () => read(settings), write, read(Defaults), on, off);
 
-    /// <summary>Defines lyric, playlist and gameplay preferences.</summary>
+    /// <summary>Steps a numeric preference within inclusive bounds.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="min">Lowest allowed value.</param>
+    /// <param name="max">Highest allowed value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <param name="step">Change per key press.</param>
+    /// <param name="suffix">Unit appended to the displayed value.</param>
+    /// <returns>Option displaying the current number and its unit.</returns>
+    static Option Count(string title, string hint, Func<int> read, Action<int> write, int min, int max, int initial,
+        int step = 5, string suffix = "%") => new(title, hint,
+            () => read() + suffix, d => write(Math.Clamp(read() + step * d, min, max)), () => write(initial));
+
+    /// <summary>Toggles a preference and supplies its reset behavior.</summary>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <param name="on">Label for the enabled state.</param>
+    /// <param name="off">Label for the disabled state.</param>
+    /// <returns>Option with distinct labels for each state.</returns>
+    static Option Switch(string title, string hint, Func<bool> read, Action<bool> write, bool initial = false,
+        string on = "On", string off = "Off") =>
+        new(title, hint, () => read() ? on : off, _ => write(!read()), () => write(initial));
+
+    /// <summary>Cycles through a list of values in menu order.</summary>
+    /// <typeparam name="T">Type of the stored setting and its available choices.</typeparam>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <param name="values">Choices in display order.</param>
+    /// <param name="label">Formats a stored value for the menu.</param>
+    /// <returns>Option that wraps at both ends of the list.</returns>
+    static Option Choice<T>(string title, string hint, Func<T> read, Action<T> write, T initial, T[] values,
+        Func<T, string> label) =>
+        new(title, hint, () => label(read()),
+            d => write(values[(Array.IndexOf(values, read()) + d + values.Length) % values.Length]), () => write(initial));
+
+    /// <summary>Builds a choice from an enumeration and separates words in the display names.</summary>
+    /// <typeparam name="T">Enumeration containing the available modes.</typeparam>
+    /// <param name="title">Label displayed for this option.</param>
+    /// <param name="hint">Help text for the selected option.</param>
+    /// <param name="read">Reads the current setting.</param>
+    /// <param name="write">Applies a selected value.</param>
+    /// <param name="initial">Value restored by the reset shortcut.</param>
+    /// <returns>Option cycling through the enumeration values.</returns>
+    static Option Mode<T>(string title, string hint, Func<T> read, Action<T> write, T initial = default) where T : struct, Enum =>
+        Choice(title, hint, read, write, initial, Enum.GetValues<T>(),
+            value => System.Text.RegularExpressions.Regex.Replace(value.ToString(), "(?<=[a-z])([A-Z])", " $1"));
+
+    /// <summary>Binds gameplay preferences to their menu actions.</summary>
+    /// <returns>Rows displayed in Game.</returns>
     Option[] GameOptions() =>
     [
-        Toggle("Karaoke mode", "Choose normal or centered lyrics.",
-            s => s.Centered, value => settings.Centered = value, "On - centered text", "On - normal text"),
-
-        Toggle("Lyric highlight style", "Choose how lyrics are highlighted as you sing.",
-            s => s.Progressive, value => settings.Progressive = value, "Asian mode", "Western mode"),
-
-        Toggle("Dynamic word wrap", "Split long lyrics into shorter lines when possible. Otherwise, shrink the text to fit.",
-            s => s.Wrap, value => settings.Wrap = value),
-
-        Toggle("Lyric shadow", "Place a soft, translucent black background behind the current and upcoming lyrics.",
-            s => s.Shadow, value => settings.Shadow = value),
-
-        new("Lyric font size", "Resize both lyric lines. While singing, use Ctrl + or Ctrl - to adjust and Ctrl 0 to reset.",
-            () => $"{settings.LyricSize}%", settings.ChangeLyricSize,
-            () => settings.LyricSize = Defaults.LyricSize),
-
-        new("Lyric jump", "Lift every syllable or just the first one after a pause of at least 1.5 seconds.",
-            () => JumpLabels[(int)settings.LyricJump], CycleLyricJump, () => settings.LyricJump = Defaults.LyricJump),
-
-        new("Lyric jump height", "Set how far syllables rise before their cue, from 1 to 100 pixels.",
-            () => $"{settings.LyricJumpHeight} px", step => settings.LyricJumpHeight += step,
-            () => settings.LyricJumpHeight = Defaults.LyricJumpHeight),
-
         Toggle("Autoplay", "Keep playing random songs after the playlist is empty.",
             s => s.Autoplay, value => settings.Autoplay = value),
-
-        new("Webserver address", "Press Enter to edit the guest link and QR code. Clear the address for automatic detection.",
-            () => string.IsNullOrEmpty(settings.Url) ? "Automatic" : settings.Url,
-            _ => editAddress(), () => guests.SetUrl("")),
 
         new("Theme", "Name of the theme to use.",
             () => settings.Theme, CycleTheme, () => display.SetTheme(Defaults.Theme)),
@@ -73,7 +120,11 @@ internal sealed class SettingsOptions(Settings settings, Display display, GuestS
             () => settings.Timeout = Defaults.Timeout),
 
         new("Webserver access", "Choose who can control Karaokous through the web interface. Changes take effect immediately.",
-            () => PhoneModes[(int)guests.Access], CycleAccess, () => guests.SetAccess(GuestAccess.Local))
+            () => PhoneModes[(int)guests.Access], CycleAccess, () => guests.SetAccess(GuestAccess.Off)),
+
+        new("Webserver address", "Press Enter to edit the guest link and QR code. Clear the address for automatic detection.",
+            () => string.IsNullOrEmpty(settings.Url) ? "Automatic" : settings.Url,
+            _ => editAddress(), () => guests.SetUrl(Defaults.Url))
     ];
 
     /// <summary>Defines theme, display and video preferences.</summary>

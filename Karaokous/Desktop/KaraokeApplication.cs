@@ -7,7 +7,10 @@ using Microsoft.Extensions.Hosting;
 namespace Karaokous;
 
 /// <summary>Owns Avalonia startup and coordinates the window's lifetime with the .NET host.</summary>
-internal sealed class KaraokeApplication(IServiceProvider services, bool browser, string? play) : Application
+/// <param name="host">Desktop service host started on the dispatcher.</param>
+/// <param name="browser">Whether to open directly in the browser.</param>
+/// <param name="play">Optional chart to open after startup.</param>
+internal sealed class KaraokeApplication(IHost host, bool browser, string? play) : Application
 {
     /// <summary>
     /// Attaches the desktop window and starts services once Avalonia can process UI work.
@@ -16,12 +19,14 @@ internal sealed class KaraokeApplication(IServiceProvider services, bool browser
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
         {
-            // Resolve controls after Avalonia has a platform and a UI thread.
-            var window = services.GetRequiredService<MainWindow>();
-            var desktop = services.GetRequiredService<Desktop>();
-            var host = services.GetRequiredService<IHostApplicationLifetime>();
+            // Restoring the queue can post to the dispatcher from a worker immediately.
+            // Start the host only after Avalonia has established its UI thread.
+            host.Start();
+            var window = host.Services.GetRequiredService<MainWindow>();
+            var desktop = host.Services.GetRequiredService<Desktop>();
+            var shutdown = host.Services.GetRequiredService<IHostApplicationLifetime>();
 
-            var stopping = host.ApplicationStopping.Register(() => Dispatcher.UIThread.Post(window.Close));
+            var stopping = shutdown.ApplicationStopping.Register(() => Dispatcher.UIThread.Post(window.Close));
             window.Closed += (_, _) => stopping.Dispose();
             window.Opened += async (_, _) => await desktop.OpenAsync(browser, play);
             lifetime.MainWindow = window;

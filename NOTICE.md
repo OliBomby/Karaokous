@@ -73,6 +73,30 @@ under [GPLv3 or later](#gnu-general-public-license-version-3).
 See the [FFmpeg n8.1.2 source](https://github.com/FFmpeg/FFmpeg/tree/n8.1.2)
 and [build scripts and dependency sources](https://github.com/shaka-project/static-ffmpeg-binaries/tree/n8.1.2-2).
 
+Subtitle rendering uses [libass 0.17.4](https://github.com/libass/libass/tree/0.17.4)
+through the unmodified GPL shared runtime from
+[FFmpegSharedLibraries 20261226](https://github.com/nilaoda/FFmpegSharedLibraries/releases/tag/20261226).
+See the [build scripts and dependency sources](https://github.com/nilaoda/FFmpegSharedLibraries/tree/20261226)
+and [FFmpeg 9.0.2 source](https://github.com/FFmpeg/FFmpeg/tree/n9.0.2).
+
+```text
+ISC License
+
+Copyright (C) 2006-2016 libass contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
 ### Linux AppImage
 
 The Linux AppImage includes the [type 2 runtime](https://github.com/AppImage/type2-runtime/tree/20251108).

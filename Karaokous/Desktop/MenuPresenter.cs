@@ -116,6 +116,8 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
     }
 
     /// <summary>Binds the active screen and any playlist popup to the window's data templates.</summary>
+    /// <param name="screen">Screen to bind to the window.</param>
+    /// <param name="buttons">Commands scoped to this presentation of the screen.</param>
     void Show(Screen screen, MenuActions buttons)
     {
         if (Theme.Name != display.Theme)
@@ -130,7 +132,7 @@ internal sealed class MenuPresenter : ObservableObject, IDisposable
         // pickers, and jukebox playback uses the stage without a menu.
         Page = screen switch
         {
-            HomeViewModel home => home.RefreshView(Theme, buttons, Height, desktop.Loaded, guests.Address),
+            HomeViewModel home => home.RefreshView(Theme, buttons, Height, desktop.LibraryLoaded, guests.Address),
             SettingsViewModel settings => settings.RefreshView(Theme, buttons, Height),
             BrowserViewModel { Jukebox: true } => null,
             BrowserViewModel browser => browser.RefreshView(Theme, buttons, Height, screens.ChooseSong),

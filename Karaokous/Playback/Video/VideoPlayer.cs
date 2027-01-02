@@ -6,7 +6,9 @@ internal sealed class VideoPlayer : IDisposable
     const double FadeSeconds = 2d / 3;
     const double HoldSeconds = .4;
 
-    readonly VideoDecoder decoder;
+    readonly string path;
+    VideoDecoder decoder;
+    bool awaitingReplacement;
     double next;
     VideoBlur? blur;
 
@@ -20,10 +22,26 @@ internal sealed class VideoPlayer : IDisposable
     /// <summary>
     /// Opens the video at a position in seconds, holding the first frame for negative offsets.
     /// </summary>
+    /// <param name="path">Path to the video stream.</param>
+    /// <param name="position">Initial playback time in seconds including the video offset.</param>
     public VideoPlayer(string path, double position)
     {
+        this.path = path;
         next = Math.Max(0, position);
         decoder = new VideoDecoder(path, next);
+    }
+
+    /// <summary>Restart decoding while Skia keeps the displayed frame and its blurred bars.</summary>
+    /// <param name="position">Target time in seconds on the video clock.</param>
+    public void Seek(double position)
+    {
+        double start = Math.Max(0, position);
+        var replacement = new VideoDecoder(path, start);
+        decoder.Dispose();
+        decoder = replacement;
+        next = start;
+        Finished = false;
+        awaitingReplacement = Frame != null;
     }
 
     /// <summary>Advances the picture without waiting for FFmpeg. Called on the render thread.</summary>
@@ -52,6 +70,25 @@ internal sealed class VideoPlayer : IDisposable
             Frame = frame.BorrowImage();
 
             advanced = true;
+        }
+
+        if (awaitingReplacement)
+        {
+            // A seek can take several paints. Keep the last picture at its
+            // original opacity until a frame arrives, even on repeated seeks.
+            if (!advanced && time > 0 && decoder.HasMore)
+            {
+                canvas.RequestAnimationFrame();
+                return;
+            }
+
+            // Before the clip or beyond EOF, return to the song artwork.
+            if (!advanced)
+            {
+                Frame?.Dispose();
+                Frame = null;
+            }
+            awaitingReplacement = false;
         }
 
         // Use the video clock so pauses freeze a fade and seeks into a clip

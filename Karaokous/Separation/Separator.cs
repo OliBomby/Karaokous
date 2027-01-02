@@ -23,13 +23,13 @@ internal static class Separator
     public static async Task<string> Generate(Song song, bool roformer, Action<string> progress,
         CancellationToken token, bool requireGpu = false)
     {
-        if (AudioTracks.IsAlternate(song.Audio) || song.File.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase))
+        if (AudioTracks.IsAlternate(song.Audio) || Charts.IsOffVocal(song.File))
         {
             progress("Already off-vocal. No inference needed.");
             return song.Audio;
         }
 
-        string destination = Path.ChangeExtension(song.Audio, "off-vocal.ogg");
+        string destination = AudioTracks.OffVocalPath(song.Audio);
         var existing = AudioTracks.Mixes(song).FirstOrDefault(m => m != song.Audio && File.Exists(m)
             && AudioTracks.HasMatchingDuration(song.Audio, m));
 
@@ -41,7 +41,7 @@ internal static class Separator
             return existing;
         }
 
-        progress("Checking model and runtime…");
+        progress("Checking model and runtime...");
         var (runtime, weights) = await ModelFiles.Prepare(roformer, requireGpu, token);
 
         var temp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -50,7 +50,7 @@ internal static class Separator
         try
         {
             await Transcode(["-i", song.Audio, "-vn", "-ar", "44100", "-ac", "2", "-f", "f32le", temp], token);
-            progress("Separating vocals…");
+            progress("Separating vocals...");
             await RunWorker(runtime, weights, roformer, temp, progress, token, requireGpu);
 
             var level = Loudness.Measure(song.Audio, token);
@@ -135,19 +135,35 @@ internal static class Separator
     }
 
     /// <summary>
-    /// Creates an UltraStar companion pointing at the instrumental without replacing an existing
-    /// chart.
+    /// Publishes an independently selectable local chart without replacing a user's edits.
     /// </summary>
+    /// <param name="song">Original chart and metadata.</param>
+    /// <param name="audio">Exported off-vocal recording path.</param>
     static void PublishChart(Song song, string audio)
     {
-        if (!song.File.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+        string extension = Path.GetExtension(song.File);
+        if (extension.ToLowerInvariant() is not (".txt" or ".ass" or ".ssa"))
             return;
 
-        var target = Path.ChangeExtension(song.File, "off-vocal.txt");
-
+        string target = Path.ChangeExtension(song.File, "off-vocal" + extension);
         if (File.Exists(target))
             return;
 
+        string? copy = extension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+            ? UltraStarCompanion(song, audio) : Ass.OffVocal(song, audio);
+        if (copy == null)
+            return;
+
+        using var output = new StreamWriter(new FileStream(target, FileMode.CreateNew));
+        output.Write(copy);
+    }
+
+    /// <summary>Updates the title and recording reference while preserving the original notes.</summary>
+    /// <param name="song">Original UltraStar song.</param>
+    /// <param name="audio">Exported off-vocal recording path.</param>
+    /// <returns>New chart text, or null if another chart already uses this mix.</returns>
+    static string? UltraStarCompanion(Song song, string audio)
+    {
         foreach (var path in Directory.EnumerateFiles(Path.GetDirectoryName(song.File)!, "*.txt"))
         {
             if (path == song.File)
@@ -156,7 +172,7 @@ internal static class Separator
             try
             {
                 if (Charts.Read(path).Song.Audio == audio)
-                    return;
+                    return null;
             }
             catch (Exception) { /* Unrelated text files can share this directory. */ }
         }
@@ -174,8 +190,6 @@ internal static class Separator
         if (!Regex.IsMatch(copy, @"(?im)^#(AUDIO|MP3):"))
             copy = $"#AUDIO:{relative}\n" + copy;
 
-        using var output = new StreamWriter(new FileStream(target, FileMode.CreateNew));
-
-        output.Write(copy);
+        return copy;
     }
 }

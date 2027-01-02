@@ -74,10 +74,16 @@ internal static class UltraStar
     }
 
     /// <summary>Assigns shared lines to every active singer without creating empty parts.</summary>
+    /// <param name="voices">Destination phrase lists by singer number.</param>
+    /// <param name="active">Singers named by the current player marker.</param>
+    /// <param name="phrases">Lines since the previous player marker.</param>
     static void AddToVoices(SortedDictionary<int, List<Phrase>> voices, int[] active, List<Phrase> phrases)
     {
         if (phrases.Count == 0)
             return;
+
+        if (active.Length > 1)
+            phrases = phrases.Select(line => line with { Shared = true }).ToList();
 
         foreach (int singer in active)
         {
@@ -107,6 +113,7 @@ internal static class UltraStar
     /// <param name="rows">Chart rows for this section, excluding the player markers.</param>
     /// <param name="tempo">Absolute tick-to-second mapping for this section.</param>
     /// <param name="relative">Whether note ticks are relative to the preceding line break.</param>
+    /// <returns>Timed phrases from the current singer section.</returns>
     static List<Phrase> ReadPhrases(ReadOnlySpan<string> rows, TempoMap tempo, bool relative)
     {
         var phrases = new List<Phrase>();
@@ -148,11 +155,13 @@ internal static class UltraStar
 
             double tick = Number(note.Groups[1].Value) + shift;
             double length = Math.Max(1, Number(note.Groups[2].Value));
-            double pitch = Number(note.Groups[3].Value);
+            _ = Number(note.Groups[3].ValueSpan); // Validate the required pitch column.
             string lyric = note.Groups[4].Value;
 
             // A tempo change can fall inside the note. Convert both boundaries independently.
-            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric, pitch, Freestyle: row[0] == 'F'));
+            // G is golden rap. Gold has no visual meaning in the normalized chart.
+            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric,
+                Italic: row[0] is 'F' or 'R' or 'G'));
 
             if (relative && first)
                 shift = tick;

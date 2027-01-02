@@ -9,21 +9,50 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(ToolRid)' == 'linux-x64'">
+    <SubtitleRuntime Include="linux-x64" Sha256="8ab9c39b2ff55505007d0bb85812b9cec17f11299ea4c10d88f37affbec5979b" />
     <MediaTool Include="ffmpeg" Sha256="9eac5b2b5076db5ff853a6fa0dcd6b8de7d0cac8481eadda6c47cd935825f1ee" />
     <MediaTool Include="ffprobe" Sha256="065d3c56926052a76e884c4e4b51b7d95248da9391ab7effdcca6b94ceab98cf" />
   </ItemGroup>
   <ItemGroup Condition="'$(ToolRid)' == 'win-x64'">
+    <SubtitleRuntime Include="win64" Sha256="749948a64e4f015d7e8a34314b2eee4f215bb2732e1b03e014ec70f668cd9738" />
     <MediaTool Include="ffmpeg" Sha256="e86f2793c73ae6ab4256428a7b5a75a3d323fcd743a7272a948e77f916a87da0" />
     <MediaTool Include="ffprobe" Sha256="ec5099f30ff7b151ef6db4b2d4e7fcc97660c8b82a184567daa4c8eb6ed2eb5a" />
   </ItemGroup>
   <ItemGroup Condition="'$(ToolRid)' == 'osx-arm64'">
+    <SubtitleRuntime Include="osx-arm64" Sha256="f0926eb4329feb21164bed2e8180d72caf5c7230be2688c3c545b6952d5c20b7" />
     <MediaTool Include="ffmpeg" Sha256="bae78d9849a6e99eadcc83872f4de68adbd149d0847290bbada612d25c12f15e" />
     <MediaTool Include="ffprobe" Sha256="e510a6099182ab55ab062f7e29d3662e587a954a39d0bbae0c6aa3ad110b5478" />
   </ItemGroup>
   <ItemGroup Condition="'$(ToolRid)' == 'osx-x64'">
+    <SubtitleRuntime Include="osx-x64" Sha256="b69d392bbeeb29179c59ae9f3500b175d16cf7ce7be7ecdb8cba0165db9eb337" />
     <MediaTool Include="ffmpeg" Sha256="241c8d5718ceb8b6741887cc13b70cf2b07bf5393356407c83fafe798d0b0930" />
     <MediaTool Include="ffprobe" Sha256="c5a93f563e7b3e27b73af99aaa1b06db4140c6ed2ae0e1baa2819f648b0dc87e" />
   </ItemGroup>
+
+  <!-- This build exports the libass API from avfilter, with its font dependencies bundled. -->
+  <PropertyGroup>
+    <SubtitleDir>$(BaseIntermediateOutputPath)subtitles/20261226/$(ToolRid)</SubtitleDir>
+  </PropertyGroup>
+  <Target Name="PrepareSubtitles" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <ArchiveName>ffmpeg-runtime-@(SubtitleRuntime)-gpl-shared-9.0.2.zip</ArchiveName>
+    </PropertyGroup>
+    <Copy Condition="Exists('$(KARAOKOUS_TOOL_CACHE)/$(ArchiveName)')" SkipUnchangedFiles="true"
+          SourceFiles="$(KARAOKOUS_TOOL_CACHE)/$(ArchiveName)" DestinationFolder="$(SubtitleDir)" />
+    <DownloadFile Condition="!Exists('$(SubtitleDir)/$(ArchiveName)')"
+                  SourceUrl="https://github.com/nilaoda/FFmpegSharedLibraries/releases/download/20261226/$(ArchiveName)"
+                  DestinationFolder="$(SubtitleDir)" DestinationFileName="$(ArchiveName)" Retries="2" />
+    <VerifyFileHash File="$(SubtitleDir)/$(ArchiveName)" Algorithm="SHA256" Hash="%(SubtitleRuntime.Sha256)" />
+    <Unzip SourceFiles="$(SubtitleDir)/$(ArchiveName)" DestinationFolder="$(SubtitleDir)/runtime" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <SubtitleFile Include="$(SubtitleDir)/runtime/*" />
+      <Content Include="@(SubtitleFile)" Link="%(SubtitleFile.Filename)%(SubtitleFile.Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+    <OnError ExecuteTargets="DiscardSubtitleDownload" />
+  </Target>
+  <Target Name="DiscardSubtitleDownload">
+    <Delete Files="$(SubtitleDir)/$(ArchiveName)" />
+  </Target>
 
   <ItemGroup>
     <MediaTool Update="@(MediaTool)" Asset="%(Identity)-$(ToolRid)$(ToolExtension)" File="%(Identity)$(ToolExtension)" />

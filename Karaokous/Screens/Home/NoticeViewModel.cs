@@ -8,6 +8,12 @@ using static Karaokous.Canvas;
 namespace Karaokous;
 
 /// <summary>Formats the guest server notice and creates the code guests can scan.</summary>
+/// <param name="Offset">Placement of the notice in the menu.</param>
+/// <param name="TextWidth">Width allocated to the text.</param>
+/// <param name="LineHeight">Height of each notice line.</param>
+/// <param name="Link">Displayed address, shortened when necessary.</param>
+/// <param name="Code">Scannable code, or null when unavailable.</param>
+/// <param name="Backdrop">Contrast mask behind the text.</param>
 internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, double LineHeight, string Link,
     DrawingImage? Code, Bitmap Backdrop)
 {
@@ -19,17 +25,28 @@ internal sealed record NoticeViewModel(Thickness Offset, double TextWidth, doubl
     /// <summary>
     /// Builds a notice for the active endpoint, omitting a QR code when a phone cannot use it.
     /// </summary>
+    /// <param name="theme">Active menu artwork and text cache.</param>
+    /// <param name="height">Available screen height in theme units.</param>
+    /// <param name="address">Guest endpoint and scanning availability.</param>
+    /// <returns>Measured notice with a display address and optional code.</returns>
     public static NoticeViewModel Create(MenuTheme theme, double height, GuestAddress address)
     {
         var code = address.CanScan ? Encode(address.Url) : null;
-        string label = address.Text.Length > 150 ? address.Text[..149] + "…" : address.Text;
-        string link = "using: " + label;
-
         const string face = "intro_webserver_notice";
+        const double maxWidth = .34 * Width;
         var heading = theme.Label(face, Heading);
-        double widest = Math.Max(heading.Advance, Math.Max(theme.Label(face, Prompt).Advance, theme.Label(face, link).Advance));
         double textHeight = (code == null ? .057 : .061) * Width;
-        double scale = Math.Min(.34 * Width / widest, textHeight / (3 * heading.Height));
+        double maxScale = textHeight / (3 * heading.Height);
+
+        // Prefer a complete path segment when the address still needs shortening.
+        string full = "using: " + address.Text;
+        string link = theme.TruncateLabel(face, full, maxWidth / (MenuTheme.MinLabelScale * maxScale));
+        int slash = link.LastIndexOf('/');
+        if (link != full && slash > link.IndexOf("://", StringComparison.Ordinal) + 2)
+            link = link[..(slash + 1)] + "...";
+
+        double widest = Math.Max(heading.Advance, Math.Max(theme.Label(face, Prompt).Advance, theme.Label(face, link).Advance));
+        double scale = Math.Min(maxWidth / widest, maxScale);
 
         // Use the original 800 x 600 home layout for every theme. Keep the
         // QR code inside the right edge and clear of the footer.

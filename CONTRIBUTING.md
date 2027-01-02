@@ -1,6 +1,6 @@
 # Contributing to Karaokous
 
-For installation, controls and guest requests, see the [player guide](README.md).
+See the [README](README.md) for downloads and keyboard shortcuts, or [make and share song charts](CHARTS.md).
 
 [Build](#build-from-source) · [Find the right file](#where-to-make-a-change) · [Run tests](#run-the-tests) · [Launch options](#advanced-launch-options) · [Themes](#themes-and-profiles) · [Package a release](#create-a-release)
 
@@ -14,9 +14,9 @@ dotnet run --project Karaokous
 
 Use `dotnet build` to compile the solution or `dotnet test` to build and run the tests. To open a song folder directly, run `dotnet run --project Karaokous -- --browser "/path/to/songs"`.
 
-The first build needs internet access for NuGet and the pinned FFmpeg and ffprobe binaries. [NativeTools.targets](Karaokous/NativeTools.targets) checks their SHA-256 hashes and caches them under `Karaokous/obj/media`. It copies both tools beside the player. The [vocal separator](Karaokous/Separation) builds as part of the player. The same setup works for Windows x64, Linux x64 and both Intel and Apple silicon Macs.
+The first build needs internet access for NuGet and the pinned FFmpeg, ffprobe and subtitle runtime downloads. [NativeTools.targets](Karaokous/NativeTools.targets) checks their SHA-256 hashes and caches them under `Karaokous/obj/media` and `Karaokous/obj/subtitles`. It copies the tools and shared libraries beside the player. The [vocal separator](Karaokous/Separation) builds as part of the player. The same setup works for Windows x64, Linux x64 and both Intel and Apple silicon Macs.
 
-For offline builds, restore NuGet packages in advance and keep the media cache. You can also set `KARAOKOUS_TOOL_CACHE` to a directory with the original release files for your platform, such as `ffmpeg-linux-x64` and `ffprobe-linux-x64`.
+For offline builds, restore NuGet packages in advance and keep both tool caches. You can also set `KARAOKOUS_TOOL_CACHE` to a directory with the original release files for your platform, such as `ffmpeg-linux-x64`, `ffprobe-linux-x64` and `ffmpeg-runtime-linux-x64-gpl-shared-9.0.2.zip`.
 
 ## Where to make a change
 
@@ -44,6 +44,8 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | The view for each screen | [MainWindow.axaml](Karaokous/Desktop/MainWindow.axaml) and [screen folders](Karaokous/Screens) | [Headless captures](Karaokous.Tests/Visual/MenuFrames.cs) |
 | Which screen opens next | [Navigation](Karaokous/Desktop/Navigation.cs) | [Menu frames](Karaokous.Tests/Visual/MenuFrames.cs) |
 | Settings layout and navigation | [SettingsView](Karaokous/Screens/Settings/SettingsView.axaml), [SettingsViewModel](Karaokous/Screens/Settings/SettingsViewModel.cs) and [ConfigurationMenu](Karaokous/Screens/Settings/ConfigurationMenu.cs) | [Menu frames](Karaokous.Tests/Visual/MenuFrames.cs) |
+| Lyric controls and defaults | [SettingsOptions.Lyrics](Karaokous/Screens/Settings/SettingsOptions.Lyrics.cs) and [LyricPreferences](Karaokous/App/LyricPreferences.cs) | `NavigationTests` and `LyricStyleTests` |
+| Repository controls and background jobs | [SettingsOptions.Repositories](Karaokous/Screens/Settings/SettingsOptions.Repositories.cs) and [BackgroundJobs.Repositories](Karaokous/App/BackgroundJobs.Repositories.cs) | `RepositoryTests` |
 | The audio device list or folder picker | [AudioDevices](Karaokous/Screens/Settings/AudioDevices) and [FolderPicker](Karaokous/Screens/Settings/FolderPicker) | `NavigationTests` and the menu screenshots |
 | A setting or its default | [SettingsOptions](Karaokous/Screens/Settings/SettingsOptions.cs) and [Settings](Karaokous/App/Settings.cs) | Change it, save, reopen the player |
 | Playlist rows and actions | [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs) and [PlaylistPopup](Karaokous/Screens/Playlist/PlaylistPopup.cs) | `PlaylistTests` and the menu screenshots |
@@ -53,17 +55,25 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Popup spacing and cover perspective | [PopupViewModel](Karaokous/Controls/PopupViewModel.cs) and [Cover](Karaokous/Controls/Cover.cs) | Menu screenshots |
 | Start, restart or finish a guest turn | [PlaybackSession](Karaokous/Screens/Singing/PlaybackSession.cs) | Restart a guest song and verify it counts as one play |
 | Off-vocal models or GPU selection | [Separation](Karaokous/Separation) | [Inference checks](#inference-checks) |
-| Effects, vocals or guide tone | [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) | `AudioTests` |
+| Vocal mixing, volume and fades | [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) | `AudioTests` |
 | A playback shortcut | [SingingViewModel](Karaokous/Screens/Singing/SingingViewModel.cs) | Try the shortcut during playback and while paused |
 | Guest priority and the confirmation window | [GuestScheduler](Karaokous/Library/GuestScheduler.cs) | `PlaylistTests` |
 | Phone edits and queue persistence | [Playlist](Karaokous/Library/Playlist.cs) | `PlaylistTests` and `GuestTests` |
 | Web server access and restarts | [GuestServer](Karaokous/Web/GuestServer.cs) | Change access in Game while a phone is connected |
 | Scan, loudness and export jobs | [BackgroundJobs](Karaokous/App/BackgroundJobs.cs) | Rescan with Ctrl+R and [export an off-vocal mix](#off-vocal-mixes) |
 | The phone API | [Remote](Karaokous/Web/Remote.cs) | `GuestTests` |
-| Phone search suggestions | [search.js](data/themes/default/www/js/search.js) | [SearchTests](Karaokous.Tests/Web/SearchTests.cs) |
+| Phone pagination and search suggestions | [RemoteLibrary](Karaokous/Web/RemoteLibrary.cs), [songs.js](data/themes/default/www/js/songs.js) and [search.js](data/themes/default/www/js/search.js) | `GuestTests` and [SearchTests](Karaokous.Tests/Web/SearchTests.cs) |
 | Cyrillic lookalikes in Latin words | [LyricText](Karaokous/Graphics/LyricText.cs) | `LyricTextTests` and `RenderingTests` |
+| Subtitle timing, readings and alternate text | [TimedLyrics](Karaokous/Library/TimedLyrics.cs), [ASS](Karaokous/Library/Ass.cs) and [TTML](Karaokous/Library/Ttml.cs) | `SubtitleTests` |
+| Discovering files and reusing chart metadata | [CatalogScan](Karaokous/Library/CatalogScan.cs) and [Mugen](Karaokous/Library/Mugen.cs) | `ProfileTests` and `RepositoryTests` |
+| Resolving a queue request or choosing a local copy | [Catalog](Karaokous/Library/Catalog.cs) and [SongSelection](Karaokous/Screens/Singing/SongSelection.cs) | `RepositoryTests` |
+| Repository downloads and cached recordings | [Mugen](Karaokous/Library/Mugen.cs), [RepositoryStore](Karaokous/Library/RepositoryStore.cs) and [MediaDownloads](Karaokous/App/MediaDownloads.cs) | `RepositoryTests` uses temporary media and a simulated service |
+| Singer colors and chart hints | [LyricPreferences](Karaokous/App/LyricPreferences.cs) and [LyricStyles](Karaokous/Graphics/LyricStyles.cs) | `LyricStyleTests` |
 | UltraStar tempo changes | [TempoMap](Karaokous/Library/TempoMap.cs) and [UltraStar](Karaokous/Library/UltraStar.cs) | `TempoTests` |
-| How a line breaks | [LyricLayout](Karaokous/Graphics/LyricLayout.cs) and [Wrap](Karaokous/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
+| Overlapping lines, preview slots, slides and fades | [LyricTimeline](Karaokous/Graphics/LyricTimeline.cs) | `LyricTimelineTests` and `VocalArrangementTests` |
+| Shared lines, choruses and singer handoffs | [VocalArrangement](Karaokous/Graphics/VocalArrangement.cs) and [CombinedGrid](Karaokous/Graphics/CombinedGrid.cs) | `VocalArrangementTests` |
+| Panel scale, spacing and placement | [LyricLayout](Karaokous/Graphics/LyricLayout.cs) and [VoiceGrid](Karaokous/Graphics/VoiceGrid.cs) | `RenderingTests` and `VocalArrangementTests` |
+| How a line breaks | [LyricRows](Karaokous/Graphics/LyricRows.cs) and [Wrap](Karaokous/Graphics/Wrap.cs) | `wrap` and `shrink` captures |
 | How a syllable lights up | [Lyrics](Karaokous/Graphics/Lyrics.cs) | `asian`, `western` and `onset` captures |
 | Glyph outlines and spacing | [TextPainter](Karaokous/Graphics/TextPainter.cs) and [Style](Karaokous/Graphics/Style.cs) | `RenderingTests`, CJK and RTL captures |
 
@@ -75,9 +85,11 @@ The automated checks live in [Karaokous.Tests](Karaokous.Tests). See [Run the te
 
 [DesktopHost](Karaokous/Desktop/DesktopHost.cs) registers the long-lived objects with the .NET Generic Host. To use another service in a screen, add it to the constructor. The host resolves the desktop once, and the rest of the app uses ordinary method calls. Create short-lived objects such as a preview, song selection or pause menu where they are used.
 
-[BackgroundJobs](Karaokous/App/BackgroundJobs.cs) runs the initial scan and restores the queue while the window opens. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
+[KaraokeApplication](Karaokous/Desktop/KaraokeApplication.cs) starts the host in `OnFrameworkInitializationCompleted`, after Avalonia owns the UI dispatcher. Keep that order because restoring even an empty queue can post to the dispatcher from a background thread.
 
-[KaraokeApplication](Karaokous/Desktop/KaraokeApplication.cs) opens one Avalonia window, awaits startup and connects the host’s shutdown signal to the window. [Navigation](Karaokous/Desktop/Navigation.cs) chooses the current view model and handles transitions between screens. Configure owns its two pickers. Each picker lives in its own folder under [Settings](Karaokous/Screens/Settings).
+[BackgroundJobs](Karaokous/App/BackgroundJobs.cs) runs the initial scan while the menus and guest server accept input. [Catalog](Karaokous/Library/Catalog.cs) restores the saved queue before publishing local songs, then indexes the remaining repository charts. Guest searches wait for their selected source to be ready. The hosted service and the object injected into screens are the same instance. Completed work is delivered on the display thread. On exit the host cancels scanning, analysis and export, waits for outstanding work, then disposes the screens and window before SDL shuts down.
+
+[Navigation](Karaokous/Desktop/Navigation.cs) chooses the current view model and handles transitions between screens. Configure owns its two pickers. Each picker lives in its own folder under [Settings](Karaokous/Screens/Settings).
 
 [MenuPresenter](Karaokous/Desktop/MenuPresenter.cs) listens for input and changes to navigation, the library, previews and the playlist. When something changes, it immediately retires the old [button commands](Karaokous/Desktop/MenuActions.cs). It combines changes from one action into a single `RefreshView` call on the Avalonia dispatcher. Keeping the same view model lets a search keep keyboard focus as results change.
 
@@ -113,7 +125,9 @@ SDL copies samples during `AudioDevice.Queue`. Skia can hold a video frame after
 
 [Canvas](Karaokous/Graphics/Canvas.cs) maps theme coordinates to physical pixels. [StageImage](Karaokous/Graphics/StageImage.cs) uses SDL’s fixed-point image filter for scaled theme artwork. For live video, Skia scales the decoded frame and the 32 × 18 blurred backdrop directly as it draws. This keeps the cached images at their original sizes and avoids allocating window-sized bitmaps on the render thread. The compositor reuses those images between video frames while drawing lyrics and progress at fractional positions.
 
-Between slides, [Lyrics](Karaokous/Graphics/Lyrics.cs) prepares up to one missing syllable per frame for the next line change. [TextPainter](Karaokous/Graphics/TextPainter.cs) keeps the raster for screenshots and only uses a prepared texture on the GPU context that created it. The GPU also scales and fades the 400 × 68 lyric shadow as the rows move.
+[LyricDisplay](Karaokous/Graphics/LyricDisplay.cs) chooses the renderer for each performance. Both renderers receive the same lyric time, so F8 does not restart audio or video. [AssRenderer](Karaokous/Graphics/AssRenderer.cs) uses the libass API exported by the bundled avfilter library. It composites the native masks into a transparent image only when the subtitle changes. The normalized renderer uses [VocalArrangement](Karaokous/Graphics/VocalArrangement.cs) to lay out singer timelines while keeping individual parts available for selection.
+
+Between slides, [LyricFrame](Karaokous/Graphics/LyricFrame.cs) prepares up to one missing syllable per frame for the next line change. [TextPainter](Karaokous/Graphics/TextPainter.cs) keeps the raster for screenshots and only uses a prepared texture on the GPU context that created it. The GPU also scales and fades the 400 × 68 lyric shadow as the rows move.
 
 A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The renderer asks Avalonia for another frame only if a layer requested one. A paused song stops scheduling updates. A resize, a seek or the arrival of the first decoded video frame can still change its picture.
 
@@ -121,9 +135,9 @@ A moving layer calls `Canvas.RequestAnimationFrame()` while drawing. The rendere
 
 1. [Remote](Karaokous/Web/Remote.cs) validates the phone request and calls [Playlist.Add](Karaokous/Library/Playlist.cs). Both the desktop and phone use this queue.
 2. [Desktop](Karaokous/Desktop/Desktop.cs) routes input and raises `SceneChanged` when the screen, selection or preview changes. [Navigation](Karaokous/Desktop/Navigation.cs) decides which screen to show.
-3. Enter plays the request selected in [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs). A timeout plays the first request. [SongSelection](Karaokous/Screens/Singing/SongSelection.cs) parses the chart before the browser closes its preview. [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) displays the duet or group choices over the prepared [StageView](Karaokous/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
+3. Enter plays the request selected in [PlaylistViewModel](Karaokous/Screens/Playlist/PlaylistViewModel.cs). A timeout plays the first request. [Catalog](Karaokous/Library/Catalog.cs) resolves the request against the current manifest before the recording is prepared. [SongSelection](Karaokous/Screens/Singing/SongSelection.cs) parses the chart before the browser closes its preview. [VocalSelectionViewModel](Karaokous/Screens/VocalSelection/VocalSelectionViewModel.cs) displays the duet or group choices over the prepared [StageView](Karaokous/Graphics/StageView.cs). A guest can still cancel while the host selects parts.
 4. [PlaybackSession.TryStart](Karaokous/Screens/Singing/PlaybackSession.cs) opens audio and claims the request by ID. If the guest cancelled, it closes the stage and returns to the queue. A successful start counts once. Restarting or reloading keeps the same turn.
-5. [Stage](Karaokous/Graphics/Stage.cs) samples the audio clock. [LyricLayout](Karaokous/Graphics/LyricLayout.cs) measures the lines and [Lyrics](Karaokous/Graphics/Lyrics.cs) uses the time to animate them. [SingingViewModel](Karaokous/Screens/Singing/SingingViewModel.cs) handles the pause menu and shortcuts.
+5. [Stage](Karaokous/Graphics/Stage.cs) samples the audio clock. [LyricLayout](Karaokous/Graphics/LyricLayout.cs) places the panels and [LyricRows](Karaokous/Graphics/LyricRows.cs) wraps the text to fit. [LyricFrame](Karaokous/Graphics/LyricFrame.cs) asks [LyricTimeline](Karaokous/Graphics/LyricTimeline.cs) which rows are visible and draws their shadows. [Lyrics](Karaokous/Graphics/Lyrics.cs) then paints the words and translations. [SingingViewModel](Karaokous/Screens/Singing/SingingViewModel.cs) handles the pause menu and shortcuts.
 6. After SDL plays the last buffered sample, [AudioPlayer](Karaokous/Playback/Audio/AudioPlayer.cs) posts an end event to the UI thread. Navigation finishes the turn and opens the queue or browser. [BrowserPlayback](Karaokous/Screens/Browser/BrowserPlayback.cs) owns the preview and jukebox player. Neither changes a guest’s turn.
 
 ## Three details worth knowing before editing
@@ -145,7 +159,7 @@ dotnet format whitespace Karaokous.slnx --verify-no-changes
 
 ### Visual regression checks
 
-`dotnet test` renders 135 playback frames and 176 menu screenshots. The menu tests use a headless Avalonia window, the real AXAML controls and routed key events. Every platform checks the expected filenames and decodes each PNG. Linux x64 also compares every RGB pixel against the [saved hashes](Karaokous.Tests/Visual).
+`dotnet test` renders 135 playback frames and 188 menu screenshots. The menu tests use a headless Avalonia window, the real AXAML controls and routed key events. Every platform checks the expected filenames and decodes each PNG. Linux x64 also compares every RGB pixel against the [saved hashes](Karaokous.Tests/Visual).
 
 To inspect the images, choose an empty output folder. To see the pixels that changed between two builds, point `KARAOKOUS_REFERENCE` at a previous capture containing `frames/` and `menus/`.
 
@@ -178,7 +192,7 @@ Run the following examples from the extracted player folder. On Windows, use `.\
 
 ### Guest server
 
-By default the desktop listens on [port 8000](http://127.0.0.1:8000) on this computer and tries 8001 if the default port is busy. Use `--lan` only on a trusted network. Anyone who can reach the guest page can edit the queue.
+The desktop guest server is off by default. Use `--local` to enable it on this computer or `--lan` to allow local network access. The desktop uses [port 8000](http://127.0.0.1:8000) when first enabled and tries 8001 if that port is busy. Anyone who can reach the guest page can edit the queue.
 
 ```sh
 ./Karaokous --lan --port 8000 "$HOME/Songs"
@@ -197,7 +211,7 @@ Karaokous recognizes alternate recordings with names ending in `off-vocal`, `off
 ./Karaokous --separate "/music/Artist/Track.txt" --roformer
 ```
 
-A matching mix is reused. Otherwise the first run downloads ONNX Runtime and the chosen model, verifies the pinned SHA-256 digests and caches them under `models/`. Audio stays local. The MDX-Net HQ 3 model is about 67 MB. BS-RoFormer EP317 is about 645 MB and needs several GB of RAM. The output is a sibling `.off-vocal.ogg`. UltraStar also gets an `.off-vocal.txt` edition. Existing files are preserved. See [model sources and credits](NOTICE.md).
+A matching mix is reused. Otherwise the first run downloads ONNX Runtime and the chosen model, verifies the pinned SHA-256 digests and caches them under `models/`. Audio stays local. The MDX-Net HQ 3 model is about 67 MB. BS-RoFormer EP317 is about 645 MB and needs several GB of RAM. The output is a sibling `.off-vocal.ogg`. UltraStar and standalone ASS or SSA songs also get a companion chart with the same extension. The ASS and SSA copies use Aegisub’s project fields to pair the instrumental with the original video. Existing files are preserved. See [model sources and credits](NOTICE.md).
 
 ### Hardware acceleration
 
@@ -221,7 +235,9 @@ The default profile is the platform application data directory under `Karaokous`
 
 Back up `settings.json` for preferences, `songs.json` for favorites, play counts, autoplay exclusions and timing corrections, and `queue.json` for pending requests. Older profiles migrate automatically on save. The player writes `songs.json` before removing those fields from `settings.json`.
 
-The player can rebuild `catalog.json` and `loudness.json`. Unchanged scans leave the catalog file alone. Loudness analysis appends batches of 100 changed recordings to `loudness.jsonl`, then merges them into `loudness.json` when the analysis ends. After an interruption, the next run recovers complete batches. Only completed scans remove recordings that are no longer in the library.
+The player can rebuild `catalog.json` and `loudness.json`. Unchanged scans leave the catalog file alone. After a repository update, [CatalogScan](Karaokous/Library/CatalogScan.cs) reads the new metadata and reuses a chart’s voice count if the subtitle text has the same hash. A forced scan parses the lyrics again.
+
+Library analysis appends batches of 100 changed recordings to `loudness.jsonl`, then merges them into `loudness.json` when the analysis ends. With normalization enabled, [MediaDownloads](Karaokous/App/MediaDownloads.cs) checks the recording’s timestamp and saves any new loudness reading before signaling that a remote song is ready. After an interruption, the next run recovers complete batches. Only completed scans remove recordings that are no longer in the library.
 
 Create `themes/MyTheme` inside the profile, then copy over just the SVGs, fonts, backgrounds or `www` files you want to change. Missing files fall back to the installed theme and then the default assets. For example, copy `data/themes/default/sing_lyricshighlight.svg`, change the text fill and run with `--theme MyTheme`. Text uses the first styled SVG text element. Preserve its inline font, fill, stroke and opacity attributes. Custom artwork should specify intrinsic dimensions. `KARAOKOUS_DATA` selects another installed data directory.
 
@@ -247,7 +263,7 @@ The [packaging scripts](packaging) use the self-contained output in `artifacts/K
 - macOS uses Swift and the system icon and disk image tools, mounts the DMG and launches a copy of the app.
 - Linux extracts the DEB and RPM, runs their launchers and tests the AppImage without FUSE. One DEB serves both Ubuntu 24.04 and Debian 13. The AppImage runtime download is pinned by version and SHA-256.
 
-1. Update `VersionPrefix` in [Karaokous.csproj](Karaokous/Karaokous.csproj) and the [download table](README.md#start-singing).
+1. Update `VersionPrefix` in [Karaokous.csproj](Karaokous/Karaokous.csproj).
 2. Commit and push the changes to `main`. Tag that commit with the version number, such as `1.0.0` or `1.0.0-rc1`, and push the tag. A tag push publishes automatically. Release candidates are marked as prereleases.
 3. Check the [workflow run](https://github.com/OliBomby/Karaokous/actions/workflows/desktop.yml). Each platform builds, tests and launches the player with `--help`. The publisher checks all ten packages, uploads them and `SHA256SUMS` to a draft, then verifies GitHub’s file hashes and the tag before publishing.
 4. Edit the generated notes on GitHub as needed. The workflow lists up to 100 recent commit subjects since the previous stable tag and links to the full comparison. Release candidates use the same stable base. For the first release it uses the tag's commit history.

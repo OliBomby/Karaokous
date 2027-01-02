@@ -1,10 +1,69 @@
+using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Karaokous.Tests;
 
 /// <summary>Exercises guest scheduling and host edits against a changing queue.</summary>
 public sealed class PlaylistTests
 {
+    [AvaloniaFact]
+    public void LongPlaylistRowsKeepTheRequesterAndSongReadable()
+    {
+        using var profile = new TestProfile();
+        using var host = DesktopHost.Create(new Settings());
+        using var theme = new MenuTheme("default");
+        var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
+        var queue = host.Services.GetRequiredService<Playlist>();
+        var menu = new PlaylistViewModel(queue);
+        var song = new Song("a", "Ava Ellis", "Night Drive", "");
+        var credits = string.Join(", ", Enumerable.Repeat("Ava Ellis, Blue Quay", 50));
+        var festival = song with { Artist = credits, Title = "Night Drive (Festival Edition)" };
+        queue.Add(song, 180, "Sam");
+        queue.Add(festival, 180, "Jo");
+        queue.Add(song with { Repository = "remote", Title = new string('W', 150) }, 180, "Alex");
+
+        menu.RefreshView(theme, actions, 768);
+        var rows = menu.Rows;
+        Assert.Equal(rows[0].Title, rows[0].DisplayTitle);
+        Assert.Equal("#2: [Jo] " + festival.Caption, rows[1].Title);
+        Assert.StartsWith("#2: [Jo] Ava Ellis, Blue Quay", rows[1].DisplayTitle);
+        Assert.EndsWith("... - " + festival.Title, rows[1].DisplayTitle);
+        Assert.StartsWith("#3: [Alex] W", rows[2].DisplayTitle);
+        Assert.EndsWith("...  [Remote]", rows[2].DisplayTitle);
+        foreach (var row in rows)
+        {
+            var ink = theme.Label(row.Face, row.DisplayTitle);
+            Assert.True(ink.Advance * row.TextHeight * .5 <= PlaylistViewModel.TitleWidth * ink.Height);
+        }
+    }
+
+    [Fact]
+    public void EmptyPlaylistActionsDuringStartupLeaveSavedRequestsIntact()
+    {
+        using var profile = new TestProfile();
+        var song = profile.CreateSong().Song;
+        var settings = new Settings { Horizon = 61 };
+        var previous = new Playlist(settings);
+        previous.Add(song, 120, "Alex");
+        var expected = Assert.Single(previous.Snapshot());
+
+        var queue = new Playlist(settings);
+        var menu = new PlaylistViewModel(queue);
+        menu.HandleKey(Key.S, ctrl: true);
+        menu.HandleKey(Key.Left, ctrl: false);
+        menu.ChooseAction(2); // Shuffle
+        menu.HandleKey(Key.Left, ctrl: false);
+        menu.ChooseAction(3); // Clear and exit
+        queue.Restore([song]);
+
+        Assert.Equal(expected, Assert.Single(queue.Snapshot()));
+        int changes = 0;
+        queue.Changed += () => changes++;
+        queue.Shuffle();
+        Assert.Equal(0, changes);
+    }
+
     [Fact]
     public void AudioLengthDeterminesGuestPriorityAndWaitsEvenWithChartCutoffs()
     {

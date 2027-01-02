@@ -14,19 +14,42 @@ internal static class Charts
     static readonly UTF8Encoding Utf8 = new(false, true);
 
     /// <summary>Loads a chart and its catalog entry from one song file.</summary>
-    /// <param name="file">Path to an UltraStar text file, SingStar XML file or MIDI song.ini.</param>
+    /// <param name="file">Path to a chart or Mugen manifest.</param>
+    /// <param name="selected">Already resolved catalog metadata for playback, when available.</param>
     /// <returns>The catalog entry and the complete chart, including vocal parts and section markers.</returns>
-    public static (Song Song, Chart Chart) Read(string file)
+    public static (Song Song, Chart Chart) Read(string file, Song? selected = null)
     {
         file = Path.GetFullPath(file);
+
+        if (IsManifest(file))
+            return Mugen.Read(file, selected);
+        if (file.EndsWith(".kfn", StringComparison.OrdinalIgnoreCase))
+            return KaraFun.Read(file);
 
         var folder = Path.GetDirectoryName(file)!;
         var files = Directory.GetFiles(folder).Order().ToArray();
         var tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var text = ReadText(file);
 
-        Chart chart = Path.GetExtension(file).ToLowerInvariant() switch
+        string extension = Path.GetExtension(file).ToLowerInvariant();
+        bool standalone = extension is ".ass" or ".ssa" or ".ttml" or ".lrc" or ".kbp";
+        bool subtitleMix = standalone && IsOffVocal(file);
+        if (standalone)
+            TimedLyrics.DefaultTags(file, tags);
+        if (standalone && !subtitleMix)
         {
+            var recording = Recording(file, files);
+            tags["AUDIO"] = Path.GetFileName(recording);
+            if (IsVideo(recording))
+                tags["VIDEO"] = tags["AUDIO"];
+        }
+
+        Chart chart = extension switch
+        {
+            ".ass" or ".ssa" => Ass.Read(text, tags, folder),
+            ".ttml" => Ttml.Read(text, tags),
+            ".lrc" => Lrc.Read(text, tags, Duration(Path.Combine(folder, tags["AUDIO"]))),
+            ".kbp" => KaraokeBuilder.Read(text, tags),
             ".xml" => SingStar.Read(text, tags),
             ".ini" => Midi.Read(text, files, tags),
             _ => UltraStar.Read(text, tags)
@@ -35,12 +58,113 @@ internal static class Charts
         if (chart.Parts.Length == 0)
             throw new InvalidDataException("No vocal lines");
 
+        if (subtitleMix)
+            ResolveSubtitleMix(file, files, tags);
+
         var song = ReadSong(file, folder, files, tags, chart.Parts.Length);
+
+        if (standalone && !tags.ContainsKey("VIDEO"))
+            song = song with { Video = null };
 
         return (song, chart);
     }
 
+    /// <summary>Recognizes Mugen chart identities including derived mixes.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for a manifest, bundle or manifest-backed mix.</returns>
+    public static bool IsManifest(string file) => Mugen.ManifestPath(file).EndsWith(".kara.json", StringComparison.OrdinalIgnoreCase)
+        || IsBundle(file);
+
+    /// <summary>Checks for a standalone Mugen bundle.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for the .karabundle.json suffix.</returns>
+    public static bool IsBundle(string file) => file.EndsWith(".karabundle.json", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Recognizes generated companion charts.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for an off-vocal text, ASS or SSA chart.</returns>
+    public static bool IsOffVocal(string file) =>
+        file.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase) ||
+        file.EndsWith(".off-vocal.ass", StringComparison.OrdinalIgnoreCase) ||
+        file.EndsWith(".off-vocal.ssa", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Classifies video files by their extension.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for a supported video extension.</returns>
+    public static bool IsVideo(string file) => Path.GetExtension(file).ToLowerInvariant() is
+        ".mp4" or ".mkv" or ".webm" or ".avi" or ".mov" or ".wmv" or ".ogv" or ".mpg" or ".mpeg";
+
+    /// <summary>Classifies candidate media files by extension.</summary>
+    /// <param name="file">Filename or path to classify.</param>
+    /// <returns>True for a supported audio or video extension.</returns>
+    public static bool IsRecording(string file) => IsVideo(file) || Path.GetExtension(file).ToLowerInvariant() is
+        ".ogg" or ".oga" or ".mp3" or ".opus" or ".m4a" or ".wav" or ".aac" or ".flac" or ".mka";
+
+    /// <summary>Restricts media references to the chart's own folder.</summary>
+    /// <param name="files">Files beside the chart.</param>
+    /// <param name="name">Referenced filename.</param>
+    /// <returns>Matching path, or null if the name is absent.</returns>
+    static string? Sibling(string[] files, string name) => files.FirstOrDefault(path =>
+        Path.GetFileName(path).Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Checks the alternate recording and records its audio and optional video filenames.</summary>
+    /// <param name="chart">Off-vocal subtitle path.</param>
+    /// <param name="files">Files beside the chart.</param>
+    /// <param name="tags">Editor references updated with resolved media names.</param>
+    static void ResolveSubtitleMix(string chart, string[] files, Dictionary<string, string> tags)
+    {
+        // Hand-authored editions may rely on a matching filename. Never fall
+        // back to the original vocal recording if the requested mix disappears.
+        string? mix = tags.TryGetValue("Audio File", out string? audio) ? Sibling(files, audio) : Recording(chart, files);
+        if (mix == null || !IsRecording(mix) || !AudioTracks.IsAlternate(mix))
+            throw new InvalidDataException("Missing off-vocal recording");
+
+        tags["AUDIO"] = Path.GetFileName(mix);
+        string? video = tags.TryGetValue("Video File", out string? movie) ? Sibling(files, movie) : mix;
+        if (video != null && IsVideo(video))
+            tags["VIDEO"] = Path.GetFileName(video);
+    }
+
+    /// <summary>Prefers media with the same stem as the subtitle.</summary>
+    /// <param name="chart">Subtitle path.</param>
+    /// <param name="files">Files beside the chart.</param>
+    /// <returns>Matching recording or the only original in the folder.</returns>
+    static string Recording(string chart, string[] files)
+    {
+        string stem = Path.GetFileNameWithoutExtension(chart);
+        var media = files.Where(IsRecording).ToArray();
+        var match = media.FirstOrDefault(m => Path.GetFileNameWithoutExtension(m)
+            .Equals(stem, StringComparison.OrdinalIgnoreCase));
+        if (match != null)
+            return match;
+
+        var originals = media.Where(m => !AudioTracks.IsAlternate(m)).ToArray();
+        return originals.Length == 1 ? originals[0] :
+            throw new InvalidDataException("Name the subtitle after its recording");
+    }
+
+    /// <summary>Probes a recording for the end of the last lyric.</summary>
+    /// <param name="recording">Local recording path.</param>
+    /// <returns>Duration in seconds, or zero for invalid media.</returns>
+    static double Duration(string recording)
+    {
+        try
+        {
+            return MediaInfo.Probe(recording).Duration;
+        }
+        catch (InvalidDataException)
+        {
+            return 0;
+        }
+    }
+
     /// <summary>Combines the chart header with files discovered beside the chart.</summary>
+    /// <param name="file">Path to the chart.</param>
+    /// <param name="folder">Directory containing the chart.</param>
+    /// <param name="files">Files beside the chart.</param>
+    /// <param name="tags">Parsed header fields.</param>
+    /// <param name="voices">Number of vocal parts.</param>
+    /// <returns>Catalog metadata with resolved media and companion paths.</returns>
     static Song ReadSong(string file, string folder, string[] files, Dictionary<string, string> tags, int voices)
     {
         string Tag(string name) => tags.GetValueOrDefault(name, "");
@@ -56,7 +180,7 @@ internal static class Charts
         // Do not accidentally pick a vocal stem or an exported mix as the main track.
         const string mainTrack = @"^(?!.*(off-vocal|vocals|instrumental)).*\.(ogg|oga|mp3|wav|flac|m4a|opus|aac|mp4|webm)$";
         bool songIni = file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase);
-        bool offVocal = file.EndsWith(".off-vocal.txt", StringComparison.OrdinalIgnoreCase);
+        bool offVocal = IsOffVocal(file);
         string audio = Find("AUDIO", songIni ? @"^song\.(ogg|mp3|wav|flac)$" : "")
             ?? Find("MP3", mainTrack)
             ?? Find("INSTRUMENTAL", @"\.(ogg|mp3|wav|flac|m4a|opus|mp4)$")
@@ -122,7 +246,9 @@ internal static class Charts
     /// <summary>
     /// Builds a stable identifier small enough for a JavaScript client to represent exactly.
     /// </summary>
-    static long ChartId(string file)
+    /// <param name="file">Chart path or generated mix key.</param>
+    /// <returns>Numeric identity used for the same file key across scans.</returns>
+    internal static long ChartId(string file)
     {
         // Translations and alternate mixes can share metadata. Use the complete
         // path and keep the result within JavaScript's exact integer range.
@@ -149,12 +275,16 @@ internal static class Charts
     }
 
     /// <summary>Parses numeric chart fields, accepting decimal commas as well as decimal points.</summary>
-    internal static double Number(string? text)
+    /// <param name="text">Numeric chart field.</param>
+    /// <returns>Finite numeric value, or zero for an empty or whitespace-only field.</returns>
+    internal static double Number(ReadOnlySpan<char> text)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        if (text.IsWhiteSpace())
             return 0;
 
-        var n = double.Parse(text.Replace(',', '.'), CultureInfo.InvariantCulture);
+        if (text.Contains(','))
+            text = text.ToString().Replace(',', '.');
+        var n = double.Parse(text, CultureInfo.InvariantCulture);
 
         return double.IsFinite(n) ? n : throw new InvalidDataException("Invalid time");
     }

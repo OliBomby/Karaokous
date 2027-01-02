@@ -108,7 +108,7 @@ internal sealed class TestProfile : IDisposable
         AddOtherFormats();
 
         var library = new Catalog();
-        library.Scan([Songs]);
+        library.Scan([Songs], token: TestContext.Current.CancellationToken);
 
         return library;
     }

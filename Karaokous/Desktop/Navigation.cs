@@ -12,14 +12,25 @@ internal union Screen(
     PlaylistViewModel, VocalSelectionViewModel, SingingViewModel);
 
 /// <summary>Owns screen transitions, including automatic starts after an idle timeout.</summary>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
+/// <param name="browser">Song browser and its current selection.</param>
+/// <param name="singing">Live performance screen.</param>
+/// <param name="configuration">Settings menu and its child pages.</param>
+/// <param name="music">Menu music controller.</param>
+/// <param name="notifications">Desktop status and error messages.</param>
+/// <param name="lifetime">Host shutdown coordinator.</param>
+/// <param name="jobs">Background scans, media preparation and exports.</param>
+/// <param name="catalog">Published song library and scan readiness signals.</param>
 internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewModel browser,
     SingingViewModel singing, SettingsViewModel configuration,
-    MenuMusic music, Notifications notifications, IHostApplicationLifetime lifetime) : IDisposable
+    MenuMusic music, Notifications notifications, IHostApplicationLifetime lifetime, BackgroundJobs jobs, Catalog catalog) : IDisposable
 {
     readonly PlaylistViewModel playlist = new(queue);
     HomeViewModel? home;
     Screen? current;
     IDisposable? timeout;
+    int revision;
 
     HomeViewModel Home => home ??= new HomeViewModel(Browse, OpenQueue, Configure, lifetime.StopApplication);
 
@@ -38,6 +49,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
             else
                 music.Stop();
 
+            revision++;
             current = value;
             ScreenChanged?.Invoke();
         }
@@ -103,8 +115,26 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <param name="autoplay">Whether the playlist picked this song after running out of requests.</param>
     public void Choose(string file, Request? request = null, bool autoplay = false)
     {
+        var song = catalog.ForPlayback(file, request?.Song);
+        if (request != null && song == null)
+            throw new InvalidDataException("This request is no longer available in the catalog");
+
+        int operation = ++revision;
+        if (song != null && !jobs.IsReady(song))
+        {
+            bool followSelection = Current is BrowserViewModel && request == null && !autoplay;
+            jobs.Prepare(song, () =>
+            {
+                if (revision == operation && (!followSelection || browser.Selected?.File == file))
+                    Choose(file, request, autoplay);
+            });
+            return;
+        }
+
         // Parse before closing a preview so a malformed chart leaves it intact.
-        var choice = new SongSelection(file, request, autoplay);
+        if (request != null && song != null && request.Song != song)
+            request = request with { Song = song };
+        var choice = new SongSelection(song?.File ?? file, request, autoplay, song);
         browser.ClosePreview();
 
         if (choice.Chart.Parts.Length == 1)
@@ -112,7 +142,7 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
         else
         {
             singing.Prepare(choice.Song);
-            Current = new VocalSelectionViewModel(choice);
+            Current = new VocalSelectionViewModel(choice, settings.Lyrics);
             ResetIdleTime();
         }
     }
@@ -236,10 +266,11 @@ internal sealed class Navigation(Settings settings, Playlist queue, BrowserViewM
     /// <summary>Lets the current screen dismiss its innermost menu before navigating away.</summary>
     public void Back()
     {
+        revision++;
         switch (Current)
         {
             case HomeViewModel:
-                lifetime.StopApplication();
+                Home.HandleKey(Key.Escape);
                 break;
 
             case SettingsViewModel:

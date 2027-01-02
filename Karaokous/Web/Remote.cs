@@ -11,7 +11,7 @@ namespace Karaokous;
 /// Hosts the themed phone client and translates its HTTP requests into catalog and playlist
 /// operations.
 /// </summary>
-internal static class Remote
+internal static partial class Remote
 {
     /// <summary>
     /// Configures the HTTP routes and starts listening on the requested interface and port.
@@ -31,7 +31,13 @@ internal static class Remote
         var app = builder.Build();
         var mime = new FileExtensionContentTypeProvider();
 
-        app.MapGet("/api/getDataBase.json", (string? sort, string? order) => Library(catalog, sort, order));
+        app.MapGet("/api/getDataBase.json", (string? sort, string? order, string? source, int? page, CancellationToken token) =>
+            Library(catalog, sort, order, source, page, token));
+        app.MapGet("/api/hasRemote", async (CancellationToken token) =>
+        {
+            await catalog.ReadyFor(SongSource.Remote).WaitAsync(token);
+            return Results.Json(catalog.HasRemoteSongs);
+        });
         app.MapGet("/api/getCurrentPlaylist.json", () => Results.Json(queue.Snapshot().Select(Scheduled), Json));
         app.MapGet("/api/getplaylistTimeout", () => settings.Timeout.ToString());
         app.MapGet("/api/language", () => Results.File(Assets.Find(settings.Theme, "language.json")!, "application/json"));
@@ -56,24 +62,6 @@ internal static class Remote
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
-    /// <summary>Returns public song metadata in the order selected by the guest.</summary>
-    static IResult Library(Catalog catalog, string? sort, string? order)
-    {
-        string? column = sort?.ToLowerInvariant();
-        var songs = catalog.Songs.OrderBy(song => column switch
-        {
-            "title" => song.Title,
-            "edition" => song.Edition,
-            "language" => song.Language,
-            "creator" => song.Creator,
-            _ => song.Artist
-        });
-
-        var ordered = order == "descending" ? songs.Reverse() : songs;
-
-        return Results.Json(ordered.Select(song => Listing(song, search: false)), Json);
-    }
-
     /// <summary>Resolves an allowed phone asset, including the original client's script aliases.</summary>
     static IResult ThemeFile(string theme, string? path, FileExtensionContentTypeProvider mime)
     {
@@ -96,6 +84,11 @@ internal static class Remote
     }
 
     /// <summary>Reads JSON actions even when a legacy theme sends a form content type.</summary>
+    /// <param name="action">Guest API operation.</param>
+    /// <param name="request">Incoming HTTP request.</param>
+    /// <param name="catalog">Published song library and scan readiness signals.</param>
+    /// <param name="queue">Playlist shared by the host and guest requests.</param>
+    /// <returns>HTTP response for the requested action.</returns>
     static async Task<IResult> Handle(string action, HttpRequest request, Catalog catalog, Playlist queue)
     {
         JsonElement body;
@@ -115,10 +108,8 @@ internal static class Remote
         switch (action)
         {
             case "search":
-                if (Text(body, "query") is not string query)
-                    return Results.BadRequest();
-                var results = catalog.Songs.Where(song => song.Matches(query));
-                return Results.Json(results.Select(song => Listing(song, search: true)), Json);
+            case "suggest":
+                return await Search(catalog, body, action == "suggest", request.HttpContext.RequestAborted);
 
             case "add":
                 return Add(body, catalog.Songs, queue);
@@ -217,21 +208,6 @@ internal static class Remote
 
         return value.TryGetInt64(out long number) && number >= 0 ? number : null;
     }
-
-    /// <summary>Formats a song for the phone API without exposing its local file paths.</summary>
-    static object Listing(Song song, bool search) => new
-    {
-        song.Artist,
-        song.Title,
-        song.Edition,
-        song.Language,
-        song.Creator,
-        song.ProvidedBy,
-        song.Comment,
-        ChartId = song.Id,
-        HasError = false,
-        name = search ? null : $"{song.Artist} {song.Title}"
-    };
 
     /// <summary>Formats a scheduled request with the identity needed for subsequent guest edits.</summary>
     static object Scheduled(Upcoming row)

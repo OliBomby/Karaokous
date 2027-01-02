@@ -119,6 +119,21 @@ internal sealed class Canvas : IDisposable
     // indicator keep their subpixel positions all the way to Skia.
     int Pixel(double value) => (int)(float)(value * Scale);
 
+    /// <summary>Paints the highlighted fraction over an already drawn glyph.</summary>
+    /// <param name="glyph">Highlighted glyph to reveal.</param>
+    /// <param name="x">Horizontal anchor in stage units.</param>
+    /// <param name="y">Vertical anchor in stage units.</param>
+    /// <param name="scale">Combined glyph scale.</param>
+    /// <param name="opacity">Visibility from zero to one.</param>
+    /// <param name="progress">Fraction of the glyph to reveal from the left.</param>
+    public void Wipe(Glyph glyph, double x, double y, double scale, double opacity, double progress)
+    {
+        float right = (float)((x + (progress - .5) * glyph.Width * scale) * Scale);
+        using var restore = new SKAutoCanvasRestore(target);
+        target.ClipRect(new SKRect(0, 0, right, PixelHeight));
+        Text.Draw(glyph, x, y, scale, opacity);
+    }
+
     /// <summary>Draws a translucent black overlay over the entire viewport.</summary>
     public void Dim(byte alpha)
     {

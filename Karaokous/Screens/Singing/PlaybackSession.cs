@@ -3,6 +3,9 @@ namespace Karaokous;
 /// <summary>
 /// Owns one playlist turn from part selection through restarts and final playback accounting.
 /// </summary>
+/// <param name="display">Owner of the stage canvas and display settings.</param>
+/// <param name="settings">Active profile and playback preferences.</param>
+/// <param name="queue">Playlist shared by the host and guest requests.</param>
 internal sealed class PlaybackSession(Display display, Settings settings, Playlist queue) : IDisposable
 {
     SongSelection? choice;
@@ -76,9 +79,13 @@ internal sealed class PlaybackSession(Display display, Settings settings, Playli
     /// <summary>
     /// Transfers the prepared stage resources to a live performance and attaches playback events.
     /// </summary>
+    /// <param name="selection">Resolved chart, song and vocal selection.</param>
+    /// <param name="start">Initial playback position in seconds, or -1 for normal startup.</param>
+    /// <returns>New performance stage for the selected voices.</returns>
     Stage Open(SongSelection selection, double start)
     {
-        var next = new Stage(display.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start, prepared);
+        var next = new Stage(display.Canvas, settings, selection.Song, selection.Chart, selection.Voices, start,
+            prepared, selection.PartIndex.HasValue);
         prepared = null; // The live stage now owns the background and video decoder.
         lastProgress = Math.Max(0, next.Audio.Position);
         next.Audio.Progressed += ReportPlaybackTime;

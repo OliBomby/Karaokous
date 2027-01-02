@@ -11,6 +11,7 @@ namespace Karaokous;
 /// <summary>
 /// Loads the profile and dispatches to desktop, guest server or command-line operation.
 /// </summary>
+/// <param name="args">Command-line arguments without the executable name.</param>
 internal sealed class Program(string[] args)
 {
     const uint AttachParentProcess = 0xffffffff;
@@ -60,6 +61,7 @@ internal sealed class Program(string[] args)
     bool serverOnly;
 
     /// <summary>Applies command-line overrides before starting the selected mode.</summary>
+    /// <returns>Process exit code for the selected mode.</returns>
     int Run()
     {
         if (!ReadArguments())
@@ -78,7 +80,7 @@ internal sealed class Program(string[] args)
         ConfigureLibrary();
 
         if (serverOnly)
-            RunServer();
+            RunServerAsync().GetAwaiter().GetResult();
         else
             RunDesktop();
 
@@ -88,25 +90,31 @@ internal sealed class Program(string[] args)
     /// <summary>
     /// Runs the guest API against the configured library without creating a desktop window.
     /// </summary>
-    void RunServer()
+    /// <returns>Task completing when the standalone guest server shuts down.</returns>
+    async Task RunServerAsync()
     {
-        var catalog = new Catalog();
+        var catalog = new Catalog(settings);
         var queue = new Playlist(settings);
 
-        catalog.Scan(settings.ScanFolders);
-        queue.Restore(catalog.Songs);
-
-        var server = Remote.Start(settings, catalog, queue);
-
+        await using var downloads = new MediaDownloads(new RepositoryStore(settings.Repositories), queue, settings);
+        downloads.Failed += error => Console.Error.WriteLine(error.Message);
+        downloads.Start();
+        using var stopping = new CancellationTokenSource();
+        var loading = catalog.LoadAsync(settings.ScanFolders, queue, stopping.Token);
         try
         {
+            await using var server = Remote.Start(settings, catalog, queue);
+            using var registration = server.Lifetime.ApplicationStopping.Register(stopping.Cancel);
             var port = new Uri(server.Urls.Single()).Port;
             Console.WriteLine($"Requests: {GuestAddress.For(settings, port).Url}");
-            server.WaitForShutdownAsync().GetAwaiter().GetResult();
+            await loading;
+            await server.WaitForShutdownAsync();
         }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
         finally
         {
-            server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            stopping.Cancel();
+            await loading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -117,15 +125,13 @@ internal sealed class Program(string[] args)
 
         try
         {
-            using var host = DesktopHost.Create(settings);
-            host.Start();
+            if (SDL_Init(SDL_INIT_AUDIO) != 0)
+                throw new IOException(SDL_GetError());
 
+            using var host = DesktopHost.Create(settings);
             try
             {
-                if (SDL_Init(SDL_INIT_AUDIO) != 0)
-                    throw new IOException(SDL_GetError());
-
-                AppBuilder.Configure(() => new KaraokeApplication(host.Services, browser, play))
+                AppBuilder.Configure(() => new KaraokeApplication(host, browser, play))
                     .UsePlatformDetect()
                     .StartWithClassicDesktopLifetime([]);
             }
@@ -164,8 +170,11 @@ internal sealed class Program(string[] args)
     }
 
     /// <summary>Parses startup options and collects positional song paths.</summary>
+    /// <returns>True to launch the requested mode, false when the command has already been handled.</returns>
     internal bool ReadArguments()
     {
+        bool accessSpecified = false;
+        bool portSpecified = false;
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -174,16 +183,14 @@ internal sealed class Program(string[] args)
                     theme = args[++i];
                     break;
 
-                case "--lan":
-                    settings.Lan = true;
-                    break;
-
-                case "--local":
-                    settings.Lan = false;
+                case "--lan" or "--local":
+                    settings.Lan = args[i] == "--lan";
+                    accessSpecified = true;
                     break;
 
                 case "--port":
                     settings.Port = int.Parse(args[++i]);
+                    portSpecified = true;
                     break;
 
                 case "--url":
@@ -250,6 +257,11 @@ internal sealed class Program(string[] args)
                     break;
             }
         }
+
+        // An explicit server request uses the normal listening port unless
+        // the caller supplied a port, including zero for an ephemeral server.
+        if ((accessSpecified || serverOnly) && !portSpecified && settings.Port == 0)
+            settings.Port = Settings.DefaultPort;
 
         return true;
     }

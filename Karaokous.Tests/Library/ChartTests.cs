@@ -20,7 +20,7 @@ public sealed class ChartTests
     }
 
     [Fact]
-    public void OnlyUltraStarFreestyleNotesAreMarked()
+    public void UltraStarRapAndFreestyleAreItalicAndGoldIsIgnored()
     {
         var chart = UltraStar.Read("""
             #BPM:120
@@ -33,8 +33,33 @@ public sealed class ChartTests
             """, new());
 
         var notes = chart.Parts.Single().Lines.Single().Notes;
-        Assert.Equal([false, true, false, false, false], notes.Select(note => note.Freestyle));
-        Assert.Equal(new Syllable(.5, 1, " freely", 5, Freestyle: true), notes[1]);
+        Assert.Equal([false, true, false, true, true], notes.Select(note => note.Italic));
+        Assert.All(notes, n => Assert.False(n.Bold || n.Underline));
+        Assert.Equal(new Syllable(.5, 1, " freely", Italic: true), notes[1]);
+    }
+
+    [Fact]
+    public void KeywordSearchFoldsAccentsAndWidthAndTracksChangesToMetadata()
+    {
+        var song = new Song("folder/demo.txt", "Ａｒｔｉｓｔ", "Été", "")
+        {
+            Genre = "Pop",
+            Language = "French",
+            Edition = "Live",
+            Collection = "Summer",
+            Year = "2024",
+            Creator = "Mira",
+            ProvidedBy = "Studio",
+            Comment = "Bonus"
+        };
+        Assert.True(song.Matches("ete ＰＯＰ artist   ÉTÉ"));
+        Assert.True(song.Matches("summer live french 2024 mira bonus studio demo"));
+        Assert.True(song.Matches("   "));
+        var changed = song with { Title = "Winter" };
+        Assert.False(changed.Matches("ete artist"));
+        Assert.True(changed.Matches("ART winter"));
+        var international = song with { Artist = "Søren", Title = "Straße" };
+        Assert.True(international.Matches("strasse soren"));
     }
 
     [Fact]
@@ -68,9 +93,9 @@ public sealed class ChartTests
 
         var catalog = new Catalog();
 
-        catalog.Scan([root, root]);
+        catalog.Scan([root, root], token: TestContext.Current.CancellationToken);
         Assert.True(catalog.Songs.Length == 4, "overlapping roots and malformed file isolation");
-        catalog.Scan([root]);
+        catalog.Scan([root], token: TestContext.Current.CancellationToken);
         Assert.Equal(song, catalog.Songs.Single(s => s.File == main));
     }
 

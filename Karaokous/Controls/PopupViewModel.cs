@@ -7,8 +7,22 @@ using static Karaokous.Canvas;
 namespace Karaokous;
 
 /// <summary>A measured button with its text style, alignment and optional command.</summary>
-internal sealed record PopupOption(string Title, string Face, double CellWidth, double TextWidth,
-    double TextHeight, TextAlignment Alignment, ICommand? Command);
+/// <param name="Text">Button caption without the singer mark.</param>
+/// <param name="Face">Theme text style name.</param>
+/// <param name="CellWidth">Total space assigned to the button.</param>
+/// <param name="TextWidth">Width available for the caption.</param>
+/// <param name="TextHeight">Desired caption height.</param>
+/// <param name="Alignment">Placement of the caption within its cell.</param>
+/// <param name="Command">Action invoked by a press, if enabled.</param>
+/// <param name="TextColor">Optional singer color override.</param>
+/// <param name="Symbol">Optional mark before the caption.</param>
+internal sealed record PopupOption(string Text, string Face, double CellWidth, double TextWidth,
+    double TextHeight, TextAlignment Alignment, ICommand? Command, System.Drawing.Color? TextColor = null,
+    string? Symbol = null)
+{
+    /// <summary>Accessible caption including the singer mark when present.</summary>
+    public string Title => Symbol == null ? Text : $"{Symbol} {Text}";
+}
 
 /// <summary>One centered row of buttons in the action menu or vocal grid.</summary>
 internal sealed record PopupRow(PopupOption[] Options, double Height);

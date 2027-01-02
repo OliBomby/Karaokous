@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Karaokous.Tests;
 
@@ -76,6 +77,37 @@ public sealed class ProfileTests
         Assert.Equal(1, restored.Plays["a"]);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    [InlineData(11)]
+    public void CatalogRebuildsOldMetadataAndReusesCurrentEntries(int version)
+    {
+        using var profile = new TestProfile();
+        File.WriteAllBytes(profile.Audio, []);
+        var multi = Path.Combine(profile.Songs, "multi.ass");
+        var single = Path.Combine(profile.Songs, "single.ass");
+        File.WriteAllText(multi, """
+            [Events]
+            Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,One
+            Dialogue: 0,0:00:02.56,0:00:05.00,Default,,0,0,0,,Two
+            """);
+        File.Copy(multi, single);
+        var catalog = new Catalog();
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+
+        var cache = Storage.Load<Dictionary<string, JsonNode>>("catalog.json");
+        cache[multi]["Version"] = version;
+        cache[multi]["Song"]!["Voices"] = 2;
+        // Leave the second entry on the current version to verify cache reuse.
+        cache[single]["Song"]!["Title"] = "Already cached";
+        Storage.Save("catalog.json", cache);
+
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+        Assert.Equal(1, Assert.Single(catalog.Songs, s => s.File == multi).Voices);
+        Assert.Equal("Already cached", Assert.Single(catalog.Songs, s => s.File == single).Title);
+    }
+
     [Fact]
     public void CatalogSkipsUnchangedWritesAndDetectsReplacementsAndDeletions()
     {
@@ -83,10 +115,10 @@ public sealed class ProfileTests
         profile.CreateSong();
         var catalog = new Catalog();
         var path = ProfileFile("catalog.json");
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         var stamp = Backdate(path);
-        catalog.Scan([profile.Songs]);
-        catalog.Scan([profile.Songs], force: true);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
+        catalog.Scan([profile.Songs], force: true, token: TestContext.Current.CancellationToken);
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
 
         // A forced scan must notice changed metadata even with the original timestamps.
@@ -95,18 +127,18 @@ public sealed class ProfileTests
         File.WriteAllText(profile.Main, File.ReadAllText(profile.Main).Replace("Été", "Summer"));
         File.SetLastWriteTimeUtc(profile.Main, modified);
         Directory.SetLastWriteTimeUtc(profile.Songs, directoryStamp);
-        catalog.Scan([profile.Songs], force: true);
+        catalog.Scan([profile.Songs], force: true, token: TestContext.Current.CancellationToken);
         Assert.Equal("Summer", Assert.Single(catalog.Songs).Title);
         Assert.NotEqual(stamp, File.GetLastWriteTimeUtc(path));
         stamp = Backdate(path);
 
         string moved = Path.Combine(profile.Songs, "new.txt");
         File.Move(profile.Main, moved);
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         Assert.Equal(moved, Assert.Single(catalog.Songs).File);
         Assert.NotEqual(stamp, File.GetLastWriteTimeUtc(path));
         File.Delete(moved);
-        catalog.Scan([profile.Songs]);
+        catalog.Scan([profile.Songs], token: TestContext.Current.CancellationToken);
         Assert.Equal("{}", File.ReadAllText(path));
     }
 
