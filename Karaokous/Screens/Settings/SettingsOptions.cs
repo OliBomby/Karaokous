@@ -26,8 +26,24 @@ internal sealed partial class SettingsOptions(Settings settings, Display display
     /// <summary>Builds an on/off option with the corresponding display text and reset action.</summary>
     Option Toggle(string title, string hint, Func<Settings, bool> read, Action<bool> write,
         string on = "On", string off = "Off") =>
-        new(title, hint, () => read(settings) ? on : off,
-            _ => write(!read(settings)), () => write(read(Defaults)));
+        Switch(title, hint, () => read(settings), write, read(Defaults), on, off);
+
+    static Option Count(string title, string hint, Func<int> read, Action<int> write, int min, int max, int initial,
+        int step = 5, string suffix = "%") => new(title, hint,
+            () => read() + suffix, d => write(Math.Clamp(read() + step * d, min, max)), () => write(initial));
+
+    static Option Switch(string title, string hint, Func<bool> read, Action<bool> write, bool initial = false,
+        string on = "On", string off = "Off") =>
+        new(title, hint, () => read() ? on : off, _ => write(!read()), () => write(initial));
+
+    static Option Choice<T>(string title, string hint, Func<T> read, Action<T> write, T initial, T[] values,
+        Func<T, string> label) =>
+        new(title, hint, () => label(read()),
+            d => write(values[(Array.IndexOf(values, read()) + d + values.Length) % values.Length]), () => write(initial));
+
+    static Option Mode<T>(string title, string hint, Func<T> read, Action<T> write, T initial = default) where T : struct, Enum =>
+        Choice(title, hint, read, write, initial, Enum.GetValues<T>(),
+            value => System.Text.RegularExpressions.Regex.Replace(value.ToString(), "(?<=[a-z])([A-Z])", " $1"));
 
     Option[] GameOptions() =>
     [

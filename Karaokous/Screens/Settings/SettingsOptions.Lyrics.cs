@@ -15,22 +15,6 @@ internal sealed partial class SettingsOptions
         new("Pronunciation", "Choose readings, romanization and translations for Karaokous lyrics.", Pronunciation())
     ];
 
-    static Option Count(string title, string hint, Func<int> read, Action<int> write, int min, int max, int initial,
-        int step = 5, string suffix = "%") => new(title, hint,
-            () => read() + suffix, d => write(Math.Clamp(read() + step * d, min, max)), () => write(initial));
-
-    static Option Switch(string title, string hint, Func<bool> read, Action<bool> write, bool initial = false) =>
-        new(title, hint, () => read() ? "On" : "Off", _ => write(!read()), () => write(initial));
-
-    static Option Choice<T>(string title, string hint, Func<T> read, Action<T> write, T initial, T[] values,
-        Func<T, string> label) =>
-        new(title, hint, () => label(read()),
-            d => write(values[(Array.IndexOf(values, read()) + d + values.Length) % values.Length]), () => write(initial));
-
-    static Option Mode<T>(string title, string hint, Func<T> read, Action<T> write, T initial = default) where T : struct, Enum =>
-        Choice(title, hint, read, write, initial, Enum.GetValues<T>(),
-            value => System.Text.RegularExpressions.Regex.Replace(value.ToString(), "(?<=[a-z])([A-Z])", " $1"));
-
     static Option SingerStyle(string title, string hint, Func<SingerStyleMode> read, Action<SingerStyleMode> write,
         SingerStyleMode initial) => Choice(title, hint, read, write, initial,
             [SingerStyleMode.Off, SingerStyleMode.Chart, SingerStyleMode.ChartAndGenerated],
