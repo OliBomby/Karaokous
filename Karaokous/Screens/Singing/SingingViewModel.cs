@@ -204,8 +204,6 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
     /// <param name="shift">Whether Shift is held.</param>
     void StageShortcut(Stage live, Key key, bool shift)
     {
-        var audio = live.Audio;
-
         switch (key)
         {
             case Key.B when shift:
@@ -213,17 +211,7 @@ internal sealed class SingingViewModel(PlaybackSession playback, Settings settin
                 break;
 
             case Key.B:
-                notifications.Flash(audio.CycleMix());
-                break;
-
-            case Key.S:
-                if (!live.HasPitch)
-                {
-                    notifications.Flash("No guide pitches in this part");
-                    break;
-                }
-                audio.Guide = !audio.Guide;
-                notifications.Flash($"Guide {On(audio.Guide)}");
+                notifications.Flash(live.Audio.CycleMix());
                 break;
 
             case Key.H:

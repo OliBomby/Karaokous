@@ -35,7 +35,7 @@ public sealed class ChartTests
         var notes = chart.Parts.Single().Lines.Single().Notes;
         Assert.Equal([false, true, false, true, true], notes.Select(note => note.Italic));
         Assert.All(notes, n => Assert.False(n.Bold || n.Underline));
-        Assert.Equal(new Syllable(.5, 1, " freely", 5, Italic: true), notes[1]);
+        Assert.Equal(new Syllable(.5, 1, " freely", Italic: true), notes[1]);
     }
 
     [Fact]

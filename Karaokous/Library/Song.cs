@@ -8,11 +8,10 @@ namespace Karaokous;
 /// <param name="Start">Time in seconds when the note begins.</param>
 /// <param name="End">Time in seconds when the note ends.</param>
 /// <param name="Text">Lyric fragment, including spaces used to identify word boundaries.</param>
-/// <param name="Pitch">Chart pitch used for the optional guide tone.</param>
 /// <param name="Italic">Slanted emphasis, including rap and freestyle passages.</param>
 /// <param name="Bold">Local emphasis in the source lyrics.</param>
 /// <param name="Underline">Underline this fragment when emphasis is enabled.</param>
-internal sealed record Syllable(double Start, double End, string Text, double? Pitch = null,
+internal sealed record Syllable(double Start, double End, string Text,
     bool Italic = false, bool Bold = false, bool Underline = false)
 {
     /// <summary>Independently timed pronunciation guides attached to this syllable.</summary>

@@ -455,12 +455,13 @@ public sealed class RepositoryTests
         var browser = host.Services.GetRequiredService<BrowserViewModel>();
         var picker = browser.Picker;
         await picker.RefreshAsync();
-        Assert.Equal(local, Assert.Single(picker.Visible));
+        Assert.Equal(catalog.Songs, picker.Visible);
         const string help = "<type in to search>   ↔ songs    ↕ options";
         Assert.Equal(help, picker.Caption(local, 0));
         for (int i = 0; i < 3; i++)
             browser.HandleKey(Key.Up, false, false);
         Assert.Equal(SongBrowser.Row.Source, picker.Focus);
+        Assert.Equal("↔ source:  All", picker.Caption(picker.Selected, 0));
 
         async Task ChangeSource(Key key)
         {
@@ -472,6 +473,9 @@ public sealed class RepositoryTests
             browser.SongsChanged -= Changed;
         }
 
+        await ChangeSource(Key.Right);
+        Assert.Equal(local, Assert.Single(picker.Visible));
+        Assert.Equal(SongSource.Local, Settings.Load().BrowserSource);
         await ChangeSource(Key.Right);
         Assert.Equal(local, Assert.Single(picker.Visible));
         Assert.Contains("Local + cached", picker.Caption(local, 0));
@@ -831,12 +835,14 @@ public sealed class RepositoryTests
         var queue = host.Services.GetRequiredService<Playlist>();
         var catalog = host.Services.GetRequiredService<Catalog>();
         var menu = host.Services.GetRequiredService<SettingsViewModel>();
-        var scanned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        jobs.LibraryChanged += () => scanned.TrySetResult();
+        var browser = host.Services.GetRequiredService<BrowserViewModel>();
         await jobs.StartAsync(token);
         try
         {
-            await jobs.InitialLoad;
+            await host.Services.GetRequiredService<Desktop>().OpenAsync(openBrowser: true, play: null);
+            Assert.Empty(browser.Picker.Visible);
+            var refreshed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            browser.SongsChanged += () => refreshed.TrySetResult();
             menu.Open();
             for (int i = 0; i < 6; i++)
                 menu.HandleKey(Key.Down, false);
@@ -846,9 +852,10 @@ public sealed class RepositoryTests
             Assert.Equal("kara.moe", menu.FieldText);
             menu.HandleKey(Key.Enter, false);
             Assert.False(menu.EditingField);
-            await scanned.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
             var source = Assert.Single(Settings.Load().Repositories.Sources);
             var song = Assert.Single(catalog.Songs);
+            Assert.Equal(song, Assert.Single(browser.Picker.Visible));
             Assert.Equal(source.Id, song.Repository);
             Assert.False(song.Available);
             Assert.Equal(song.Audio, song.Video);

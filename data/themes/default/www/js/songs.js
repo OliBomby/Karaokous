@@ -4,21 +4,21 @@
 "use strict";
 
 function databaseSource() {
-    return $("#database-source").val() || "local";
+    return $("#database-source").val() || "both";
 }
 
 // Each guest keeps their own view, shared by the database and search tabs.
 (function () {
     var picker = $("#database-source");
     var key = "karaokous.songSource";
+    picker.val("both");
     try {
         var saved = localStorage.getItem(key);
         if (["local", "localcached", "remote", "both"].includes(saved)) picker.val(saved);
     } catch (error) {
         // The dropdown still works if browser storage is disabled.
     }
-    picker.on("change", function (event, temporary) {
-        if (temporary) return;
+    picker.on("change", function () {
         try {
             localStorage.setItem(key, databaseSource());
         } catch (error) {
@@ -32,10 +32,9 @@ function databaseSource() {
 var sourceCheck;
 function updateSources(data) {
     function show(available) {
+        // The server returns local songs while repositories are unavailable.
+        // Keep the selected source ready for the next catalog refresh.
         $("#source-picker").prop("hidden", !available);
-        if (!available && databaseSource() !== "local") {
-            $("#database-source").val("local").trigger("change", [true]);
-        }
     }
 
     if (!data.indexing) {
@@ -72,7 +71,6 @@ function songPager(list, request, render) {
         list.attr("aria-busy", "true");
         pending = request(page);
         pending.always(function () {
-            // A source fallback in the success handler may start another request.
             list.attr("aria-busy", "false");
             pending = null;
         }).done(function (data) {

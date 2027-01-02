@@ -21,12 +21,12 @@ internal sealed class Settings : IJsonOnDeserialized
     public string[] Folders { get; set; } = [Path.Combine(Storage.UserProfile, "Songs")];
     public bool ShowHiddenFolders { get; set; }
 
-    /// <summary>Saved browser filter, falling back to local songs for an unknown value.</summary>
+    /// <summary>Show local and repository songs together unless the user chooses another source.</summary>
     public SongSource BrowserSource
     {
         get;
-        set => field = Enum.IsDefined(value) ? value : SongSource.Local;
-    } = SongSource.Local;
+        set => field = Enum.IsDefined(value) ? value : SongSource.Both;
+    } = SongSource.Both;
 
     /// <summary>Extra roots for a one-off --play launch. Only the user's configured paths are saved.</summary>
     [JsonIgnore] public string[] PlaybackFolders { get; set; } = [];

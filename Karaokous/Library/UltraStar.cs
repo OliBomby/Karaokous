@@ -155,12 +155,12 @@ internal static class UltraStar
 
             double tick = Number(note.Groups[1].Value) + shift;
             double length = Math.Max(1, Number(note.Groups[2].Value));
-            double pitch = Number(note.Groups[3].Value);
+            _ = Number(note.Groups[3].ValueSpan); // Validate the required pitch column.
             string lyric = note.Groups[4].Value;
 
             // A tempo change can fall inside the note. Convert both boundaries independently.
             // G is golden rap. Gold has no visual meaning in the normalized chart.
-            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric, pitch,
+            line.Add(new Syllable(tempo.Time(tick), tempo.Time(tick + length), lyric,
                 Italic: row[0] is 'F' or 'R' or 'G'));
 
             if (relative && first)

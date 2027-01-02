@@ -53,7 +53,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="../LICENSE.md;../NOTICE.md;../README.md" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LICENSE.md;../NOTICE.md;../README.md;../CHARTS.md" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../.github/images/*" LinkBase=".github/images" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Desktop/Karaokous.command" Condition="$(ToolRid.StartsWith('osx-'))"
           TargetPath="Karaokous.command" CopyToPublishDirectory="PreserveNewest" />

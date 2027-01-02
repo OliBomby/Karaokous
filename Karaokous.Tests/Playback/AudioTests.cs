@@ -38,26 +38,18 @@ public sealed class AudioTests
     {
         // Mix short stereo buffers without a decoder, an SDL device or a clock.
         var settings = JsonSerializer.Deserialize<Settings>("""{"Volume":100,"Suppress":true}""")!;
-        var mixer = new AudioMixer(settings, null);
+        var mixer = new AudioMixer(settings);
         float[] samples = [1, 1, 1, 0];
 
-        mixer.Mix(samples, [.5f, .5f], level: 1, start: 0, guide: false);
+        mixer.Mix(samples, [.5f, .5f], level: 1, start: 0);
         Assert.True(samples[0] == .0025f && samples[1] == samples[0], "suppress the center before adding vocals");
         Assert.True(samples[2] > 0 && samples[3] == -samples[2], "short vocal stems leave the backing intact");
 
         settings.MutedVocals = true;
         samples = [1, 1];
-        mixer.Mix(samples, [.5f, .5f], level: 1, start: 0, guide: false);
+        mixer.Mix(samples, [.5f, .5f], level: 1, start: 0);
         Assert.True(samples[0] == 0 && samples[1] == 0, "mute the stem independently of suppression");
 
-        var part = new Part("Test", [new Phrase([new Syllable(0, 1, "Test", 33)])]);
-        var guide = new AudioMixer(settings, part);
-
-        guide.Mix(samples, [], level: 1, start: 2, guide: true);
-        guide.Mix(samples, [], level: 1, start: .1255, guide: true);
-        Assert.True(samples[0] > 0 && samples[0] == samples[1], "the guide follows a backward seek");
-
-        settings.Suppress = true;
         Assert.True(settings.MenuVolume == 40, "legacy settings preserve the preview level");
         settings.ChangeVolume(music: true, -2);
         Assert.True(settings.Volume == 90 && settings.MenuVolume == 40, "music volume leaves the menu level alone");
@@ -67,9 +59,9 @@ public sealed class AudioTests
         Assert.True(muted.MenuVolume == 0 && muted.ChangeVolume(music: false, -1) == 0, "legacy mute and lower limit");
         Assert.True(muted.ChangeVolume(music: true, 21) == 100 && muted.MenuVolume == 0, "upper limit and separate levels");
 
-        var menu = new AudioMixer(settings, null, AudioMode.Menu);
+        var menu = new AudioMixer(settings, AudioMode.Menu);
         samples = Enumerable.Repeat(1f, AudioStream.Rate + 2).ToArray();
-        menu.Mix(samples, [], 1, 0, false);
+        menu.Mix(samples, [], 1, 0);
         Assert.True(samples[0] == 0 && Math.Abs(samples[AudioStream.Rate / 2] - .2) < .001 &&
             Math.Abs(samples[^1] - .4) < .001, "menu fades in at preview volume without vocal suppression");
     }
@@ -130,7 +122,7 @@ public sealed class AudioTests
     }
 
     [Fact]
-    public void MugenStageUsesTheEmbeddedAudioClockAndSkipsTheGuide()
+    public void MugenStageUsesTheEmbeddedAudioClock()
     {
         using var profile = new TestProfile();
         using var output = new DummyAudio();
@@ -157,7 +149,6 @@ public sealed class AudioTests
         Assert.Equal(movie, song.Audio);
         Assert.Equal(movie, song.Video);
         Assert.True(stage.HasVideo);
-        Assert.False(stage.HasPitch);
         Assert.InRange(stage.Audio.RecordingDuration, 1.95, 2.05);
     }
 
@@ -402,7 +393,7 @@ public sealed class AudioTests
         }
 
         var song = new Song(profile.Main, "", "", profile.Audio);
-        using var preview = new AudioPlayer(settings, song, null, 0, AudioMode.Preview);
+        using var preview = new AudioPlayer(settings, song, 0, AudioMode.Preview);
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         preview.Ended += () => ended.TrySetResult();
         preview.Pause(false);
@@ -417,12 +408,12 @@ public sealed class AudioTests
         using var profile = new TestProfile();
         using var output = new DummyAudio();
 
-        var (song, chart) = profile.CreateSong(withAudio: true);
+        var song = profile.CreateSong(withAudio: true).Song;
         File.Copy(profile.Audio, Path.Combine(profile.Songs, "off-vocal.ogg"));
         await Separator.Generate(song, false, _ => { }, TestContext.Current.CancellationToken);
 
         var offVocal = Charts.Read(Path.ChangeExtension(profile.Main, "off-vocal.txt")).Song;
-        using var player = new AudioPlayer(new(), offVocal, chart.Parts[0], 0);
+        using var player = new AudioPlayer(new(), offVocal, 0);
 
         Assert.Equal("back.ogg", player.CycleMix());
         await WaitForPlayback(player);
@@ -435,10 +426,10 @@ public sealed class AudioTests
         using var profile = new TestProfile();
         using var output = new DummyAudio();
 
-        var (song, chart) = profile.CreateSong(withAudio: true);
+        var song = profile.CreateSong(withAudio: true).Song;
         File.Copy(profile.Audio, Path.Combine(profile.Songs, "off-vocal.ogg"));
 
-        using var player = new AudioPlayer(new(), song, chart.Parts[0], 0);
+        using var player = new AudioPlayer(new(), song, 0);
         await WaitForPlayback(player);
 
         player.Pause(true);
@@ -558,6 +549,8 @@ public sealed class AudioTests
 
         Press(Key.C);
         Press(Key.V);
+        Press(Key.S);
+        Assert.Null(host.Services.GetRequiredService<Notifications>().Message);
         Assert.False(settings.Suppress);
         Assert.False(settings.MutedVocals);
 
@@ -585,7 +578,7 @@ public sealed class AudioTests
         Assert.Contains("Subtitles unavailable", host.Services.GetRequiredService<Notifications>().Message);
         Assert.Same(stage, host.Services.GetRequiredService<PlaybackSession>().Live);
 
-        foreach (var key in new[] { Key.H, Key.K, Key.OemComma, Key.OemPeriod, Key.S, Key.B, Key.Up, Key.Down })
+        foreach (var key in new[] { Key.H, Key.K, Key.OemComma, Key.OemPeriod, Key.B, Key.Up, Key.Down })
             Press(key);
 
         Press(Key.Home);

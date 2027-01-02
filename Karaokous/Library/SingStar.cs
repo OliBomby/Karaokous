@@ -73,7 +73,7 @@ internal static class SingStar
                         continue;
 
                     string word = (string?)note.Attribute("Lyric") ?? "";
-                    notes.Add(new Syllable(start, time, Lyric(word), pitch - 36));
+                    notes.Add(new Syllable(start, time, Lyric(word)));
                 }
 
                 if (notes.Count > 0)

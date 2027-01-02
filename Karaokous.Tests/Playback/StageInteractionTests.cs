@@ -166,7 +166,7 @@ public sealed class StageInteractionTests
         }
 
         using var before = Capture();
-        notices.Flash("Guide On");
+        notices.Flash("Shadow On");
         using var after = Capture();
         Assert.Equal(before.GetPixel(300, 112), after.GetPixel(300, 112));
         Assert.True(after.GetPixel(683, 129).Red < after.GetPixel(683, 138).Red);

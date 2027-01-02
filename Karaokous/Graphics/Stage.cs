@@ -15,6 +15,7 @@ internal sealed class Stage : IDisposable
     readonly Chart? chart;
     readonly Part[] parts;
     readonly LyricDisplay? lyrics;
+    volatile int gap;
 
     /// <summary>Switches the active performance between lyrics and original subtitles.</summary>
     /// <returns>Message describing the resulting mode or why switching is unavailable.</returns>
@@ -23,8 +24,6 @@ internal sealed class Stage : IDisposable
     public Song Song { get; }
     public AudioPlayer Audio { get; }
 
-    /// <summary>Whether the first selected part contains notes for a guide tone.</summary>
-    public bool HasPitch => parts.FirstOrDefault()?.Lines.Any(p => p.Notes.Any(n => n.Pitch.HasValue)) == true;
     public bool HasVideo => view.HasVideo;
 
     /// <summary>Height of the seek area in stage units, or zero without a known duration.</summary>
@@ -33,7 +32,7 @@ internal sealed class Stage : IDisposable
     /// <summary>
     /// Per-chart lyric offset in milliseconds. This does not change the recording or the chart.
     /// </summary>
-    public int Gap => settings.Gaps.GetValueOrDefault(Song.File);
+    public int Gap => gap;
 
     /// <summary>
     /// Stage time in seconds after the global video delay and before the individual lyric offset.
@@ -66,6 +65,7 @@ internal sealed class Stage : IDisposable
         this.chart = chart;
         this.parts = parts;
         Song = song;
+        gap = settings.Gaps.GetValueOrDefault(song.File);
         view = prepared ?? new StageView(canvas, settings, song, preview: chart == null);
 
         if (chart != null)
@@ -74,7 +74,7 @@ internal sealed class Stage : IDisposable
         try
         {
             var mode = chart == null ? AudioMode.Preview : AudioMode.Performance;
-            Audio = new AudioPlayer(settings, song, parts.FirstOrDefault(), start, mode);
+            Audio = new AudioPlayer(settings, song, start, mode);
         }
         catch
         {
@@ -88,14 +88,12 @@ internal sealed class Stage : IDisposable
             view.OpenVideo(Position);
     }
 
-    /// <summary>
-    /// Changes and saves the per-song timing offset and keeps the audible guide in sync.
-    /// </summary>
+    /// <summary>Updates the render thread's lyric offset and saves it for this song.</summary>
     /// <param name="change">Signed delta in milliseconds, or null to reset the offset.</param>
     public void AdjustGap(int? change)
     {
-        settings.Gaps[Song.File] = change == null ? 0 : Math.Clamp(Gap + change.Value, -60000, 60000);
-        Audio.GapMs = Gap;
+        gap = change == null ? 0 : Math.Clamp(Gap + change.Value, -60000, 60000);
+        settings.Gaps[Song.File] = gap;
         settings.SaveSongs();
     }
 
@@ -209,7 +207,7 @@ internal sealed class Stage : IDisposable
             time = DisplayPosition(time);
         }
 
-        double lyricTime = time - Audio.GapMs * .001;
+        double lyricTime = time - Gap * .001;
 
         if (showLyrics)
             lyrics!.Draw(lyricTime);

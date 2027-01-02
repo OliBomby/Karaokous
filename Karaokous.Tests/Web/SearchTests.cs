@@ -56,16 +56,21 @@ public sealed class SearchTests
         Assert.Equal(prefixes.Take(10), hits);
     }
 
-    [Fact]
-    public void SearchRequestsOnlyTheSubmittedPageAndCancelsStaleSuggestions()
+    [Theory]
+    [InlineData(null, "both")]
+    [InlineData("local", "local")]
+    [InlineData("remote", "remote")]
+    public void SearchRequestsOnlyTheSubmittedPageAndCancelsStaleSuggestions(string? savedSource, string expectedSource)
     {
         using var client = new Engine();
+        client.SetValue("savedSource", savedSource);
         // Capture the real typeahead, source-change and submit handlers. The pager
         // and jQuery stand-ins expose requests without requiring a browser.
         client.Execute("""
-            var document = {}, typeahead, submit, loadPage, last, hits, source = "", query = "";
+            var document = {}, typeahead, submit, loadPage, last, hits, source = "local", query = "";
             var translations = {}, handlers = [], requests = [];
             var localStorage = {
+                "karaokous.songSource": savedSource,
                 getItem(key) { return this[key]; },
                 setItem(key, value) { this[key] = value; }
             };
@@ -88,6 +93,7 @@ public sealed class SearchTests
                     data() { return {}; },
                     is() { return true; },
                     hasClass() { return selector === "#search"; },
+                    prop() {},
                     val(value) {
                         if (selector !== "#database-source") return query;
                         if (value) source = value;
@@ -123,6 +129,8 @@ public sealed class SearchTests
         client.Execute(File.ReadAllText(Path.Combine(scripts, "search.js")));
 
         Assert.True(client.Evaluate("requests.length === 0").AsBoolean());
+        client.Execute("updateSources({hasRemote:false}); updateSources({hasRemote:true});");
+        Assert.Equal(expectedSource, client.Evaluate("databaseSource()").AsString());
         client.Execute("lookup('end bad'); last.reply([{name:'Bad ∞ End ∞ Night'}]);");
         Assert.Equal("Bad ∞ End ∞ Night", client.Evaluate("hits[0].name").AsString());
         client.Execute("typeahead.query = 'end bad +';");
@@ -131,7 +139,7 @@ public sealed class SearchTests
         client.Execute("lookup('art'); var first = last; lookup('artist');");
         Assert.True(client.Evaluate("first.cancelled").AsBoolean());
         Assert.Equal("api/suggest", client.Evaluate("last.url").AsString());
-        Assert.Equal("local", client.Evaluate("last.body.source").AsString());
+        Assert.Equal(expectedSource, client.Evaluate("last.body.source").AsString());
         client.Execute("var old = last; changeSource('localcached');");
         Assert.True(client.Evaluate("old.cancelled").AsBoolean());
         Assert.Equal("localcached", client.Evaluate("localStorage.getItem('karaokous.songSource')").AsString());

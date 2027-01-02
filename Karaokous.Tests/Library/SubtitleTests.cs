@@ -131,7 +131,6 @@ public sealed class SubtitleTests
         Assert.Equal(["あ", "お"], lead[0].Reading.Select(n => n.Text));
         Assert.Equal(2.8, lead[0].Start, 6);
         Assert.Equal(3.3, lead[0].End, 6);
-        Assert.Null(lead[0].Pitch);
         Assert.True(lead[0].Bold);
         Assert.Equal("#FF5500", chart.Parts[0].Color);
         Assert.Contains("fx,ignored", chart.Subtitles!.Text);
@@ -458,7 +457,7 @@ public sealed class SubtitleTests
         Assert.Equal("Studio", song.Artist);
         Assert.Equal(movie, song.Audio);
         Assert.Equal(movie, song.Video);
-        Assert.Null(chart.Parts[0].Lines[0].Notes[0].Pitch);
+        Assert.Equal("Cue", chart.Parts[0].Lines[0].Notes[0].Text);
     }
 
     [Fact]

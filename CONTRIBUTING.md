@@ -1,6 +1,6 @@
 # Contributing to Karaokous
 
-For installation, controls and guest requests, see the [player guide](README.md).
+See the [README](README.md) for downloads and keyboard shortcuts, or [make and share song charts](CHARTS.md).
 
 [Build](#build-from-source) · [Find the right file](#where-to-make-a-change) · [Run tests](#run-the-tests) · [Launch options](#advanced-launch-options) · [Themes](#themes-and-profiles) · [Package a release](#create-a-release)
 
@@ -55,7 +55,7 @@ For a small first change, open [HomeViewModel.cs](Karaokous/Screens/Home/HomeVie
 | Popup spacing and cover perspective | [PopupViewModel](Karaokous/Controls/PopupViewModel.cs) and [Cover](Karaokous/Controls/Cover.cs) | Menu screenshots |
 | Start, restart or finish a guest turn | [PlaybackSession](Karaokous/Screens/Singing/PlaybackSession.cs) | Restart a guest song and verify it counts as one play |
 | Off-vocal models or GPU selection | [Separation](Karaokous/Separation) | [Inference checks](#inference-checks) |
-| Effects, vocals or guide tone | [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) | `AudioTests` |
+| Vocal mixing, volume and fades | [AudioMixer](Karaokous/Playback/Audio/AudioMixer.cs) | `AudioTests` |
 | A playback shortcut | [SingingViewModel](Karaokous/Screens/Singing/SingingViewModel.cs) | Try the shortcut during playback and while paused |
 | Guest priority and the confirmation window | [GuestScheduler](Karaokous/Library/GuestScheduler.cs) | `PlaylistTests` |
 | Phone edits and queue persistence | [Playlist](Karaokous/Library/Playlist.cs) | `PlaylistTests` and `GuestTests` |
@@ -263,7 +263,7 @@ The [packaging scripts](packaging) use the self-contained output in `artifacts/K
 - macOS uses Swift and the system icon and disk image tools, mounts the DMG and launches a copy of the app.
 - Linux extracts the DEB and RPM, runs their launchers and tests the AppImage without FUSE. One DEB serves both Ubuntu 24.04 and Debian 13. The AppImage runtime download is pinned by version and SHA-256.
 
-1. Update `VersionPrefix` in [Karaokous.csproj](Karaokous/Karaokous.csproj) and the [download table](README.md#start-singing).
+1. Update `VersionPrefix` in [Karaokous.csproj](Karaokous/Karaokous.csproj).
 2. Commit and push the changes to `main`. Tag that commit with the version number, such as `1.0.0` or `1.0.0-rc1`, and push the tag. A tag push publishes automatically. Release candidates are marked as prereleases.
 3. Check the [workflow run](https://github.com/OliBomby/Karaokous/actions/workflows/desktop.yml). Each platform builds, tests and launches the player with `--help`. The publisher checks all ten packages, uploads them and `SHA256SUMS` to a draft, then verifies GitHub’s file hashes and the tag before publishing.
 4. Edit the generated notes on GitHub as needed. The workflow lists up to 100 recent commit subjects since the previous stable tag and links to the full comparison. Release candidates use the same stable base. For the first release it uses the tag's commit history.
