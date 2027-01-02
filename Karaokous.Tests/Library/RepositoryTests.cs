@@ -320,6 +320,45 @@ public sealed class RepositoryTests
     }
 
     [Fact]
+    public void RefreshReusesVoiceCountsOnlyForUnchangedLyricsAndAlwaysUpdatesMetadata()
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings();
+        settings.Repositories.Connect("kara.moe");
+        var source = Assert.Single(settings.Repositories.Sources);
+        string folder = Directory.CreateDirectory(Path.Combine(source.Root, "karaokes")).FullName;
+        string file = Path.Combine(folder, "sample.kara.json");
+        string lyrics = Path.Combine(Directory.CreateDirectory(Path.Combine(source.Root, "lyrics")).FullName, "sample.ass");
+        File.WriteAllText(file, Manifest);
+        File.WriteAllText(lyrics, Subtitle);
+        var catalog = new Catalog(settings);
+        Song Scan(bool force = false)
+        {
+            catalog.Scan([], force, TestContext.Current.CancellationToken);
+            return Assert.Single(catalog.Songs);
+        }
+
+        Assert.Equal(1, Scan().Voices);
+        // A sentinel distinguishes cache reuse from a second successful parse.
+        var cache = Storage.Load<Dictionary<string, JsonNode>>("catalog.json");
+        cache[file]["Song"]!["Voices"] = 3;
+        Storage.Save("catalog.json", cache);
+        File.WriteAllText(file, Manifest.Replace("Essai", "Updated"));
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-1));
+        var updated = Scan();
+        Assert.Equal("Updated", updated.Title);
+        Assert.Equal(3, updated.Voices);
+        Assert.Equal(1, Scan(force: true).Voices);
+
+        // An archive can replace the lyrics and preserve the original file timestamp.
+        var stamp = File.GetLastWriteTimeUtc(lyrics);
+        File.AppendAllText(lyrics, "\nDialogue: 0,0:00:02.00,0:00:03.00,Default,Reply,0,0,0,,Next");
+        File.SetLastWriteTimeUtc(lyrics, stamp);
+        Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow.AddDays(-2));
+        Assert.Equal(2, Scan().Voices);
+    }
+
+    [Fact]
     public void AdjacentMugenManifestTakesPriorityAndCannotEscapeTheLibrary()
     {
         using var profile = new TestProfile();

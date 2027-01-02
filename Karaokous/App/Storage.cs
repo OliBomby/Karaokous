@@ -36,7 +36,7 @@ internal static class Storage
     }
 
     /// <summary>Writes the new JSON before replacing the previous profile file.</summary>
-    public static void Save<T>(string file, T contents)
+    public static void Save<T>(string file, T contents, JsonSerializerOptions? options = null)
     {
         Directory.CreateDirectory(Home);
 
@@ -44,7 +44,7 @@ internal static class Storage
         var temp = path + ".tmp";
 
         using (var stream = File.Create(temp))
-            JsonSerializer.Serialize(stream, contents);
+            JsonSerializer.Serialize(stream, contents, options);
 
         File.Move(temp, path, true);
     }

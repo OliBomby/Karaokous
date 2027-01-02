@@ -78,10 +78,14 @@ internal static class Mugen
             if (!File.Exists(song.Audio))
                 throw new InvalidDataException("The generated off-vocal mix is no longer cached");
         }
-        var chart = Ass.Read(Charts.ReadText(lyrics), new(StringComparer.OrdinalIgnoreCase), Root(file));
-        if (chart.Parts.Length == 0)
-            throw new InvalidDataException("No Mugen vocal lines");
+        var chart = ReadLyrics(Charts.ReadText(lyrics), Root(file));
         return (song with { Voices = chart.Parts.Length }, chart);
+    }
+
+    public static Chart ReadLyrics(string text, string? folder = null)
+    {
+        var chart = Ass.Read(text, new(StringComparer.OrdinalIgnoreCase), folder);
+        return chart.Parts.Length > 0 ? chart : throw new InvalidDataException("No Mugen vocal lines");
     }
 
     static (Song Song, string Lyrics) Resolve(string file, Tags? tags, Repository? repository, Song? selected = null)
@@ -143,8 +147,7 @@ internal static class Mugen
             Genre = Label("genres"),
             Edition = Label("series"),
             Collection = Label("collections"),
-            ProvidedBy = Field(data, "repository"),
-            Voices = 1
+            ProvidedBy = Field(data, "repository")
         };
         return (song, lyrics);
     }
@@ -223,12 +226,7 @@ internal static class Mugen
         public (Song Song, string Subtitle) Lookup(string path)
         {
             string root = Root(path);
-            var connection = connections.GetValueOrDefault(root);
-            var (song, lyrics) = Resolve(path, roots[root], connection);
-            var chart = Ass.Read(Charts.ReadText(lyrics), new(StringComparer.OrdinalIgnoreCase));
-            if (chart.Parts.Length == 0)
-                throw new InvalidDataException("No Mugen vocal lines");
-            return (song with { Voices = chart.Parts.Length }, lyrics);
+            return Resolve(path, roots[root], connections.GetValueOrDefault(root));
         }
     }
 }

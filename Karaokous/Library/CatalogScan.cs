@@ -1,4 +1,8 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Karaokous;
 
@@ -7,8 +11,13 @@ internal sealed class CatalogScan
 {
     // Older entries can still identify moved requests, but their metadata must be rebuilt.
     const int CacheVersion = 12;
+    static readonly JsonSerializerOptions CacheOptions = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault
+    };
+
     sealed record Cached(long Modified, long FolderStamp, Song Song, int Version,
-        string? Subtitle = null, long LyricsStamp = 0);
+        string? Subtitle = null, long LyricsStamp = 0, string? LyricsHash = null);
 
     readonly Dictionary<string, Cached> cache = Storage.Load<Dictionary<string, Cached>>("catalog.json");
     readonly ConcurrentDictionary<string, Cached> fresh = new();
@@ -76,7 +85,7 @@ internal sealed class CatalogScan
         Parallel.ForEach(remote, parallel, Read);
         parallel.CancellationToken.ThrowIfCancellationRequested();
         if (fresh.Count != cache.Count || fresh.Any(pair => cache.GetValueOrDefault(pair.Key) != pair.Value))
-            Storage.Save("catalog.json", fresh);
+            Storage.Save("catalog.json", fresh, CacheOptions);
     }
 
     void Read(string path)
@@ -86,16 +95,18 @@ internal sealed class CatalogScan
             var stamp = File.GetLastWriteTimeUtc(path).Ticks;
             var dir = directoryStamps.GetOrAdd(Path.GetDirectoryName(path)!,
                 folder => Directory.GetLastWriteTimeUtc(folder).Ticks);
-            if (!force && cache.TryGetValue(path, out var item) && item.Version == CacheVersion &&
-                item.Modified == stamp && item.FolderStamp == dir && (item.Subtitle == null ||
-                File.GetLastWriteTimeUtc(item.Subtitle).Ticks == item.LyricsStamp))
+            var item = cache.GetValueOrDefault(path);
+            if (force || item?.Version != CacheVersion)
+                item = null;
+
+            if (item != null && item.Modified == stamp && item.FolderStamp == dir &&
+                (item.Subtitle == null || File.GetLastWriteTimeUtc(item.Subtitle).Ticks == item.LyricsStamp))
             {
                 fresh[path] = item;
             }
             else if (Charts.IsManifest(path))
             {
-                var (song, subtitle) = index.Lookup(path);
-                fresh[path] = new(stamp, dir, song, CacheVersion, subtitle, File.GetLastWriteTimeUtc(subtitle).Ticks);
+                fresh[path] = ReadManifest(path, stamp, dir, item);
             }
             else
                 fresh[path] = new(stamp, dir, Charts.Read(path).Song, CacheVersion);
@@ -104,6 +115,18 @@ internal sealed class CatalogScan
         {
             Console.Error.WriteLine($"Skipping {path}: {e.Message}");
         }
+    }
+
+    // Replacing an archive changes directory stamps and may change tags.
+    // Only the lyrics determine how many parts the chart contains.
+    Cached ReadManifest(string path, long stamp, long dir, Cached? previous)
+    {
+        var (song, subtitle) = index.Lookup(path);
+        string text = Charts.ReadText(subtitle);
+        string hash = Convert.ToBase64String(SHA256.HashData(MemoryMarshal.AsBytes(text.AsSpan())));
+        int voices = previous?.LyricsHash == hash ? previous.Song.Voices : Mugen.ReadLyrics(text).Parts.Length;
+        return new(stamp, dir, song with { Voices = voices }, CacheVersion,
+            subtitle, File.GetLastWriteTimeUtc(subtitle).Ticks, hash);
     }
 
     // Connected repositories have a known layout. Their lyrics and tags are only
