@@ -151,20 +151,9 @@ internal sealed class Settings : IJsonOnDeserialized
         return settings;
     }
 
-    /// <summary>Translate older profile settings into their individual controls after loading.</summary>
-    void IJsonOnDeserialized.OnDeserialized()
-    {
-        // Before separate volume controls, previews played at 40% of music volume.
+    // Before separate volume controls, previews played at 40% of music volume.
+    void IJsonOnDeserialized.OnDeserialized() =>
         menuVolume ??= (int)Math.Round(Volume * .4);
-
-        if (Lyrics.LegacyReducedMotion)
-        {
-            LyricJump = LyricJumpMode.Off;
-            Lyrics.Zoom = 100;
-            Lyrics.Transition = LineTransition.Instant;
-            Lyrics.Highlighting = HighlightTransition.Instant;
-        }
-    }
 
     /// <summary>Adjusts one volume control and returns the resulting level for the notification.</summary>
     /// <param name="music">True for singing volume, false for the menu, previews and jukebox.</param>

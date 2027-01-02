@@ -13,7 +13,7 @@ internal enum ReadingMode { Synchronized, FollowParent, Static }
 internal enum SingerStyleMode { Off = 0, Chart = 2, ChartAndGenerated = 1 }
 
 /// <summary>Presentation only. Timing, singer identity and alternate text belong to the chart.</summary>
-internal sealed partial class LyricPreferences
+internal sealed class LyricPreferences
 {
     public string Font { get; set; } = "";
     public int Weight { get; set; }

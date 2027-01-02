@@ -246,105 +246,28 @@ public sealed class LyricStyleTests
     }
 
     [Fact]
-    public void ShadowStrengthFromOlderProfilesIsConvertedOnlyOnce()
+    public void LyricPreferencesRoundTripIndependently()
     {
         using var profile = new TestProfile();
-        File.WriteAllText(Path.Combine(Storage.Home, "settings.json"), """{"Lyrics":{"ShadowOpacity":100}}""");
-        var settings = Settings.Load();
-        Assert.Equal(88, settings.Lyrics.ShadowOpacity);
-        settings.Lyrics.ShadowOpacity = 100;
+        var settings = new Settings { LyricJump = LyricJumpMode.Off };
+        var lyrics = settings.Lyrics;
+        lyrics.ShadowOpacity = 100;
+        lyrics.SingerColors = SingerStyleMode.Chart;
+        lyrics.SingerSymbols = SingerStyleMode.Off;
+        lyrics.Current = "#FF4040";
+        lyrics.Zoom = 115;
+        lyrics.Transition = LineTransition.Fade;
+        lyrics.Highlighting = HighlightTransition.Instant;
         settings.Save();
-        Assert.Equal(100, Settings.Load().Lyrics.ShadowOpacity);
-    }
 
-    [Fact]
-    public void SingerStyleChoicesKeepTheOldColorNumbersAndMigrateBooleanSymbols()
-    {
-        using var profile = new TestProfile();
-        var file = Path.Combine(Storage.Home, "settings.json");
-        File.WriteAllText(file, """{"Lyrics":{"SingerColors":1,"SingerSymbols":true}}""");
-        var settings = Settings.Load();
-        Assert.Equal(SingerStyleMode.ChartAndGenerated, settings.Lyrics.SingerColors);
-        Assert.Equal(SingerStyleMode.Chart, settings.Lyrics.SingerSymbols);
-        settings.Save();
-        Assert.Equal(SingerStyleMode.Chart, Settings.Load().Lyrics.SingerSymbols);
-        File.WriteAllText(file, """{"Lyrics":{"SingerColors":2,"SingerSymbols":false}}""");
-        var options = Settings.Load().Lyrics;
-        Assert.Equal(SingerStyleMode.Chart, options.SingerColors);
-        Assert.Equal(SingerStyleMode.Off, options.SingerSymbols);
-    }
-
-    [Fact]
-    public void OlderThemeAndChartSelectorsMigrateToIndependentChoices()
-    {
-        using var profile = new TestProfile();
-        File.WriteAllText(Path.Combine(Storage.Home, "settings.json"), """
-            {"Lyrics":{"Scheme":0,"Current":"#FFFFFF","Highlight":"#03FCF8","Singers":3,"Shared":"#FF0000","Names":2}}
-            """);
-        var settings = Settings.Load();
-        Assert.Equal("", settings.Lyrics.Current);
-        Assert.Equal("", settings.Lyrics.Highlight);
-        Assert.Equal(SingerStyleMode.Chart, settings.Lyrics.SingerColors);
-        settings.Lyrics.Current = "#FF4040";
-        settings.Lyrics.SingerColors = SingerStyleMode.Off;
-        settings.Save();
-        var saved = Settings.Load().Lyrics;
-        Assert.Equal(SingerStyleMode.Off, saved.SingerColors);
-        Assert.Equal("Red", LyricColors.Label(saved.Current));
-    }
-
-    [Theory]
-    [InlineData("""{"HighContrast":true,"ChartColors":true,"ReadingColor":"#123456"}""")]
-    [InlineData("""{"Scheme":2,"Singers":3}""")]
-    public void OlderContrastPresetsBecomeEditableColors(string lyrics)
-    {
-        using var profile = new TestProfile();
-        var path = Path.Combine(Storage.Home, "settings.json");
-        File.WriteAllText(path, $$"""{"Lyrics":{{lyrics}}}""");
-        var settings = Settings.Load();
-        var options = settings.Lyrics;
-        Assert.Equal("White", LyricColors.Label(options.Current));
-        Assert.Equal("Yellow", LyricColors.Label(options.Highlight));
-        Assert.Equal("Black", LyricColors.Label(options.Stroke));
-        Assert.Equal("", options.ReadingColor);
-        Assert.Equal(SingerStyleMode.Off, options.SingerColors);
-
-        options.Current = "#FF4040";
-        options.SingerColors = SingerStyleMode.Chart;
-        settings.Save();
-        Assert.DoesNotContain("HighContrast", File.ReadAllText(path));
-        var saved = Settings.Load().Lyrics;
-        Assert.Equal("Red", LyricColors.Label(saved.Current));
-        Assert.Equal(SingerStyleMode.Chart, saved.SingerColors);
-    }
-
-    [Fact]
-    public void OlderReducedMotionProfilesMigrateOnceAndAllowIndividualEffectsToBeEnabled()
-    {
-        using var profile = new TestProfile();
-        var path = Path.Combine(Storage.Home, "settings.json");
-        File.WriteAllText(path, """
-            {
-                "Lyrics": {
-                    "ReducedMotion": true, "Zoom": 150, "Highlighting": 1, "Transition": 1,
-                    "Golden": 2, "ChartHighlight": true, "ChartAnimations": true, "ChartColors": true
-                },
-                "LyricJump": 2
-            }
-            """);
-
-        var settings = Settings.Load();
-        Assert.False(LyricSample.HasMotion(settings));
-        Assert.Equal(SingerStyleMode.Chart, settings.Lyrics.SingerColors);
-
-        settings.Lyrics.Zoom = 115;
-        settings.Save();
-        Assert.DoesNotContain("ReducedMotion", File.ReadAllText(path));
         var saved = Settings.Load();
-        Assert.True(LyricSample.HasMotion(saved));
-        Assert.Equal(115, saved.Lyrics.Zoom);
         Assert.Equal(LyricJumpMode.Off, saved.LyricJump);
-        Assert.Equal(LineTransition.Instant, saved.Lyrics.Transition);
+        Assert.Equal(100, saved.Lyrics.ShadowOpacity);
+        Assert.Equal(SingerStyleMode.Chart, saved.Lyrics.SingerColors);
+        Assert.Equal(SingerStyleMode.Off, saved.Lyrics.SingerSymbols);
+        Assert.Equal("Red", LyricColors.Label(saved.Lyrics.Current));
+        Assert.Equal(115, saved.Lyrics.Zoom);
+        Assert.Equal(LineTransition.Fade, saved.Lyrics.Transition);
         Assert.Equal(HighlightTransition.Instant, saved.Lyrics.Highlighting);
     }
 
