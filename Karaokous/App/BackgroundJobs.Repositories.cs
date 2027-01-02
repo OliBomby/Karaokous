@@ -85,13 +85,29 @@ internal sealed partial class BackgroundJobs
         if (!scanTask.IsCompleted || downloads.Busy || !update.IsCompleted || !separation.IsCompleted)
             throw new ArgumentException("Wait for scans, transfers and off-vocal generation to finish first");
 
-        // A queued mix still needs its original video, and Ctrl+B can switch either way.
-        var waiting = queue.Snapshot().Select(row => row.Entry.Song.SourceMedia).ToHashSet();
-        foreach (var song in catalog.RepositorySongs.Where(s => s.Repository == source.Id && !waiting.Contains(s.SourceMedia)))
+        update = Task.Run(async () =>
         {
-            if (Path.GetDirectoryName(song.Audio) == source.MediaFolder)
-                File.Delete(song.Audio);
+            try
+            {
+                await store.ClearRecordingsAsync(source, QueuedRecordings(), closing.Token);
+            }
+            catch (Exception error)
+            {
+                Post(() => notifications.Report(error));
+            }
+            Post(() => Scan(false));
+        });
+    }
+
+    // A catalog update may have changed the recording since the request was made.
+    IEnumerable<string> QueuedRecordings()
+    {
+        foreach (var row in queue.Snapshot())
+        {
+            var song = row.Entry.Song;
+            yield return song.SourceMedia;
+            if (catalog.ForPlayback(song.File, song) is { } current)
+                yield return current.SourceMedia;
         }
-        Scan();
     }
 }

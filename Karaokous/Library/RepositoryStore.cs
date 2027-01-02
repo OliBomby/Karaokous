@@ -117,6 +117,35 @@ internal sealed class RepositoryStore(RepositorySettings settings, HttpClient? c
     public long UsedBytes() => settings.Sources.Where(r => Directory.Exists(r.MediaFolder))
         .SelectMany(r => new DirectoryInfo(r.MediaFolder).EnumerateFiles()).Sum(f => f.Length);
 
+    /// <summary>Clear the repository's recordings regardless of the current browser filters or catalog version.</summary>
+    public async Task ClearRecordingsAsync(Repository source, IEnumerable<string> waiting, CancellationToken token)
+    {
+        if (!Directory.Exists(source.MediaFolder))
+            return;
+
+        await transfer.WaitAsync(token);
+        try
+        {
+            // A queued mix still needs its original video, and Ctrl+B can switch either way.
+            var keep = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            foreach (string original in waiting)
+            {
+                keep.Add(original);
+                keep.Add(AudioTracks.OffVocalPath(original));
+            }
+            foreach (string file in Directory.EnumerateFiles(source.MediaFolder))
+            {
+                token.ThrowIfCancellationRequested();
+                if (Charts.IsRecording(file) && !keep.Contains(file))
+                    File.Delete(file);
+            }
+        }
+        finally
+        {
+            transfer.Release();
+        }
+    }
+
     /// <summary>Limit transfers to one at a time. Multiple requests for one recording reuse the first copy.</summary>
     public async Task PrepareAsync(Song song, CancellationToken token)
     {

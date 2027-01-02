@@ -11,6 +11,58 @@ namespace Karaokous.Tests;
 
 public sealed class RepositoryTests
 {
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClearCacheIncludesHiddenAndRemovedSongsAndKeepsQueuedRecordings(bool enabled)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Normalize = false, Folders = [] };
+        settings.Repositories.Connect("kara.moe");
+        var source = Assert.Single(settings.Repositories.Sources);
+        var token = TestContext.Current.CancellationToken;
+        using var client = new HttpClient(new MugenServer([], WithId(Kid)));
+        using var host = DesktopHost.Create(settings, client);
+        var store = host.Services.GetRequiredService<RepositoryStore>();
+        var catalog = host.Services.GetRequiredService<Catalog>();
+        var jobs = host.Services.GetRequiredService<BackgroundJobs>();
+        await store.UpdateAsync(source, token);
+        catalog.Scan([], token: token);
+        var hidden = Assert.Single(catalog.Songs);
+        Directory.CreateDirectory(source.MediaFolder);
+        var queued = hidden with
+        {
+            File = Path.Combine(source.Root, "karaokes", "waiting.kara.json"),
+            MugenId = Guid.NewGuid(),
+            Audio = Path.Combine(source.MediaFolder, "waiting.ogg")
+        };
+        var mix = Mugen.OffVocal(queued);
+        string[] files = [hidden.Audio, AudioTracks.OffVocalPath(hidden.Audio), queued.Audio, mix.Audio,
+            Path.Combine(source.MediaFolder, "orphan.ogg")];
+        foreach (string file in files)
+            File.WriteAllBytes(file, [1]);
+        settings.Repositories.Collection = "Other";
+        source.Enabled = enabled;
+        await jobs.StartAsync(token);
+        try
+        {
+            await jobs.InitialLoad;
+            Assert.Empty(catalog.Songs);
+            host.Services.GetRequiredService<Playlist>().Add(mix, 3);
+            var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            jobs.LibraryChanged += () => changed.TrySetResult();
+            jobs.ClearRecordings(source);
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            Assert.True(mix.Available);
+            Assert.False(File.Exists(hidden.Audio));
+            Assert.Equal(2, store.UsedBytes());
+        }
+        finally
+        {
+            await jobs.StopAsync(token);
+        }
+    }
+
     const string Manifest = """
         {
           "header": {"version":4},
