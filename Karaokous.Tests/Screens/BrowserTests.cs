@@ -476,53 +476,53 @@ public sealed class BrowserTests
         var actions = new MenuActions(host.Services.GetRequiredService<Desktop>());
 
         foreach (int hz in new[] { 30, 60, 144 })
-        foreach (var key in new[] { Key.Left, Key.Right })
-        {
-            int direction = key == Key.Left ? -1 : 1;
-            var repeat = new SongRepeat(key);
-            var motion = new BrowserAnimation();
-            browser.RefreshView(theme, actions, 768, () => { });
-            motion.Tick(browser, 0);
-            var center = browser.Songs.Single(c => c.Index == browser.Picker.Index).Offset;
-
-            for (int frame = 0; frame <= 10 * hz; frame++)
+            foreach (var key in new[] { Key.Left, Key.Right })
             {
-                double now = (double)frame / hz;
-                double previous = motion.Cursor;
-                if (frame == 0 || repeat.Due(now))
+                int direction = key == Key.Left ? -1 : 1;
+                var repeat = new SongRepeat(key);
+                var motion = new BrowserAnimation();
+                browser.RefreshView(theme, actions, 768, () => { });
+                motion.Tick(browser, 0);
+                var center = browser.Songs.Single(c => c.Index == browser.Picker.Index).Offset;
+
+                for (int frame = 0; frame <= 10 * hz; frame++)
                 {
-                    var old = browser.Songs.Single(c => c.Index == browser.Picker.Index);
-                    browser.HandleKey(key, ctrl: false, shift: false);
-                    browser.RefreshView(theme, actions, 768, () => { });
-                    motion.RefreshCovers(browser);
-                    Assert.Equal(old.Offset, browser.Songs.Single(c => c.Index == old.Index).Offset);
+                    double now = (double)frame / hz;
+                    double previous = motion.Cursor;
+                    if (frame == 0 || repeat.Due(now))
+                    {
+                        var old = browser.Songs.Single(c => c.Index == browser.Picker.Index);
+                        browser.HandleKey(key, ctrl: false, shift: false);
+                        browser.RefreshView(theme, actions, 768, () => { });
+                        motion.RefreshCovers(browser);
+                        Assert.Equal(old.Offset, browser.Songs.Single(c => c.Index == old.Index).Offset);
+                    }
+
+                    motion.Tick(browser, now);
+                    double travel = direction * (motion.Cursor - previous);
+                    Assert.InRange(travel, 0, 1.2);
+                    Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
+                    if (now > 8)
+                        Assert.Equal(1, travel, 4);
                 }
 
-                motion.Tick(browser, now);
-                double travel = direction * (motion.Cursor - previous);
-                Assert.InRange(travel, 0, 1.2);
-                Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
-                if (now > 8)
-                    Assert.Equal(1, travel, 4);
-            }
+                // A delayed frame should not turn fast repeats back into slow single taps.
+                for (int frame = 0; frame < hz; frame++)
+                {
+                    double now = 10.3 + (double)frame / hz;
+                    Assert.True(repeat.Due(now));
+                    browser.HandleKey(key, ctrl: false, shift: false);
+                    motion.Tick(browser, now);
+                    Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
+                }
 
-            // A delayed frame should not turn fast repeats back into slow single taps.
-            for (int frame = 0; frame < hz; frame++)
-            {
-                double now = 10.3 + (double)frame / hz;
-                Assert.True(repeat.Due(now));
-                browser.HandleKey(key, ctrl: false, shift: false);
-                motion.Tick(browser, now);
-                Assert.InRange(direction * (browser.Picker.Slot - motion.Cursor), 0, 3.5);
+                browser.RefreshView(theme, actions, 768, () => { });
+                motion.RefreshCovers(browser);
+                motion.Tick(browser, 11.3 + 4d / hz);
+                Assert.Equal(browser.Picker.Slot, motion.Cursor);
+                var selected = Assert.Single(browser.Songs, c => c.Index == browser.Picker.Index);
+                Assert.Equal(center, selected.Offset);
             }
-
-            browser.RefreshView(theme, actions, 768, () => { });
-            motion.RefreshCovers(browser);
-            motion.Tick(browser, 11.3 + 4d / hz);
-            Assert.Equal(browser.Picker.Slot, motion.Cursor);
-            var selected = Assert.Single(browser.Songs, c => c.Index == browser.Picker.Index);
-            Assert.Equal(center, selected.Offset);
-        }
     }
 
     [AvaloniaFact]

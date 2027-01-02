@@ -18,7 +18,8 @@ internal sealed class TranslationDisplay
         string language = code.Split('-', '_')[0].ToLowerInvariant();
         if (language.Length != 3)
             return language;
-        try { return CultureInfo.GetCultureInfo(language).TwoLetterISOLanguageName; }
+        try
+        { return CultureInfo.GetCultureInfo(language).TwoLetterISOLanguageName; }
         catch (CultureNotFoundException) { return language; }
     }
 
