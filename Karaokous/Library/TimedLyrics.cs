@@ -196,11 +196,17 @@ internal sealed class TimedLyrics
     public static double Time(string value)
     {
         if (value.EndsWith("ms"))
-            return Charts.Number(value[..^2]) / 1000;
-        var fields = value.TrimEnd('s').Split(':');
-        if (fields.Length is < 1 or > 3 || fields.Any(string.IsNullOrWhiteSpace))
-            throw new InvalidDataException("Invalid timestamp");
-        return fields.Aggregate(0d, (time, field) => 60 * time + Charts.Number(field));
+            return Charts.Number(value.AsSpan()[..^2]) / 1000;
+        var stamp = value.AsSpan().TrimEnd('s');
+        double seconds = 0;
+        int fields = 0;
+        foreach (var range in stamp.Split(':'))
+        {
+            if (++fields > 3 || stamp[range].IsWhiteSpace())
+                throw new InvalidDataException("Invalid timestamp");
+            seconds = 60 * seconds + Charts.Number(stamp[range]);
+        }
+        return seconds;
     }
 
     public static void DefaultTags(string file, Dictionary<string, string> tags)

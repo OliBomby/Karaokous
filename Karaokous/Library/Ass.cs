@@ -6,8 +6,14 @@ namespace Karaokous;
 /// <summary>Extracts voices, timing, readings and emphasis without executing ASS automation.</summary>
 internal static partial class Ass
 {
-    static readonly Regex Token = new(@"\{([^}]*)\}|([^{]+)", RegexOptions.NonBacktracking);
-    static readonly Regex Override = new(@"\\(?:(kf|ko|kt|[kK])\s*(\d+)|([ibup](?![A-Za-z])|r)([^\\}]*))");
+    // Each scan worker reuses its own regex runners across millions of syllables.
+    [ThreadStatic] static Regex? tokenRegex;
+    [ThreadStatic] static Regex? overrideRegex;
+    static Regex Token => tokenRegex ??= new(@"\{([^}]*)\}|([^{]+)", RegexOptions.NonBacktracking);
+    static Regex Override => overrideRegex ??= new(@"\\(?:(?:kf|ko|kt|[kK])\s*\d+|(?:[ibup](?![A-Za-z])|r)[^\\}]*)");
+
+    static readonly string[] DefaultFields = ["Layer", "Start", "End", "Style", "Name",
+        "MarginL", "MarginR", "MarginV", "Effect", "Text"];
     static readonly Regex NumberedVoices = new(@"(?:^|\[)Voice\s*(\d+(?:\s*&\s*\d+)*)\]?$", RegexOptions.IgnoreCase);
     static readonly Regex Position = new(@"^(?:Sample KM\s*)?\[(?:Up|Down)\](?:\s*-\s*(.+))?$", RegexOptions.IgnoreCase);
     static readonly Regex Hex = new(@"&?H([A-Fa-f0-9]{6,8})", RegexOptions.IgnoreCase);
@@ -66,7 +72,7 @@ internal static partial class Ass
     public static Chart Read(string text, Dictionary<string, string> tags, string? folder = null)
     {
         string section = "";
-        string[] fields = [];
+        string[] fields = DefaultFields;
         var styles = new Dictionary<string, AssStyle>(StringComparer.OrdinalIgnoreCase);
         var events = new List<Event>();
         var romanizations = new Dictionary<(double, double, string, string), Event>();
@@ -76,15 +82,15 @@ internal static partial class Ass
             if (row.StartsWith('['))
             {
                 section = row.ToLowerInvariant();
-                fields = [];
+                fields = DefaultFields;
                 continue;
             }
 
-            var pair = row.Split(':', 2);
-            if (pair.Length < 2)
+            int colon = row.IndexOf(':');
+            if (colon < 0)
                 continue;
-            string body = pair[1].TrimStart();
-            string type = pair[0].ToLowerInvariant();
+            string body = row.AsSpan(colon + 1).TrimStart().ToString();
+            string type = row[..colon].ToLowerInvariant();
             if (section == "[aegisub project garbage]" && type is "audio file" or "video file")
             {
                 tags[type] = body;
@@ -107,13 +113,13 @@ internal static partial class Ass
             if (type is not ("style" or "dialogue" or "comment"))
                 continue;
 
-            string[] columns = fields.Length > 0 ? fields : ["Layer", "Start", "End", "Style", "Name",
-                "MarginL", "MarginR", "MarginV", "Effect", "Text"];
-            var values = body.Split(',', columns.Length);
+            var values = body.Split(',', fields.Length);
             string Field(string name)
             {
-                int i = Array.FindIndex(columns, c => c.Equals(name, StringComparison.OrdinalIgnoreCase));
-                return i < 0 || i >= values.Length ? "" : values[i].Trim();
+                for (int i = 0; i < values.Length; i++)
+                    if (fields[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+                        return values[i].Trim();
+                return "";
             }
 
             if (type == "style")
@@ -243,9 +249,12 @@ internal static partial class Ass
         var bufferedStyle = style;
         double start = cue.Start, end = cue.Start;
         bool timed = false, drawing = false;
-        foreach (Match token in Token.Matches(cue.Text))
+
+        // Keep tokens and timing tags as slices of the cue until we need the displayed word.
+        foreach (var match in Token.EnumerateMatches(cue.Text))
         {
-            if (token.Groups[2].Success)
+            var token = cue.Text.AsSpan(match.Index, match.Length);
+            if (token[0] != '{')
             {
                 if (drawing)
                     continue;
@@ -255,43 +264,48 @@ internal static partial class Ass
                     Flush();
                 if (buffer.Length == 0)
                     bufferedStyle = style;
-                buffer.Append(token.Value.Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
+                if (token.Contains('\\'))
+                    buffer.Append(token.ToString().Replace(@"\N", " ").Replace(@"\n", " ").Replace(@"\h", " "));
+                else
+                    buffer.Append(token);
                 continue;
             }
 
-            foreach (Match tag in Override.Matches(token.Groups[1].Value))
+            var overrides = token[1..^1];
+            foreach (var command in Override.EnumerateMatches(overrides))
             {
-                if (tag.Groups[1].Success)
+                var tag = overrides.Slice(command.Index, command.Length);
+                if (tag[1] is 'k' or 'K')
                 {
                     Flush();
-                    string kind = tag.Groups[1].Value;
-                    double seconds = Charts.Number(tag.Groups[2].Value) / 100;
+                    // \kt sets the start relative to the cue. \k, \K, \kf and \ko give durations.
+                    double seconds = Charts.Number(tag[2..].TrimStart("fot")) / 100;
                     timed = true;
                     start = end;
-                    if (kind == "kt")
+                    if (tag.StartsWith(@"\kt"))
                         start = end = cue.Start + seconds;
                     else
                         end = start + seconds;
                     continue;
                 }
 
-                string argument = tag.Groups[4].Value;
-                switch (tag.Groups[3].Value)
+                string argument = tag[2..].ToString();
+                switch (tag[1])
                 {
-                    case "p":
+                    case 'p':
                         drawing = int.TryParse(argument, out int mode) && mode > 0;
                         continue;
-                    case "r":
+                    case 'r':
                         style = styles.GetValueOrDefault(argument) ?? basis;
                         drawing = false;
                         break;
-                    case "b":
+                    case 'b':
                         style = style with { Bold = argument == "" ? basis.Bold : TimedLyrics.Bold(argument) };
                         break;
-                    case "i":
+                    case 'i':
                         style = style with { Italic = argument == "" ? basis.Italic : argument != "0" };
                         break;
-                    case "u":
+                    case 'u':
                         style = style with { Underline = argument == "" ? basis.Underline : argument != "0" };
                         break;
                 }
@@ -315,11 +329,13 @@ internal static partial class Ass
                 throw new InvalidDataException("ASS cue is too long");
 
             double stop = timed ? end : cue.End;
-            string[] fragments = timed ? word.Split(['|', '｜'], 2) : [word];
-            bool joined = timed && fragments[0] is "#" or "＃" && notes.Count > 0;
-            var reading = fragments.Length == 2 ? fragments[1].TrimStart('!', '<') : "";
+            int separator = timed ? word.AsSpan().IndexOfAny('|', '｜') : -1;
+            string reading = separator < 0 ? "" : word[(separator + 1)..].TrimStart('!', '<');
+            if (separator >= 0)
+                word = word[..separator];
+            bool joined = timed && word is "#" or "＃" && notes.Count > 0;
             var note = joined ? notes[^1] with { End = stop } :
-                new Syllable(start, stop, fragments[0], Italic: bufferedStyle.Italic, Bold: bufferedStyle.Bold,
+                new Syllable(start, stop, word, Italic: bufferedStyle.Italic, Bold: bufferedStyle.Bold,
                     Underline: bufferedStyle.Underline);
             if (note.Reading.Length >= 256)
                 throw new InvalidDataException("Too many readings for one syllable");

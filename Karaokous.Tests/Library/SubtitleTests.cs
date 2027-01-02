@@ -84,6 +84,31 @@ public sealed class SubtitleTests
     }
 
     [Fact]
+    public void AssReadsReorderedFieldsAndMixedOverridesWithoutLosingTimingOrText()
+    {
+        var chart = Ass.Read("""
+            [Events]
+            Format: Name, Start, End, Style, Text
+            Dialogue: Lead,0:01:02.00,0:01:05.00,Default,{\kt 25\kf 50\i1}One,\h{\i0\K75}two{\ko50}三｜さん
+            """, new());
+        var part = Assert.Single(chart.Parts);
+        Assert.Equal("Lead", part.Name);
+        var notes = Assert.Single(part.Lines).Notes;
+        Assert.Equal(["One, ", "two", "三"], notes.Select(n => n.Text));
+        Assert.Equal([62.25, 62.75, 63.5], notes.Select(n => n.Start));
+        Assert.Equal([true, false, false], notes.Select(n => n.Italic));
+        Assert.Equal("さん", Assert.Single(notes[^1].Reading).Text);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1::2")]
+    [InlineData("1:2:3:4")]
+    [InlineData("00:01:")]
+    public void MissingOrExtraTimestampFieldsAreRejected(string value) =>
+        Assert.Throws<InvalidDataException>(() => TimedLyrics.Time(value));
+
+    [Fact]
     public void AssUsesSourceTimingAndSkipsAutomationAndDrawings()
     {
         var chart = Ass.Read("""

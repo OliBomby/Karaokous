@@ -238,12 +238,14 @@ internal static class Charts
     }
 
     /// <summary>Parses numeric chart fields, accepting decimal commas as well as decimal points.</summary>
-    internal static double Number(string? text)
+    internal static double Number(ReadOnlySpan<char> text)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        if (text.IsWhiteSpace())
             return 0;
 
-        var n = double.Parse(text.Replace(',', '.'), CultureInfo.InvariantCulture);
+        if (text.Contains(','))
+            text = text.ToString().Replace(',', '.');
+        var n = double.Parse(text, CultureInfo.InvariantCulture);
 
         return double.IsFinite(n) ? n : throw new InvalidDataException("Invalid time");
     }
