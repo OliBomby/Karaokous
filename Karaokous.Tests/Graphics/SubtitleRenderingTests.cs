@@ -4,6 +4,37 @@ namespace Karaokous.Tests;
 
 public sealed class SubtitleRenderingTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LongLineTimedLyricsAndTranslationsFitWithinTheBitmapLimit(bool wrap)
+    {
+        using var profile = new TestProfile();
+        var settings = new Settings { Wrap = wrap, Shadow = false };
+        settings.Lyrics.TranslationAbove = true;
+        using var canvas = new Canvas(settings);
+        using var surface = new TestSurface(canvas);
+        string line = string.Join(" ", Enumerable.Repeat("Long", 60));
+        Chart[] charts = [
+            Lrc.Read("[00:01.00]" + line, new(), 10),
+            Ttml.Read($"""<tt><body><div><p begin="1s" end="3s">{line}</p></div></body></tt>""", new()),
+            Ass.Read($"""
+                [Events]
+                Dialogue: 0,0:00:01.00,0:00:04.00,Default,Lead,0,0,0,,One
+                Comment: 0,0:00:01.00,0:00:04.00,Caption,,0,0,0,translation:en,{line}
+                """, new())
+        ];
+
+        foreach (var chart in charts)
+        {
+            using var lyrics = new Lyrics(canvas, chart.Parts, settings, chart.Translations);
+            surface.Begin();
+            lyrics.Draw(2);
+            canvas.End();
+            Assert.Contains(surface.Bitmap.Pixels, pixel => pixel.Red > 0);
+        }
+    }
+
     const string Multilingual = """
         [Events]
         Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

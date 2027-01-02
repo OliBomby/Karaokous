@@ -333,13 +333,25 @@ internal sealed class Typography(string theme) : IDisposable
         int bitmapWidth = (int)Math.Ceiling(width + stroke) + 2 * padding;
         int bitmapHeight = (int)Math.Ceiling(height + stroke) + 2 * padding;
 
-        if (bitmapWidth <= 0 || bitmapHeight <= 0 || bitmapWidth > MaxTextureWidth ||
-            (long)bitmapWidth * bitmapHeight > MaxGlyphPixels)
+        if (bitmapWidth <= 0 || bitmapHeight <= 0)
             throw new InvalidDataException("Text too large");
+
+        // A line-timed cue can be one very wide run. Keep its shaping, timing and
+        // layout metrics intact and lower the raster resolution before allocating.
+        double resolution = 1;
+        long pixels = (long)bitmapWidth * bitmapHeight;
+        if (bitmapWidth > MaxTextureWidth || pixels > MaxGlyphPixels)
+        {
+            if (!lyric)
+                throw new InvalidDataException("Text too large");
+            resolution = Math.Min((double)MaxTextureWidth / bitmapWidth, Math.Sqrt((double)MaxGlyphPixels / pixels));
+            bitmapWidth = Math.Max(1, (int)(bitmapWidth * resolution));
+            bitmapHeight = Math.Max(1, (int)(bitmapHeight * resolution));
+        }
 
         var bitmap = new SKBitmap(bitmapWidth, bitmapHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var surface = new SKCanvas(bitmap);
-
+        surface.Scale((float)resolution);
         Paint(surface, path, glyphs, layout, style, stroke, padding);
 
         // Draw positions a run by its center. Padding and stroke extend equally on both sides.
